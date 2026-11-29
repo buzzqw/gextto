@@ -1611,12 +1611,10 @@ details.add-torrent-panel > summary::-webkit-details-marker { display: none; }
   /* --- Dashboard: the page order is already "what is happening first" --- */
   .dashboard-view { display: flex; flex-direction: column; }
 
-  /* --- Scarico: the list first, adding a torrent one tap away ---------- */
+  /* --- Scarico: the list first, adding a torrent one tap from the bar ---- */
   .downloads-view { display: flex; flex-direction: column; }
   .downloads-view > .downloads-flash { order: 0; }
   .downloads-view > .session-panel { order: 1; }
-  .downloads-view > .add-torrent-panel { order: 2; }
-  .downloads-view.has-add-link > .add-torrent-panel { order: 0; } /* a shared link: add it first */
   .downloads-view > * { order: 3; }
   details.add-torrent-panel > summary { cursor: pointer; }
   details.add-torrent-panel:not([open]) > summary { border-bottom: 0; }
@@ -2785,10 +2783,8 @@ body.v2-drop-active main {
   .downloads-view { display: flex; flex-direction: column; }
   .downloads-view > .downloads-flash { order: 0; }
   .downloads-view > .session-panel { order: 1; }
-  .downloads-view > .add-torrent-panel { order: 2; }
   .downloads-view > .downloads-search-panel { order: 3; }
   .downloads-view > * { order: 4; }
-  .downloads-view.has-add-link > .add-torrent-panel { order: 0; }
 }
 
 /* A collapsed search panel looks like any other panel: the chevron says it

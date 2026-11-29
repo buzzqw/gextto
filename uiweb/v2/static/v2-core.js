@@ -1166,8 +1166,8 @@
     }
   });
 
-  // On Downloads a .torrent file dropped anywhere on the page, or a magnet
-  // link pasted while no field has the focus, fills the "Add torrent" form,
+  // A .torrent file dropped anywhere on the page, or a magnet link pasted while
+  // no field has the focus, fills the "Add torrent" form,
   // opens it and moves the focus to its Add button: the addition itself
   // stays one press away, with the options in view.
   function v2AddTorrentForm() {
@@ -2282,8 +2282,8 @@
   }
 
   // The add-torrent form starts closed for a compact page, unless it already
-  // holds a shared link to act on (then it opens on every viewport, and the
-  // downloads view also moves it first through has-add-link).
+  // holds a shared link to act on (then it opens on every viewport, wherever
+  // the link arrived: the form is in the chrome, not only on Scarico).
   function openAddFormWithLink() {
     var panel = document.querySelector("details.add-torrent-panel");
     if (!panel) return;
@@ -2301,9 +2301,9 @@
     }
   }
 
-  // The top-bar "Aggiungi torrent" button is on every page. On Scarico it
-  // toggles the panel; elsewhere it goes to Scarico with the panel already open
-  // (the anchor, since the ?add= parameter already carries a shared link).
+  // The top-bar "Aggiungi torrent" button and the form it opens are both in
+  // the chrome, on every page: clicking it drops the frame over the page you
+  // are reading, with no jump to another view.
   function focusAddTorrent(panel) {
     var field = panel.querySelector('input[name="magnet"]');
     if (field) { try { field.focus(); } catch (error) { /* ignore */ } }
@@ -2338,18 +2338,15 @@
     var toggle = event.target.closest && event.target.closest("[data-add-torrent-toggle]");
     if (!toggle) return;
     var panel = document.getElementById("v2-add-torrent");
-    if (!panel) {
-      window.location.assign("/?view=downloads#v2-add-torrent");
-      return;
-    }
+    if (!panel) return;
     var open = !panel.hasAttribute("open");
     if (open) panel.setAttribute("open", ""); else panel.removeAttribute("open");
     toggle.setAttribute("aria-expanded", open ? "true" : "false");
     if (open) focusAddTorrent(panel);
   });
 
-  // Arriving from the top bar on another page: open the form and drop the
-  // anchor so a reload does not keep opening it.
+  // Old bookmarks still carry the #v2-add-torrent anchor: honour it, then drop
+  // it so a reload does not keep opening the form.
   function openAddFormFromAnchor() {
     var panel = document.getElementById("v2-add-torrent");
     if (!panel || window.location.hash !== "#v2-add-torrent") return;

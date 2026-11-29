@@ -119,7 +119,7 @@
       <div class="top-actions">
         {{template "v2_live_status" .Chrome}}
         {{if ne .Page "dashboard"}}{{template "v2_live_top_metrics" .Chrome}}{{end}}
-        <button class="btn add-torrent-toggle" type="button" data-add-torrent-toggle aria-label="{{tr "Aggiungi torrent"}}" {{trTitle "Apri o chiudi il modulo per aggiungere un torrent"}}{{if eq .Page "downloads"}} aria-expanded="false" aria-controls="v2-add-torrent"{{end}}><span aria-hidden="true">{{icon "i-plus"}}</span><span class="add-torrent-toggle-label">{{tr "Aggiungi torrent"}}</span></button>
+        <button class="btn add-torrent-toggle" type="button" data-add-torrent-toggle aria-label="{{tr "Aggiungi torrent"}}" aria-expanded="false" aria-controls="v2-add-torrent" {{trTitle "Apri o chiudi il modulo per aggiungere un torrent"}}><span aria-hidden="true">{{icon "i-plus"}}</span><span class="add-torrent-toggle-label">{{tr "Aggiungi torrent"}}</span></button>
         {{/* HTMX asks for this page again and replaces only its content: the
              screen does not go blank, the scroll and the open panels stay, and
              the live figures keep their own rhythm. Without HTMX the button
@@ -158,6 +158,47 @@
         </details>
       </div>
     </header>
+    {{/* The add-torrent frame is part of the chrome, not of Scarico: the top-bar
+         button opens it over the page you are reading, in every view. It is a
+         <details> so it works without script too, and it lives outside #v2-page
+         so «Aggiorna» does not close a form you are filling in. */}}
+    <details class="panel add-torrent-panel" id="v2-add-torrent">
+      <summary class="panel-head"><h3><span class="add-torrent-plus" aria-hidden="true">＋ </span>{{tr "Aggiungi torrent"}}</h3><small class="muted">{{tr "Magnet, URL .torrent o file locale"}}</small></summary>
+      <button class="btn sm add-torrent-close" type="button" data-add-torrent-close aria-label="{{tr "Chiudi"}}" {{trTitle "Chiude il modulo senza aggiungere niente; quello che hai scritto resta finché non ricarichi la pagina (Esc fa lo stesso)"}}><span aria-hidden="true">✕</span></button>
+      <div class="panel-body">
+        <form class="torrent-add-form" method="post" action="/downloads/add" enctype="multipart/form-data">
+          <div class="torrent-add-main">
+            <label class="field"><span>{{tr "Magnet o URL .torrent"}}</span><input class="input" name="magnet" value="{{.AddLink}}" placeholder="{{tr "magnet:?xt=urn:btih:… oppure https://…/file.torrent"}}" {{trTitle "Incolla un link magnet oppure l'URL diretto di un file .torrent"}} /></label>
+            <label class="field"><span>{{tr "Percorso (opzionale)"}}</span><input class="input" name="save_path" placeholder="{{tr "cartella predefinita"}}" {{trTitle "Cartella in cui salvare il torrent; se vuoto usa quella predefinita"}} /></label>
+            <label class="field"><span>{{tr "File .torrent"}}</span><input class="input" type="file" name="torrent" accept=".torrent,application/x-bittorrent" {{trTitle "Seleziona un file .torrent dal computer"}} /></label>
+            <div class="torrent-add-action"><button class="btn primary" type="submit" {{trTitle "Aggiunge il magnet, l'URL o il file .torrent alla sessione"}}>{{tr "Aggiungi"}}</button></div>
+          </div>
+          <div class="torrent-add-options">
+            <div class="opt-group">
+              <span class="opt-group-title">{{tr "Avvio"}}</span>
+              <div class="toolbar opt-items">
+                <label class="check" {{trTitle "Avvia il download subito dopo l'aggiunta"}}><input type="checkbox" name="start" value="1" checked /> <span>{{tr "Scarica subito"}}</span></label>
+                <label class="check" {{trTitle "Inserisce il torrent in cima alla coda di download"}}><input type="checkbox" name="queue_top" value="1" /> <span>{{tr "In cima alla coda"}}</span></label>
+                <label class="check" {{trTitle "Prenota subito lo spazio su disco necessario ai file"}}><input type="checkbox" name="preallocate" value="1" checked /> <span>{{tr "Prealloca spazio"}}</span></label>
+              </div>
+            </div>
+            <div class="opt-group">
+              <span class="opt-group-title">{{tr "Contenuto e verifica"}}</span>
+              <div class="toolbar opt-items">
+                <label class="check" {{trTitle "Scarica i pezzi in ordine sequenziale; utile per iniziare a riprodurre prima il contenuto"}}><input type="checkbox" name="sequential" value="1" /> <span>{{tr "Sequenziale"}}</span></label>
+                <label class="check" {{trTitle "Dà priorità al primo e all'ultimo pezzo del torrent"}}><input type="checkbox" name="first_last" value="1" /> <span>{{tr "Primo/ultimo pezzo"}}</span></label>
+                <label class="check" {{trTitle "Scarica solo i metadati senza avviare i dati del contenuto"}}><input type="checkbox" name="metadata_only" value="1" /> <span>{{tr "Solo metadati"}}</span></label>
+                <label class="check" {{trTitle "Mantiene il nome originale dei file invece di applicare la rinomina automatica"}}><input type="checkbox" name="no_rename" value="1" /> <span>{{tr "Non rinominare"}}</span></label>
+                <label class="check warn" {{trTitle "Salta il controllo iniziale dei pezzi; usalo solo per torrent già verificati"}}><input type="checkbox" name="seed_mode" value="1" /> <span>{{tr "Salta verifica"}}</span></label>
+                {{/* Out of the form without adding anything: the same way out as the
+                     ✕, where the thumb and the eye end up after the last option. */}}
+                <button class="btn sm add-torrent-cancel" type="button" data-add-torrent-close {{trTitle "Esce senza aggiungere niente: quello che hai scritto o scelto resta finché non ricarichi la pagina (Esc fa lo stesso)"}}>{{tr "Annulla"}}</button>
+              </div>
+            </div>
+          </div>
+        </form>
+      </div>
+    </details>
     <section class="mobile-performance" aria-label="{{tr "Connessioni e prestazioni"}}">
       <div class="mobile-performance-head"><span class="eyebrow">{{tr "Connessioni e prestazioni"}}</span><small class="muted">{{tr "Aggiornamento automatico"}}</small></div>
       {{template "v2_live_mobile_metrics" .Chrome}}

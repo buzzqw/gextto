@@ -320,8 +320,9 @@ The bar reads left to right, on one row:
   the font** goes back to the system font or uses one you have installed. Saved
   themes live on the server and follow you to every device; the active theme,
   text size and font remain a choice of each browser;
-- **Add torrent**, on every page: opens the form for a magnet, a URL or a
-  `.torrent` file (see [Adding a torrent or a magnet](#adding-a-torrent-or-a-magnet)).
+- **Add torrent**, on every page: opens the form right where you are, without
+  taking you to Downloads, for a magnet, a URL or a `.torrent` file (see
+  [Adding a torrent or a magnet](#adding-a-torrent-or-a-magnet)).
 
 Below it, on a row of its own, is the **page title**; in dry-run mode the
 **DRY-RUN** label sits beside it. **Donate** is bottom right (on a phone in the
@@ -832,13 +833,14 @@ downloads. The score only chooses among the releases that passed every check.
 ### Adding a torrent or a magnet
 
 **Add torrent**, in the top bar of every page, takes a magnet, a `.torrent` URL
-or a `.torrent` file. The form **drops from the top**, as wide as the content
+or a `.torrent` file. It opens in the page you are reading, without taking you
+to *Downloads*. The form **drops from the top**, as wide as the content
 column: the page stays visible below instead of vanishing behind a box in the
 middle, and the cursor goes straight into the magnet field. `Esc`, the ✕ at the
 top right, **Cancel** — at the end of the last options, under **Add** — or its
 own title close it; the top-bar button is the only way in, and from the keyboard
 `Tab` stays inside the form while it is open. **Cancel** leaves without adding
-anything: what you typed or ticked stays until you reload the page. On **Downloads**
+anything: what you typed or ticked stays until you reload the page. On every page
 there are two shortcuts: drop a `.torrent` file anywhere on the page, or paste a
 magnet link (`Ctrl+V`) while no field has the focus. Either one fills the form, opens it and moves the focus to
 **Add**, so you can still look at the options before adding. You can set the save folder, **Download now** (outside

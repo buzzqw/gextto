@@ -321,8 +321,9 @@ La barra si legge da sinistra a destra, su una riga:
   tornare a quello di sistema o usarne uno installato. I temi salvati sono sul
   server e li ritrovi da ogni dispositivo; il tema attivo, il testo e il
   carattere restano una scelta del singolo browser;
-- **Aggiungi torrent**, presente in ogni pagina: apre il modulo per un magnet,
-  un URL o un file `.torrent` (vedi [Aggiungere un torrent o un magnet](#aggiungere-un-torrent-o-un-magnet)).
+- **Aggiungi torrent**, presente in ogni pagina: apre il modulo nella pagina in
+  cui ti trovi, senza portarti in Scarico, per un magnet, un URL o un file
+  `.torrent` (vedi [Aggiungere un torrent o un magnet](#aggiungere-un-torrent-o-un-magnet)).
 
 Sotto, su una riga sua, c'è il **titolo della pagina**; in modalità prova gli sta
 accanto l'etichetta **DRY-RUN**. **Dona** è in basso a destra (sul telefono nel
@@ -848,14 +849,15 @@ sceglie solo tra le release che hanno superato tutti i controlli.
 ### Aggiungere un torrent o un magnet
 
 **Aggiungi torrent**, nella barra in alto di ogni pagina, accetta un magnet, un
-URL `.torrent` o un file `.torrent`. Il modulo **scende dall'alto**, largo quanto
+URL `.torrent` o un file `.torrent`. Si apre nella pagina che stai leggendo,
+senza portarti in *Scarico*. Il modulo **scende dall'alto**, largo quanto
 la colonna dei contenuti: la pagina resta visibile sotto, invece di sparire
 dietro un riquadro al centro, e il cursore va subito nel campo del magnet. Si
 chiude con `Esc`, con la ✕ in alto a destra, con **Annulla** — in fondo agli
 ultimi optioni, sotto **Aggiungi** — o con il suo titolo; il pulsante della barra
 resta l'unico modo per aprirlo, e da tastiera `Tab` gira solo dentro il modulo
 finché è aperto. **Annulla** esce senza aggiungere niente: quello che hai scritto
-o spuntato resta finché non ricarichi la pagina. In **Scarico** ci sono due scorciatoie:
+o spuntato resta finché non ricarichi la pagina. In ogni pagina ci sono due scorciatoie:
 trascina un file `.torrent` in un punto qualsiasi della pagina, oppure incolla
 un link magnet (`Ctrl+V`) quando nessun campo ha il focus. In entrambi i casi il
 modulo si compila, si apre e il focus va su **Aggiungi**, così puoi ancora

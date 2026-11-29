@@ -559,39 +559,40 @@ func TestProposedArchivePath(t *testing.T) {
 	}
 }
 
-// TestV2AddTorrentIsOpenedFromTheTopBar: the add-torrent button is in the
-// chrome on every page, but only Scarico carries the form it opens (with the
-// aria-controls wiring); elsewhere the button navigates there. The panel starts
-// closed so the block costs no vertical space.
+// TestV2AddTorrentIsOpenedFromTheTopBar: the button and the form it opens are
+// both in the chrome, so clicking it on any page drops the frame over the page
+// you are reading instead of navigating to Scarico. The panel starts closed so
+// it costs no vertical space, and every page carries the ARIA wiring.
 func TestV2AddTorrentIsOpenedFromTheTopBar(t *testing.T) {
 	state := newTestAppState(t)
 	server := httptest.NewServer(Router(state))
 	t.Cleanup(server.Close)
 
-	code, body := v2Request(t, server, http.MethodGet, "/?view=downloads", nil)
-	if code != http.StatusOK {
-		t.Fatalf("downloads -> %d", code)
-	}
-	for _, marker := range []string{
-		`id="v2-add-torrent"`,
-		`data-add-torrent-toggle`,
-		`aria-controls="v2-add-torrent"`,
-	} {
-		if !strings.Contains(body, marker) {
-			t.Fatalf("downloads page missing %q", marker)
+	for _, view := range []string{"downloads", "logs", "dashboard"} {
+		code, body := v2Request(t, server, http.MethodGet, "/?view="+view, nil)
+		if code != http.StatusOK {
+			t.Fatalf("%s -> %d", view, code)
+		}
+		for _, marker := range []string{
+			`id="v2-add-torrent"`,
+			`data-add-torrent-toggle`,
+			`aria-controls="v2-add-torrent"`,
+			`class="torrent-add-form"`,
+		} {
+			if !strings.Contains(body, marker) {
+				t.Fatalf("%s page missing %q", view, marker)
+			}
+		}
+		if strings.Contains(body, `class="panel add-torrent-panel" open`) {
+			t.Fatalf("%s: the form must start closed", view)
 		}
 	}
-	// The toggle is in the chrome on every page; the panel it controls and its
-	// ARIA wiring only exist on Scarico.
-	code, body = v2Request(t, server, http.MethodGet, "/?view=logs", nil)
-	if code != http.StatusOK {
-		t.Fatalf("logs -> %d", code)
-	}
-	if !strings.Contains(body, "data-add-torrent-toggle") {
-		t.Fatalf("the add-torrent toggle must appear on every page")
-	}
-	if strings.Contains(body, `id="v2-add-torrent"`) || strings.Contains(body, `aria-controls="v2-add-torrent"`) {
-		t.Fatalf("only Scarico carries the add-torrent panel and its aria-controls")
+
+	// A shared link pre-fills the form in the chrome, on whichever page it
+	// arrives, not only on Scarico.
+	_, body := v2Request(t, server, http.MethodGet, "/?view=logs&add=magnet%3A%3Fxt%3Durn%3Abtih%3Aabc", nil)
+	if !strings.Contains(body, `value="magnet:?xt=urn:btih:abc"`) {
+		t.Fatalf("a shared link must pre-fill the add-torrent form on every page")
 	}
 }
 

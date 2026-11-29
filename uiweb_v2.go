@@ -413,6 +413,9 @@ type v2ShellData struct {
 	// SelfURL is the address of this page with its query: the «Aggiorna»
 	// button asks for it again and swaps only the page content.
 	SelfURL string
+	// AddLink pre-fills the add-torrent form in the chrome (a link shared from
+	// another app); the form is on every page, not only on Scarico.
+	AddLink string
 	// Flash carries a one-shot feedback message (usually set by V2SectionAction
 	// through the redirect URL) rendered as a toast on every page.
 	Flash    string
@@ -678,8 +681,6 @@ type v2DownloadsView struct {
 	History  []v2TableData
 	Flash    string
 	FlashErr bool
-	// AddLink pre-fills the add form (a link shared from another app).
-	AddLink string
 	// Search is the release search shown above the download list, with the
 	// Kad opt-in next to the query like the dashboard and Esplora panels.
 	Search v2SearchView
@@ -886,7 +887,6 @@ func v2DownloadsViewFrom(s *AppState, r *http.Request) v2DownloadsView {
 		History:        v2SectionTables(s, r, uiDownloadsPageFor(s).Panels, []string{"downloads-history"}),
 		Flash:          strings.TrimSpace(r.FormValue("msg")),
 		FlashErr:       r.FormValue("msg_err") == "1",
-		AddLink:        strings.TrimSpace(r.FormValue("add")),
 		Search:         v2SearchView{Redirect: "/?view=downloads"},
 	}
 }
@@ -989,6 +989,7 @@ func V2Page(w http.ResponseWriter, r *http.Request, s *AppState) {
 		Body:     body,
 		Docs:     v2NavDocs(s, view),
 		SelfURL:  r.URL.RequestURI(),
+		AddLink:  strings.TrimSpace(r.FormValue("add")),
 		Flash:    strings.TrimSpace(r.FormValue("toast")),
 		FlashErr: r.FormValue("toast_err") == "1",
 		Update:   updates.Status(cfg),
