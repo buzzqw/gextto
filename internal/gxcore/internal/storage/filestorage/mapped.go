@@ -100,40 +100,50 @@ func (f *osFile) reopen() error {
 		return err
 	}
 	f.mu.Lock()
+	defer f.mu.Unlock()
 	old := f.file
 	if f.dirty.Load() {
-		_ = dataSync(old)
+		// The old handle owns the unflushed bytes: flushing the fresh one
+		// would not make them durable. Never swap on a failed flush, or the
+		// close below would throw the only copy of those bytes away.
+		if err := dataSync(old); err != nil {
+			_ = fresh.Close()
+			return err
+		}
+		f.dirty.Store(false)
 	}
 	f.file = fresh
-	f.mu.Unlock()
 	return old.Close()
 }
 
-// WriteAt records that the file has bytes to flush.
+// WriteAt records that the file has bytes to flush. The flag is set while the
+// read lock is still held, so Sync cannot look at a clean flag between the
+// write and its bookkeeping: dirty==false always implies every completed write
+// is durable.
 func (f *osFile) WriteAt(p []byte, off int64) (int, error) {
 	f.mu.RLock()
 	n, err := f.file.WriteAt(p, off)
-	f.mu.RUnlock()
 	if n > 0 {
 		f.dirty.Store(true)
 	}
+	f.mu.RUnlock()
 	return n, err
 }
 
 // Sync flushes only when something was written; a failed flush stays dirty so
 // the next tick retries it instead of persisting the bitfield over unflushed
-// data.
+// data. The write lock keeps a concurrent WriteAt from finishing unnoticed
+// while the flush runs.
 func (f *osFile) Sync() error {
-	if !f.dirty.Swap(false) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if !f.dirty.Load() {
 		return nil
 	}
-	f.mu.RLock()
-	err := dataSync(f.file)
-	f.mu.RUnlock()
-	if err != nil {
-		f.dirty.Store(true)
+	if err := dataSync(f.file); err != nil {
 		return err
 	}
+	f.dirty.Store(false)
 	return nil
 }
 
@@ -188,7 +198,8 @@ var errMappedFault = errors.New("mmap access fault (disk full or file truncated)
 
 // recoverFault turns a memory fault raised in the calling function into an
 // error and restores the previous SetPanicOnFault setting. It must be the
-// deferred function itself (recover only works there):
+// deferred function itself (recover only works there). The setting is per
+// goroutine, so concurrent copies do not interfere with one another:
 //
 //	defer recoverFault(debug.SetPanicOnFault(true), &err)
 func recoverFault(old bool, err *error) {

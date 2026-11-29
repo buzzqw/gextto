@@ -84,8 +84,10 @@ func (t *torrent) setSuperSeeding(v bool) {
 		return // while downloading it takes effect on completion
 	}
 	if v {
+		t.initSuperAvail()
 		t.superSeedAllPeers()
 	} else {
+		t.superAvail, t.superAdv = nil, nil
 		t.superSeedStopAllPeers()
 	}
 }
@@ -131,6 +133,7 @@ func (t *torrent) superSeedOffered(pe *peer.Peer, index int32) bool {
 // piece set so the peer may pick any piece again.
 func (t *torrent) superSeedStopPeer(pe *peer.Peer) {
 	delete(t.superSeedPeers, pe)
+	t.rebuildSuperAdvertised()
 	t.sendBitfield(pe)
 }
 
@@ -149,6 +152,7 @@ func (t *torrent) superSeedFinishPeer(pe *peer.Peer) {
 		return
 	}
 	st.done = true
+	t.rebuildSuperAdvertised()
 	t.sendBitfield(pe)
 }
 
@@ -188,6 +192,7 @@ func (t *torrent) superSeedAssign(pe *peer.Peer, replace int32, newPiece int32) 
 	st := t.superSeedState(pe)
 	pe.SendMessage(peerprotocol.HaveMessage{Index: uint32(newPiece)})
 	st.advance(replace, newPiece)
+	t.rebuildSuperAdvertised()
 	st.retryAt = time.Now()
 }
 
@@ -236,43 +241,96 @@ func (t *torrent) superSeedTick(now time.Time) {
 	}
 }
 
+// initSuperAvail builds the per-piece indices when super-seeding becomes
+// active. Availability is maintained incrementally afterwards on HAVE,
+// DontHave and disconnect, so a pick never walks the whole swarm again.
+func (t *torrent) initSuperAvail() {
+	if t.bitfield == nil {
+		return
+	}
+	n := int(t.bitfield.Len())
+	t.superAvail = make([]uint16, n)
+	t.superAdv = make([]bool, n)
+	t.superCandidate = t.superCandidate[:0]
+	for pe := range t.peers {
+		if pe.Bitfield == nil {
+			continue
+		}
+		pe.Bitfield.ForEachSet(func(i uint32) {
+			if int(i) < n && t.superAvail[i] < 1<<16-1 {
+				t.superAvail[i]++
+			}
+		})
+	}
+	t.rebuildSuperAdvertised()
+}
+
+// rebuildSuperAdvertised recomputes the set of pieces currently advertised to
+// any peer. It is O(peers), so a new offer never scans the piece table again.
+func (t *torrent) rebuildSuperAdvertised() {
+	if t.superAdv == nil {
+		return
+	}
+	for i := range t.superAdv {
+		t.superAdv[i] = false
+	}
+	for _, st := range t.superSeedPeers {
+		if st.done {
+			continue
+		}
+		if st.current >= 0 && int(st.current) < len(t.superAdv) {
+			t.superAdv[st.current] = true
+		}
+		if st.previous >= 0 && int(st.previous) < len(t.superAdv) {
+			t.superAdv[st.previous] = true
+		}
+	}
+}
+
+// superHave records a peer gaining or losing a piece in the availability
+// index. It is a no-op while super-seeding is off.
+func (t *torrent) superHave(i uint32, gained bool) {
+	if !t.superSeedActive() || t.superAvail == nil || int(i) >= len(t.superAvail) {
+		return
+	}
+	if gained {
+		if t.superAvail[i] < 1<<16-1 {
+			t.superAvail[i]++
+		}
+	} else if t.superAvail[i] > 0 {
+		t.superAvail[i]--
+	}
+}
+
 // getPieceToSuperSeed returns a piece the peer does not have and that was not
 // offered to it yet, preferring the rarest and avoiding pieces currently
 // advertised to another peer. It returns -1 when there is nothing to offer.
+// Availability comes from the maintained index: O(pieces) instead of the old
+// O(pieces × peers) nested scan.
 func (t *torrent) getPieceToSuperSeed(pe *peer.Peer) int32 {
 	if t.bitfield == nil {
 		return -1
+	}
+	if t.superAvail == nil {
+		t.initSuperAvail()
 	}
 	st := t.superSeedState(pe)
 	bits := pe.Bitfield
 	const unavailable = 9999
 	minAvailability := unavailable
-	var candidates []int32
-	for i := uint32(0); i < t.bitfield.Len(); i++ {
-		if bits != nil && bits.Test(i) {
+	candidates := t.superCandidate[:0]
+	for i := uint32(0); i < uint32(len(t.superAvail)); i++ {
+		if bits != nil && bits.Has(i) {
 			continue // the peer already has it
 		}
 		if _, done := st.offered[i]; done {
 			continue // never offer the same piece twice
 		}
-		availability := 0
-		for other := range t.peers {
-			if other == pe {
-				continue
-			}
-			ost, ok := t.superSeedPeers[other]
-			if !ok {
-				continue
-			}
-			if ost.current == int32(i) || ost.previous == int32(i) {
-				// Currently advertised to another peer: avoid duplicating it,
-				// but keep it as a last resort.
-				availability = unavailable
-				break
-			}
-			if other.Bitfield != nil && other.Bitfield.Test(i) {
-				availability++
-			}
+		availability := int(t.superAvail[i])
+		if t.superAdv[i] {
+			// Currently advertised to another peer: avoid duplicating it,
+			// but keep it as a last resort.
+			availability = unavailable
 		}
 		if availability > minAvailability {
 			continue
@@ -285,6 +343,7 @@ func (t *torrent) getPieceToSuperSeed(pe *peer.Peer) int32 {
 		candidates = candidates[:0]
 		candidates = append(candidates, int32(i))
 	}
+	t.superCandidate = candidates
 	if len(candidates) == 0 {
 		return -1
 	}

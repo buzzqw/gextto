@@ -37,7 +37,8 @@ func syncMappedRange(data []byte, begin, end int64) error {
 	return unix.Msync(data[begin:end], unix.MS_SYNC)
 }
 
-// dataSync flushes file data (not metadata) to stable storage.
-func dataSync(f *os.File) error {
+// dataSync flushes file data (not metadata) to stable storage. It is a var so
+// tests can inject a failing or observing flush.
+var dataSync = func(f *os.File) error {
 	return unix.Fdatasync(int(f.Fd()))
 }

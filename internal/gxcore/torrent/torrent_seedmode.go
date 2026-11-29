@@ -59,6 +59,8 @@ func (t *torrent) enterSeedMode() {
 	t.mBitfield.Lock()
 	t.bitfield = bf
 	t.mBitfield.Unlock()
+	t.recomputeWantedMissing()
+	t.refreshInterest()
 	t.seedVerified = bitfield.New(n)
 	t.seedPending = make(map[uint32][]seedModeRequest)
 	t.seedParked = make(map[*peer.Peer]int)

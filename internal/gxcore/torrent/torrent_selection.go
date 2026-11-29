@@ -238,6 +238,59 @@ func (t *torrent) applySkippedPieces() {
 	if t.piecePicker != nil {
 		t.piecePicker.RefreshPriorities()
 	}
+	t.recomputeWantedMissing()
+	t.refreshInterest()
+}
+
+// recomputeWantedMissing rebuilds the wanted-piece counter from the pieces and
+// the verified bitfield. Called when either changes wholesale (allocation,
+// verification, selection), never on the per-piece path.
+func (t *torrent) recomputeWantedMissing() {
+	t.wantedMissing = 0
+	for i := range t.pieces {
+		if t.pieces[i].Skip {
+			continue
+		}
+		if t.bitfield == nil || !t.bitfield.Test(uint32(i)) {
+			t.wantedMissing++
+		}
+	}
+	t.wantedCountValid = true
+}
+
+// wantedFromPeer reports whether piece i is advertised by pe, still wanted by
+// us and not yet verified. It is the single predicate behind the incremental
+// interest counter.
+func (t *torrent) wantedFromPeer(pe *peer.Peer, i uint32) bool {
+	return !t.completed && pe.Bitfield != nil && t.bitfield != nil &&
+		pe.Bitfield.Has(i) && !t.bitfield.Has(i) &&
+		(t.skipBits == nil || !t.skipBits.Has(i))
+}
+
+// recomputePeerWanted rebuilds every peer's counter without sending anything:
+// callers that are about to send HAVEs use it, then let their own interest
+// update run after the messages so the wire order stays unchanged.
+func (t *torrent) recomputePeerWanted() {
+	t.interestCountValid = true
+	for pe := range t.peers {
+		pe.WantedMissing = 0
+		if t.bitfield != nil && pe.Bitfield != nil {
+			pe.Bitfield.ForEachSet(func(i uint32) {
+				if t.wantedFromPeer(pe, i) {
+					pe.WantedMissing++
+				}
+			})
+		}
+	}
+}
+
+// refreshInterest rebuilds the counters and emits the interest transitions
+// that follow a wholesale change of bitfield, selection or completion state.
+func (t *torrent) refreshInterest() {
+	t.recomputePeerWanted()
+	for pe := range t.peers {
+		t.updateInterestedState(pe)
+	}
 }
 
 // peerHasWanted reports whether the peer advertises a piece we miss and want
@@ -263,10 +316,15 @@ func (t *torrent) skipMask() []bool {
 	return t.selectionMask
 }
 
-// wantedComplete reports whether every wanted piece is downloaded.
+// wantedComplete reports whether every wanted piece is downloaded. The
+// counter is the fast path on the piece-completion path; a torrent built by
+// hand (tests) without a valid counter still takes the exact scan.
 func (t *torrent) wantedComplete() bool {
 	if t.bitfield == nil {
 		return false
+	}
+	if t.wantedCountValid {
+		return t.wantedMissing == 0
 	}
 	skip := t.skipMask()
 	for i := uint32(0); i < t.bitfield.Len(); i++ {
@@ -292,6 +350,9 @@ func (t *torrent) resetCompletionIfWantedMissing() {
 	if t.completed && !t.wantedComplete() {
 		t.completed = false
 		t.completeC = make(chan struct{})
+		// Interest was frozen while complete: rebuild it now that we need
+		// pieces again (for example after the selection grew).
+		t.refreshInterest()
 	}
 }
 

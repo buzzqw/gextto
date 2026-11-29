@@ -128,12 +128,23 @@ func (d *Daemon) runIPFilterRefresh(stop <-chan struct{}) {
 				}
 			}
 		default:
-			// A local file: reload only when it changed (size or mtime).
+			// A local file: load it on the first round too. A filter set only
+			// in settings.json is not seen by openSessionLocked, so without
+			// this the configured list stays inactive until the file changes.
 			if info, err := os.Stat(source); err == nil {
 				stamp := strconv.FormatInt(info.Size(), 10) + "|" + strconv.FormatInt(info.ModTime().UnixNano(), 10)
-				if !first && stamp != lastStamp && every > 0 {
+				alreadyLoaded := false
+				if first {
+					status := d.ipFilterStatusSnapshot()
+					alreadyLoaded = status.Path == source && status.Rules > 0
+				}
+				if (first && !alreadyLoaded) || (!first && stamp != lastStamp && every > 0) {
 					if rules, err := d.loadIPFilterSource(source); err == nil {
-						logf("IP filter reloaded after a change: %d rules from %s", rules, source)
+						if first {
+							logf("IP filter loaded: %d rules from %s", rules, source)
+						} else {
+							logf("IP filter reloaded after a change: %d rules from %s", rules, source)
+						}
 					}
 				}
 				lastStamp = stamp

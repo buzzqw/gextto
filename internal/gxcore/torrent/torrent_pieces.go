@@ -93,6 +93,7 @@ func (t *torrent) checkCompletion() bool {
 	t.piecePicker = nil
 	t.updateSeedDuration(time.Now())
 	if t.superSeeding {
+		t.initSuperAvail()
 		t.superSeedAllPeers()
 	}
 	if !t.completeCmdRun && len(t.session.config.OnCompleteCmd) > 0 {

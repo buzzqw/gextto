@@ -303,6 +303,26 @@ type torrent struct {
 	selectionMask    []bool
 	selectionMaskSet bool
 
+	// wantedMissing counts the wanted pieces still absent from the bitfield.
+	// Kept in step with the bitfield and the selection mask so wantedComplete
+	// is an O(1) check on the piece-completion path instead of a bit-by-bit
+	// walk of the whole torrent. Run loop only.
+	wantedMissing    int
+	wantedCountValid bool
+	// interestCountValid marks that every peer's WantedMissing counter is kept
+	// in step with the bitfields. Until then updateInterestedState falls back
+	// to the exact scan (hand-built torrents in tests). Run loop only.
+	interestCountValid bool
+
+	// Super-seeding indices, built when the mode becomes active:
+	// superAvail counts peers advertising each piece, superAdv marks pieces
+	// currently advertised by any peer, and superCandidate is the scratch
+	// slice for a pick. Together they replace the O(pieces × peers) scan.
+	// Run loop only.
+	superAvail     []uint16
+	superAdv       []bool
+	superCandidate []int32
+
 	// pendingWrites bounds the write ring (maxPendingWrites): the network
 	// flows during writes instead of stopping the world. Run loop only.
 	pendingWrites int

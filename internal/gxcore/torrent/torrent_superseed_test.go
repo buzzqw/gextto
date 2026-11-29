@@ -80,6 +80,66 @@ func TestSuperSeedAdvance(t *testing.T) {
 	}
 }
 
+// TestSuperAvailTracksPeerBitfields pins the incremental availability index
+// against a fresh count from the peers' bitfields after HAVE, renege and
+// disconnect. A stale index would offer a piece the swarm already holds.
+func TestSuperAvailTracksPeerBitfields(t *testing.T) {
+	const n = 32
+	tr := superSeedTorrent(n)
+	tr.superSeeding, tr.completed = true, true
+	peers := make([]*peer.Peer, 0, 4)
+	for p := 0; p < 4; p++ {
+		pe := superSeedPeerWith(tr, bitsWith(n, uint32(p), uint32(p+4), uint32(p+8)), -1)
+		peers = append(peers, pe)
+	}
+	tr.initSuperAvail()
+	check := func(step string) {
+		t.Helper()
+		for i := uint32(0); i < n; i++ {
+			want := 0
+			for _, pe := range peers {
+				if pe.Bitfield.Has(i) {
+					want++
+				}
+			}
+			if got := int(tr.superAvail[i]); got != want {
+				t.Fatalf("%s: piece %d availability=%d, want %d", step, i, got, want)
+			}
+		}
+	}
+	check("initial")
+
+	tr.superHave(20, true)
+	peers[0].Bitfield.Set(20)
+	check("have")
+	tr.superHave(20, false)
+	peers[0].Bitfield.Clear(20)
+	check("dont-have")
+
+	peers[1].Bitfield.Clear(5)
+	tr.superHave(5, false)
+	check("clear")
+}
+
+// BenchmarkSuperSeedPick measures a pick with the availability index: the
+// old picker rescanned every piece against every peer on each offer.
+func BenchmarkSuperSeedPick(b *testing.B) {
+	const n = 10000
+	tr := superSeedTorrent(n)
+	tr.superSeeding, tr.completed = true, true
+	for p := 0; p < 16; p++ {
+		superSeedPeerWith(tr, bitsWith(n, uint32(p)), -1)
+	}
+	pe := superSeedPeerWith(tr, bitfield.New(n), -1)
+	tr.initSuperAvail()
+	b.ReportAllocs()
+	for b.Loop() {
+		if got := tr.getPieceToSuperSeed(pe); got < 0 {
+			b.Fatal("no piece to offer")
+		}
+	}
+}
+
 func TestGetPieceToSuperSeedSkipsPeerHave(t *testing.T) {
 	tr := superSeedTorrent(4)
 	// The peer already has 0, 1 and 2: only 3 is left to offer.

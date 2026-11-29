@@ -61,6 +61,10 @@ func (t *torrent) handleVerificationDone(ve *verifier.Verifier) {
 		t.stop(err)
 		return
 	}
+	// The verified bitfield replaces whatever the torrent believed before:
+	// rebuild both counters before wantedComplete and interest use them.
+	t.recomputeWantedMissing()
+	t.recomputePeerWanted()
 
 	var haveMessages []peerprotocol.HaveMessage
 	for i := uint32(0); i < t.bitfield.Len(); i++ {
@@ -68,6 +72,9 @@ func (t *torrent) handleVerificationDone(ve *verifier.Verifier) {
 			t.pieces[i].Done = true
 			haveMessages = append(haveMessages, peerprotocol.HaveMessage{Index: i})
 		}
+	}
+	if t.piecePicker != nil {
+		t.piecePicker.RefreshPriorities()
 	}
 
 	// Verification may demote a seed back to downloader when wanted pieces

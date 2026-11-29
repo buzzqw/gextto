@@ -17,4 +17,4 @@ func unmapFile(b []byte) error { return nil }
 // the storage falls back to plain OS files and Sync uses fsync.
 func syncMappedRange(b []byte, begin, end int64) error { return nil }
 
-func dataSync(f *os.File) error { return f.Sync() }
+var dataSync = func(f *os.File) error { return f.Sync() }

@@ -222,18 +222,40 @@ func (t *torrent) punishCorruptSource(pw *piecewriter.PieceWriter) {
 	}
 }
 
+// pieceVerifiedCounters updates the incremental counters when a wanted piece
+// becomes verified. It runs after the bit is set but before the HAVE fan-out,
+// so every peer's interest check sees the new state.
+func (t *torrent) pieceVerifiedCounters(index uint32) {
+	if t.wantedCountValid && t.wantedMissing > 0 {
+		t.wantedMissing--
+	}
+	if !t.interestCountValid {
+		return
+	}
+	for pe := range t.peers {
+		if pe.Bitfield != nil && pe.Bitfield.Has(index) &&
+			(t.skipBits == nil || !t.skipBits.Has(index)) && pe.WantedMissing > 0 {
+			pe.WantedMissing--
+		}
+	}
+}
+
 // adoptVerifiedPiece records a good piece: bitfield, peer notifications
 // (haves to whoever lacks it, interest refresh for all), webseed cursor
 // advance, duplicate-fetch cancellation, and the completion check.
 func (t *torrent) adoptVerifiedPiece(pw *piecewriter.PieceWriter) {
 	index := pw.Piece.Index
 	pw.Piece.Done = true
+	if t.piecePicker != nil {
+		t.piecePicker.PieceDone(index)
+	}
 	if t.bitfield.Test(index) {
 		t.crash(fmt.Sprintf("already have the piece #%d", index))
 	}
 	t.mBitfield.Lock()
 	t.bitfield.Set(index)
 	t.mBitfield.Unlock()
+	t.pieceVerifiedCounters(index)
 	t.emitPiece(index)
 
 	if t.piecePicker != nil {

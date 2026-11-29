@@ -1120,7 +1120,24 @@ func (d *Daemon) runStopWatch(stop <-chan struct{}) {
 		session, done := d.session, d.sessionDone
 		d.mu.Unlock()
 		if session == nil {
-			return
+			// restartSessionLocked clears the session for a moment while it
+			// swaps in a new one. Returning here used to kill the watch for
+			// good, leaving stops to the next queue tick. Wait for the change
+			// instead and resubscribe.
+			if done != nil {
+				select {
+				case <-done:
+				case <-stop:
+					return
+				}
+			} else {
+				select {
+				case <-time.After(time.Second):
+				case <-stop:
+					return
+				}
+			}
+			continue
 		}
 		events, cancel := session.Subscribe()
 		replaced := d.pokeOnStops(events, done, stop)

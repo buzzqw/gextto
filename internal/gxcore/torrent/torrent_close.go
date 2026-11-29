@@ -59,12 +59,16 @@ func (t *torrent) closePeer(pe *peer.Peer) {
 	if id, ok := t.infoDownloaders[pe]; ok {
 		t.closeInfoDownloader(id)
 	}
+	if t.superSeedActive() && t.superAvail != nil && pe.Bitfield != nil {
+		pe.Bitfield.ForEachSet(func(i uint32) { t.superHave(i, false) })
+	}
 	delete(t.peers, pe)
 	delete(t.incomingPeers, pe)
 	delete(t.outgoingPeers, pe)
 	delete(t.peerIDs, pe.ID)
 	delete(t.connectedPeerIPs, pe.IP())
 	delete(t.superSeedPeers, pe)
+	t.rebuildSuperAdvertised()
 	if req, ok := t.v2Pending[pe]; ok {
 		delete(t.v2Pending, pe)
 		if req != nil && req.file != nil {

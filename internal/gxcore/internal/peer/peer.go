@@ -57,6 +57,12 @@ type Peer struct {
 	PeerInterested   bool
 	PeerChoking      bool
 
+	// WantedMissing counts the pieces this peer advertises that we still want
+	// and lack. The torrent loop keeps it in step with the two bitfields and
+	// the selection mask, so our interest is an O(1) check instead of a full
+	// bitfield scan on every HAVE and every completed piece. Torrent loop only.
+	WantedMissing int
+
 	OptimisticUnchoked bool
 
 	// Snubbed flags peers delivering too slowly.

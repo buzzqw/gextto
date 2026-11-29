@@ -62,6 +62,7 @@ func (t *torrent) handleAllocationDone(al *allocator.Allocator) {
 		for i := uint32(0); i < t.bitfield.Len(); i++ {
 			t.pieces[i].Done = t.bitfield.Test(i)
 		}
+		t.piecePicker.RefreshPriorities()
 		t.resetCompletionIfWantedMissing()
 		if t.checkCompletion() && t.stopAfterDownload {
 			t.stopAndSetStoppedOnComplete()
@@ -98,6 +99,8 @@ func (t *torrent) handleAllocationDone(al *allocator.Allocator) {
 		t.mBitfield.Lock()
 		t.bitfield = bitfield.New(t.info().NumPieces)
 		t.mBitfield.Unlock()
+		t.recomputeWantedMissing()
+		t.refreshInterest()
 		t.processQueuedMessages()
 		t.addFixedPeers()
 		t.startAcceptor()

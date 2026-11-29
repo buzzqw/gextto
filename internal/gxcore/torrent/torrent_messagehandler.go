@@ -282,10 +282,17 @@ func (t *torrent) noteHave(pe *peer.Peer, msg peerprotocol.HaveMessage) {
 	}
 	// The picker sets the peer's bit with its holder list; without one the
 	// bit alone is the record. Super-seeding reads the bit, so it comes after.
+	had := pe.Bitfield != nil && pe.Bitfield.Has(msg.Index)
 	if t.piecePicker != nil {
 		t.piecePicker.HandleHave(pe, msg.Index)
 	} else if pe.Bitfield != nil {
 		pe.Bitfield.Set(msg.Index)
+	}
+	if !had && t.wantedFromPeer(pe, msg.Index) {
+		pe.WantedMissing++
+	}
+	if !had {
+		t.superHave(msg.Index, true)
 	}
 	if t.superSeedActive() {
 		t.superSeedHandleHave(pe, int32(msg.Index))
@@ -320,13 +327,24 @@ func (t *torrent) noteBitfield(pe *peer.Peer, msg peerprotocol.BitfieldMessage) 
 	}
 	// A word at a time: a sparse bitfield costs its set pieces, not its
 	// length, and a seed's dense one is no slower than the bit-by-bit loop.
+	pe.WantedMissing = 0
+	if t.piecePicker != nil {
+		t.piecePicker.BeginBatch()
+	}
 	bf.ForEachSet(func(i uint32) {
 		if t.piecePicker != nil {
 			t.piecePicker.HandleHave(pe, i)
 		} else if pe.Bitfield != nil {
 			pe.Bitfield.Set(i)
 		}
+		if t.wantedFromPeer(pe, i) {
+			pe.WantedMissing++
+		}
+		t.superHave(i, true)
 	})
+	if t.piecePicker != nil {
+		t.piecePicker.EndBatch()
+	}
 	if t.closeIfBothSeeds(pe) {
 		return
 	}
@@ -340,14 +358,25 @@ func (t *torrent) noteHaveAll(pe *peer.Peer, msg peerprotocol.HaveAllMessage) {
 		t.queuePreMetadata(pe, msg)
 		return
 	}
+	pe.WantedMissing = 0
 	if t.piecePicker != nil {
+		t.piecePicker.BeginBatch()
 		for _, pi := range t.pieces {
 			t.piecePicker.HandleHave(pe, pi.Index)
+			if t.wantedFromPeer(pe, pi.Index) {
+				pe.WantedMissing++
+			}
+			t.superHave(pi.Index, true)
 		}
+		t.piecePicker.EndBatch()
 	} else if pe.Bitfield != nil {
 		// No picker (we seed): the bit map is the only record of the peer.
 		for i := uint32(0); i < pe.Bitfield.Len(); i++ {
 			pe.Bitfield.Set(i)
+			if t.wantedFromPeer(pe, i) {
+				pe.WantedMissing++
+			}
+			t.superHave(i, true)
 		}
 	}
 	if t.closeIfBothSeeds(pe) {
@@ -585,12 +614,16 @@ func validPieceRequest(begin, length, pieceLength uint32) bool {
 
 // updateInterestedState syncs our interest in a peer with whether it holds
 // anything we still want (deselected pieces excluded): transitions emit
-// exactly one message.
+// exactly one message. The counter is maintained at the points that change
+// it, so this check is O(1) instead of a full bitfield scan per HAVE and per
+// completed piece. A hand-built torrent without a valid counter falls back
+// to the exact scan.
 func (t *torrent) updateInterestedState(pe *peer.Peer) {
 	if t.pieces == nil || t.bitfield == nil {
 		return
 	}
-	interested := !t.completed && t.peerHasWanted(pe)
+	interested := !t.completed && (pe.WantedMissing > 0 ||
+		(!t.interestCountValid && t.peerHasWanted(pe)))
 	if !pe.ClientInterested && interested {
 		pe.ClientInterested = true
 		pe.SendMessage(peerprotocol.InterestedMessage{})
@@ -615,8 +648,16 @@ func (t *torrent) handleDontHave(pe *peer.Peer, msg peerprotocol.DontHaveMessage
 		t.closePeer(pe)
 		return
 	}
+	wasWanted := t.wantedFromPeer(pe, msg.Index)
+	had := pe.Bitfield != nil && pe.Bitfield.Has(msg.Index)
 	if pe.Bitfield != nil {
 		pe.Bitfield.Clear(msg.Index)
+	}
+	if wasWanted && pe.WantedMissing > 0 {
+		pe.WantedMissing--
+	}
+	if had {
+		t.superHave(msg.Index, false)
 	}
 	if t.piecePicker != nil {
 		t.piecePicker.HandleDontHave(pe, msg.Index)

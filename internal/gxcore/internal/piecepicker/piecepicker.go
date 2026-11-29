@@ -69,6 +69,32 @@ type PiecePicker struct {
 	// edges lists the indexes of the pieces that touch a file end, in index
 	// order, so the edge pass visits those few instead of every piece.
 	edges []uint32
+
+	// rareBuckets groups the unfinished, wanted pieces by holder count:
+	// rareBuckets[n] holds the indexes of pieces with exactly n holders.
+	// addHolder/removeHolder move a piece in O(1); a pick reads the lowest
+	// non-empty bucket instead of scanning the whole table. Done pieces leave
+	// the index; Writing pieces stay (they are skipped by the predicate).
+	rareBuckets [][]uint32
+	rarePos     []int // position of a piece in its bucket, -1 when not indexed
+	// batchDepth suspends the per-HAVE bucket moves: a dense bitfield arriving
+	// from one peer would otherwise pay a move per set piece instead of one
+	// rebuild at the end of the batch.
+	batchDepth int
+}
+
+// BeginBatch/EndBatch bracket a run of HandleHave calls for one peer. The
+// availability index is rebuilt once at the end instead of moving every piece
+// between buckets on the way. They may nest; picks must not run inside.
+func (p *PiecePicker) BeginBatch() { p.batchDepth++ }
+func (p *PiecePicker) EndBatch() {
+	if p.batchDepth == 0 {
+		return
+	}
+	p.batchDepth--
+	if p.batchDepth == 0 {
+		p.rebuildRareBuckets()
+	}
 }
 
 // myPiece is a piece plus its swarm bookkeeping.
@@ -409,7 +435,7 @@ func (p *PiecePicker) RefreshPriorities() {
 	p.priorityPieces = [8]int{}
 	for i := range p.pieces {
 		mp := &p.pieces[i]
-		if mp.Skip {
+		if mp.Skip || mp.Done {
 			continue
 		}
 		level := int(mp.Priority)
@@ -427,6 +453,91 @@ func (p *PiecePicker) RefreshPriorities() {
 			p.priorityLevels++
 		}
 	}
+	p.rebuildRareBuckets()
+}
+
+// PieceDone removes a verified piece from the picker's indices. Without it a
+// finished high-priority file would keep pickHighest scanning three levels
+// forever, and a completed torrent would keep its pieces in the rarest bucket.
+func (p *PiecePicker) PieceDone(i uint32) {
+	if int(i) >= len(p.pieces) {
+		return
+	}
+	mp := &p.pieces[i]
+	p.unindexRare(i)
+	level := int(mp.Priority)
+	if level < 1 {
+		level = piece.PriorityNormal
+	}
+	if level > 7 {
+		level = 7
+	}
+	if level > piece.PriorityNormal && p.priorityPieces[level] > 0 {
+		p.priorityPieces[level]--
+		if p.priorityPieces[level] == 0 {
+			p.priorityLevels--
+		}
+	}
+}
+
+// rebuildRareBuckets rebuilds the availability index from the piece table.
+// It runs only when the picker is built or the selection changes, never on a
+// HAVE or a pick.
+func (p *PiecePicker) rebuildRareBuckets() {
+	if len(p.rarePos) != len(p.pieces) {
+		p.rarePos = make([]int, len(p.pieces))
+	}
+	for i := range p.rarePos {
+		p.rarePos[i] = -1
+	}
+	// Reuse the bucket backings: a batch rebuild must not allocate once per
+	// piece on a large torrent.
+	for i := range p.rareBuckets {
+		p.rareBuckets[i] = p.rareBuckets[i][:0]
+	}
+	for i := range p.pieces {
+		mp := &p.pieces[i]
+		if mp.Skip || mp.Done {
+			continue
+		}
+		p.indexRare(uint32(i), int(mp.holders))
+	}
+}
+
+// indexRare places i in the bucket for holders, growing the bucket slice as
+// needed. The caller must have unindexed it first.
+func (p *PiecePicker) indexRare(i uint32, holders int) {
+	if holders < 0 {
+		holders = 0
+	}
+	for len(p.rareBuckets) <= holders {
+		p.rareBuckets = append(p.rareBuckets, nil)
+	}
+	p.rareBuckets[holders] = append(p.rareBuckets[holders], i)
+	p.rarePos[i] = len(p.rareBuckets[holders]) - 1
+}
+
+// unindexRare removes i from its bucket with a swap-with-last removal.
+func (p *PiecePicker) unindexRare(i uint32) {
+	if len(p.rarePos) == 0 || int(i) >= len(p.rarePos) || p.rarePos[i] < 0 {
+		return
+	}
+	pos := p.rarePos[i]
+	bucket := p.rareBuckets[p.pieces[i].holders]
+	last := len(bucket) - 1
+	if pos != last {
+		bucket[pos] = bucket[last]
+		p.rarePos[bucket[pos]] = pos
+	}
+	bucket = bucket[:last]
+	p.rareBuckets[p.pieces[i].holders] = bucket
+	p.rarePos[i] = -1
+}
+
+// moveRare moves i to the availability bucket of to.
+func (p *PiecePicker) moveRare(i uint32, to int) {
+	p.unindexRare(i)
+	p.indexRare(i, to)
 }
 
 // HandleAllowedFast records a fast-exception grant for piece i.
@@ -475,17 +586,23 @@ func (p *PiecePicker) HandleDisconnect(pe *peer.Peer) {
 		return
 	}
 	// Only the pieces it had count it. The bits are cleared with the counts,
-	// so the books stay balanced even if a disconnect came twice.
+	// so the books stay balanced even if a disconnect came twice. Rebuild the
+	// bucket index once, not once per piece the peer held.
+	p.BeginBatch()
 	pe.Bitfield.ForEachSet(func(i uint32) {
 		if int(i) < len(p.pieces) {
 			p.removeHolder(int(i))
 		}
 	})
+	p.EndBatch()
 	clear(pe.Bitfield.Bytes())
 }
 
 // addHolder counts a new holder, ticking availability on the first.
 func (p *PiecePicker) addHolder(i uint32) {
+	if len(p.rarePos) > 0 && p.batchDepth == 0 {
+		p.moveRare(i, int(p.pieces[i].holders)+1)
+	}
 	p.pieces[i].holders++
 	if p.pieces[i].holders == 1 {
 		p.available++
@@ -494,6 +611,9 @@ func (p *PiecePicker) addHolder(i uint32) {
 
 // removeHolder uncounts a holder, ticking availability at zero.
 func (p *PiecePicker) removeHolder(i int) {
+	if len(p.rarePos) > 0 && p.batchDepth == 0 && p.pieces[i].holders > 0 {
+		p.moveRare(uint32(i), int(p.pieces[i].holders)-1)
+	}
 	p.pieces[i].holders--
 	if p.pieces[i].holders == 0 {
 		p.available--
@@ -612,39 +732,38 @@ func (p *PiecePicker) pickAllowedFast(pe *peer.Peer) *myPiece {
 // pickRarest takes the least-held unrequested piece the peer has, flipping
 // to endgame when nothing is unrequested anywhere.
 //
-// It scans for the minimum instead of sorting the whole table first: the order
-// was only ever used to read the first eligible piece, and the sort ran on every
-// pick of every peer (the pick is 9 % of the profile under load).
+// The availability buckets keep the pieces ordered by holder count, so a pick
+// visits the rarest bucket first instead of walking the whole table (the pick
+// used to be 9 % of the profile under load). Within a bucket the higher file
+// priority wins, then the lower index, as in the original scan.
 func (p *PiecePicker) pickRarest(pe *peer.Peer) *myPiece {
 	var picked *myPiece
 	var hasUnrequested bool
-	for i := range p.pieces {
-		mp := &p.pieces[i]
-		if mp.Done || mp.Writing || mp.Skip {
-			continue
+	for level := range p.rareBuckets {
+		for _, index := range p.rareBuckets[level] {
+			mp := &p.pieces[index]
+			if mp.Done || mp.Writing || mp.Skip {
+				continue
+			}
+			if mp.Requested.Len() != 0 {
+				continue
+			}
+			hasUnrequested = true
+			// Every piece of this bucket has the same holder count; at equal
+			// rarity the higher file priority wins.
+			if picked != nil && mp.Priority <= picked.Priority {
+				continue
+			}
+			if !mp.heldBy(pe) {
+				continue
+			}
+			picked = mp
+			if level <= 1 && p.priorityLevels <= 1 {
+				return picked // nobody can hold a piece fewer times
+			}
 		}
-		if mp.Requested.Len() != 0 {
-			continue
-		}
-		hasUnrequested = true
-		// Compare the rarity before asking the peer's bitfield: a piece that
-		// cannot beat the current best is skipped with two field reads. At
-		// equal rarity the higher file priority wins, so a graduated selection
-		// (1..7) is followed instead of falling back to the piece index.
 		if picked != nil {
-			if mp.holders > picked.holders {
-				continue
-			}
-			if mp.holders == picked.holders && mp.Priority <= picked.Priority {
-				continue
-			}
-		}
-		if !mp.heldBy(pe) {
-			continue
-		}
-		picked = mp
-		if mp.holders <= 1 && p.priorityLevels <= 1 {
-			break // nobody can hold a piece fewer times
+			break // a lower bucket already gave us the rarest piece
 		}
 	}
 	if picked == nil && !hasUnrequested {

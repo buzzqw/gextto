@@ -2,6 +2,7 @@ package torrent
 
 import (
 	"bytes"
+	"sort"
 	"sync/atomic"
 
 	"github.com/buzzqw/gextto/internal/gxcore/internal/metainfo"
@@ -464,6 +465,13 @@ func sourceV1Segments(snap *localDataSnapshot) map[string][]srcSeg {
 			off += s.Length
 		}
 	}
+	// Pieces are appended in piece order, which is usually also file order,
+	// but sort explicitly so copyV1PieceFromSource can search the overlapping
+	// range instead of scanning every section of a file.
+	for path := range segs {
+		s := segs[path]
+		sort.Slice(s, func(i, j int) bool { return s[i].fileOff < s[j].fileOff })
+	}
 	return segs
 }
 
@@ -602,7 +610,18 @@ func copyV1PieceFromSource(dst []byte, dp *piece.Piece, segs map[string][]srcSeg
 			continue
 		}
 		lo0, hi0 := sec.Offset, sec.Offset+sec.Length
-		for _, sg := range segs[sec.Name] {
+		fileSegs := segs[sec.Name]
+		// segs are sorted by fileOff: jump to the first section that can
+		// overlap [lo0, hi0) and stop once a section starts at or past hi0.
+		// This keeps the same order as the full scan it replaces.
+		first := sort.Search(len(fileSegs), func(i int) bool {
+			return fileSegs[i].fileOff+fileSegs[i].length > lo0
+		})
+		for j := first; j < len(fileSegs); j++ {
+			sg := &fileSegs[j]
+			if sg.fileOff >= hi0 {
+				break
+			}
 			lo := max(lo0, sg.fileOff)
 			hi := min(hi0, sg.fileOff+sg.length)
 			if lo >= hi || !bitSet(have, int(sg.piece)) {

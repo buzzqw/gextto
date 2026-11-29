@@ -152,7 +152,8 @@ func BenchmarkPickerRarestManyPeers(b *testing.B) {
 }
 
 // BenchmarkPickerBitfieldManyPeers is a new peer's bitfield arriving in a
-// swarm of 150: one HandleHave per piece it has, then its disconnect.
+// swarm of 150: one HandleHave per piece it has, then its disconnect. The
+// batch is what noteBitfield uses, so the index is rebuilt once, not per bit.
 func BenchmarkPickerBitfieldManyPeers(b *testing.B) {
 	const n = 4000
 	pp, _ := benchSwarm(n, 150)
@@ -160,11 +161,13 @@ func BenchmarkPickerBitfieldManyPeers(b *testing.B) {
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		pe := testPeer(n)
+		pp.BeginBatch()
 		for j := 0; j < n; j++ {
 			if j%10 != 0 {
 				pp.HandleHave(pe, uint32(j))
 			}
 		}
+		pp.EndBatch()
 		pp.HandleDisconnect(pe)
 	}
 }
