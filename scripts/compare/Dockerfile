@@ -16,14 +16,16 @@ FROM base AS gx-torrent
 COPY --from=gx-build /out/gx-torrent /usr/local/bin/gx-torrent
 
 FROM base AS qbittorrent
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends qbittorrent-nox=5.1.0-2 \
+RUN printf 'deb http://deb.debian.org/debian trixie-backports main\n' > /etc/apt/sources.list.d/backports.list \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends qbittorrent-nox=5.3.0-1~bpo13+1 \
     && rm -rf /var/lib/apt/lists/*
 
 # Transmission 3.00 from Debian 12 on purpose: the 4.1.0 beta of Debian 13 gets
 # the peers from the tracker but never opens a uTP connection to them, so its
-# line-utp row was always empty (docs/measurements.md). 3.00 is the stable
-# release and speaks uTP.
+# line-utp row was always empty (docs/measurements.md). The stable 4.1.4
+# backport behaves the same way: it gets the peers but never connects and the
+# line-utp transfer times out at 0%. 3.00 is the stable release and speaks uTP.
 FROM debian:12-slim@sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d96a961d3376b179bc AS transmission
 RUN apt-get update \
     && apt-get install -y --no-install-recommends iproute2 ca-certificates \
@@ -40,16 +42,16 @@ RUN apt-get update \
 # gx-torrent). anacrolix/torrent is a library: the image ships the small front
 # end in scripts/compare/anacrolix that adds, rechecks and reports the torrents.
 FROM golang:1.27 AS rain-build
-RUN CGO_ENABLED=0 go install github.com/cenkalti/rain/v2@v2.4.5
+RUN CGO_ENABLED=0 go install github.com/cenkalti/rain/v2@v2.5.2
 
 FROM base AS rain
 COPY --from=rain-build /go/bin/rain /usr/local/bin/rain
 
-# anacrolix/torrent stays at v1.61.0 (scripts/compare/anacrolix/go.mod): the
-# bencode nesting fix Dependabot reports exists only in an unreleased commit,
-# which also replaces the uTP stack and the DHT, and would change the client
-# under test. It moves together with the next full baseline round; the other
-# indirect dependencies are kept at their patched versions.
+# anacrolix/torrent is pinned at v1.63.0 (scripts/compare/anacrolix/go.mod):
+# that release carries the bencode nesting fix Dependabot reported. It also
+# moves its uTP and DHT dependencies and the other indirect libraries, so the
+# bump belongs to a full baseline round: rows from the older stack are not
+# comparable with rows from this one.
 FROM golang:1.27 AS anacrolix-build
 WORKDIR /src
 COPY scripts/compare/anacrolix/go.mod scripts/compare/anacrolix/go.sum ./
