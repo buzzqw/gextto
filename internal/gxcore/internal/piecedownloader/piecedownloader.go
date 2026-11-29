@@ -83,6 +83,19 @@ func (d *PieceDownloader) Data() []byte {
 // HasBuffer reports whether the piece holds a buffer yet.
 func (d *PieceDownloader) HasBuffer() bool { return d.hasBuffer }
 
+// TakeBuffer hands the piece buffer to the caller and forgets it, so the
+// downloader can no longer write into memory somebody else is about to
+// recycle. It is for a fetch that dies with its buffer (choke, cancel, peer
+// loss, stop): a buffer handed to the write ring belongs to the writer, and is
+// released there. Releasing a Buffer twice is safe (a zero Buffer releases
+// nothing), so the caller can release whatever it gets.
+func (d *PieceDownloader) TakeBuffer() bufferpool.Buffer {
+	b := d.Buffer
+	d.Buffer = bufferpool.Buffer{}
+	d.hasBuffer = false
+	return b
+}
+
 // Choked requeues the in-flight requests — unless allowed-fast applies or
 // the peer speaks fast (it will cancel for us).
 func (d *PieceDownloader) Choked() {

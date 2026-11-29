@@ -53,6 +53,17 @@ func (t *torrent) writeBitfield() error {
 	return nil
 }
 
+// trimPiecePool drops every recycled piece buffer. Nothing else allocates
+// from it while the download is over, so the memory a burst of pieces left
+// reachable can go back to the collector at once instead of waiting for a
+// collection: a torrent with 2 MiB pieces stops holding megabytes after it
+// completes or stops.
+func (t *torrent) trimPiecePool() {
+	if t.piecePool != nil {
+		t.piecePool.TrimTo(0)
+	}
+}
+
 // checkCompletion flips a torrent to seed the first time every wanted piece
 // lands. The transition tears down the download machinery (handshakers,
 // webseeds, picker, address pool), tells peers we lost interest (BEP 21
@@ -91,6 +102,11 @@ func (t *torrent) checkCompletion() bool {
 		}
 	}
 	t.piecePicker = nil
+	// The piece downloaders were just retired, so their buffers are back in
+	// the pool: a seeding torrent needs none of them. A write still in flight
+	// returns its own buffer later, and endPieceWrite trims again when the
+	// ring empties.
+	t.trimPiecePool()
 	t.updateSeedDuration(time.Now())
 	if t.superSeeding {
 		t.initSuperAvail()

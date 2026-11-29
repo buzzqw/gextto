@@ -29,6 +29,26 @@ func NewBounded(buflen, maxRetained int) *Pool {
 	return &Pool{buflen: buflen, free: make(chan *[]byte, maxRetained)}
 }
 
+// maxPieceBuffers caps the buffers a piece pool keeps, whatever the budget:
+// beyond eight the reuse is not worth the retained memory.
+const maxPieceBuffers = 8
+
+// NewForPieces builds a pool of whole-piece buffers that retains at most
+// budgetBytes of them, with a floor of one buffer and a ceiling of eight. The
+// cap therefore follows the piece length: 8 MiB of budget holds four 2 MiB
+// pieces, eight 256 KiB ones, and a single buffer of a many-megabyte piece
+// (the floor, even when one piece is bigger than the budget). It is what keeps
+// the recycled memory of a torrent proportional to its piece size instead of a
+// fixed count of pieces.
+func NewForPieces(pieceLength, budgetBytes int) *Pool {
+	maxRetained := 1
+	if pieceLength > 0 && budgetBytes > 0 {
+		maxRetained = budgetBytes / pieceLength
+	}
+	maxRetained = min(max(maxRetained, 1), maxPieceBuffers)
+	return NewBounded(pieceLength, maxRetained)
+}
+
 // Retained reports how many buffers are currently held for reuse.
 func (p *Pool) Retained() int { return len(p.free) }
 
@@ -87,7 +107,12 @@ type Buffer struct {
 
 // Release hands the backing array back to the pool, unless the cap is full:
 // in that case the buffer is left to the collector instead of being retained.
+// A zero or hand-built Buffer (no pool, no backing array) releases nothing, so
+// a caller can always release what it holds.
 func (b Buffer) Release() {
+	if b.pool == nil || b.buf == nil {
+		return
+	}
 	select {
 	case b.pool.free <- b.buf:
 	default:

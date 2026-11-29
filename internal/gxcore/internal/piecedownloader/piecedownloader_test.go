@@ -130,3 +130,39 @@ func TestBufferTakenAtTheFirstBlock(t *testing.T) {
 		t.Fatal("Data took a second buffer")
 	}
 }
+
+// TestTakeBufferForgetsTheBuffer: a fetch that dies with its buffer hands it
+// back once and stops pointing at it, so what it releases cannot be released
+// again by someone else — and a second take returns nothing.
+func TestTakeBufferForgetsTheBuffer(t *testing.T) {
+	length := uint32(piece.BlockSize)
+	pi := &piece.Piece{Index: 0, Length: length, Data: filesection.Piece{{File: fakeFile{}, Offset: 0, Length: int64(length)}}}
+	pool := bufferpool.NewBounded(int(length), 1)
+	d := New(pi, &fakePeer{}, false, func() bufferpool.Buffer { return pool.GetUncleared(int(length)) })
+	d.Data()
+
+	if !d.HasBuffer() {
+		t.Fatal("the buffer was not taken")
+	}
+	if got := pool.Retained(); got != 0 {
+		t.Fatalf("pool retained %d buffers while the fetch holds one, want 0", got)
+	}
+
+	d.TakeBuffer().Release()
+
+	if got := pool.Retained(); got != 1 {
+		t.Fatalf("pool retained %d buffers after the take, want 1", got)
+	}
+	if d.HasBuffer() {
+		t.Fatal("the downloader still reports a buffer after taking it")
+	}
+	// A zero buffer is harmless to release: the close paths do not check.
+	d.TakeBuffer().Release()
+	if got := pool.Retained(); got != 1 {
+		t.Fatalf("pool retained %d buffers after a second take, want 1", got)
+	}
+	// The fetch can start over with a fresh buffer if it is reused.
+	if got := len(d.Data()); got != int(length) {
+		t.Fatalf("fresh buffer is %d bytes, want %d", got, length)
+	}
+}

@@ -57,6 +57,13 @@ func (t *torrent) publishLocalData() {
 	t.notifySiblings()
 }
 
+// clearLocalData drops the merge snapshot. It pins the piece slice, and the
+// storage behind it, past closeData: a stopped torrent would keep its data
+// alive for siblings that can no longer merge from it.
+func (t *torrent) clearLocalData() {
+	t.localData.Store(nil)
+}
+
 // notifySiblings pings every other torrent of the session, best effort: the
 // buffered per-torrent channel coalesces bursts and never blocks the publisher.
 // It only fires when this torrent has gained verified pieces since the last

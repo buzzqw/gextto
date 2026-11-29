@@ -159,6 +159,43 @@ func (m *ResourceManager[T]) run() {
 	}
 }
 
+// canceled reports whether a requester has given up. A nil cancel channel
+// never fires.
+func canceled(cancelC chan struct{}) bool {
+	if cancelC == nil {
+		return false
+	}
+	select {
+	case <-cancelC:
+		return true
+	default:
+		return false
+	}
+}
+
+// pruneCanceled drops queued requests whose requester gave up. Nothing wakes the
+// loop when a queued request is canceled, so without this pass a canceled
+// request stays in the map until some unrelated event arrives: a caller that
+// retries (a webseed every 200 ms) would pile them up for the lifetime of the
+// manager, a few MiB an hour per seed. The run loop calls it before every
+// selection, so each new event drains the abandoned queue.
+func (m *ResourceManager[T]) pruneCanceled() {
+	for key, rs := range m.requests {
+		kept := rs[:0]
+		for _, r := range rs {
+			if canceled(r.cancelC) {
+				continue
+			}
+			kept = append(kept, r)
+		}
+		if len(kept) == 0 {
+			delete(m.requests, key)
+		} else {
+			m.requests[key] = kept
+		}
+	}
+}
+
 // deleteRequest drops the i-th queued request of key, swap-with-last.
 func (m *ResourceManager[T]) deleteRequest(key string, i int) {
 	rs := m.requests[key]
@@ -174,8 +211,10 @@ func (m *ResourceManager[T]) deleteRequest(key string, i int) {
 // grantable picks a queued request the free budget covers. With nothing
 // outstanding it also returns an over-limit one: the single isolated grant
 // may drive available negative, which is exactly the liveness guarantee.
-// While anything is outstanding, only fitting requests are granted.
+// While anything is outstanding, only fitting requests are granted. Requests
+// canceled since they were queued are dropped first.
 func (m *ResourceManager[T]) grantable() (request[T], int) {
+	m.pruneCanceled()
 	for _, rs := range m.requests {
 		// Start at a random position, but inspect the whole queue. Stopping at
 		// the first over-budget request can starve a smaller request behind it
@@ -193,9 +232,15 @@ func (m *ResourceManager[T]) grantable() (request[T], int) {
 }
 
 // handleRequest grants immediately when affordable (or nothing is out,
-// preserving the liveness guarantee), else queues. A raced cancellation
-// drops the request instead.
+// preserving the liveness guarantee), else queues. A requester that already
+// gave up is neither granted nor queued, and the answer always reaches Request
+// so it never blocks waiting for a reply: a canceled request must not leave a
+// goroutine behind either.
 func (m *ResourceManager[T]) handleRequest(r request[T]) {
+	if canceled(r.cancelC) {
+		m.answer(r, false)
+		return
+	}
 	acquired := m.available >= r.n || m.objects == 0
 	select {
 	case r.doneC <- acquired:
@@ -206,5 +251,17 @@ func (m *ResourceManager[T]) handleRequest(r request[T]) {
 			m.requests[r.key] = append(m.requests[r.key], r)
 		}
 	case <-r.cancelC:
+		// Cancellation raced the answer: still tell Request, which is waiting
+		// for it, that nothing was granted.
+		m.answer(r, false)
+	}
+}
+
+// answer delivers the verdict to a Request that is still waiting, unless the
+// manager closed meanwhile (then Request has already left on closeC).
+func (m *ResourceManager[T]) answer(r request[T], acquired bool) {
+	select {
+	case r.doneC <- acquired:
+	case <-m.closeC:
 	}
 }

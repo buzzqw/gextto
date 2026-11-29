@@ -382,7 +382,8 @@ type torrent struct {
 	// so a detached one never blocks.
 	announcersStoppedC chan struct{}
 
-	// piecePool recycles piece buffers off the GC.
+	// piecePool recycles piece buffers off the GC, retaining at most a
+	// piecePoolBudgetBytes worth of them (see NewForPieces).
 	piecePool *bufferpool.Pool
 
 	// externalIP seeds BEP 40 peer priority from local interfaces, refreshed
@@ -592,9 +593,17 @@ func (t *torrent) finishConstruction(s *Session, cfg Config, info *metainfo.Info
 	}
 	t.addrList = addrlist.New(cfg.MaxPeerAddresses, blocklistForOutgoingConns, t.getPort(), &t.externalIP, cfg.PreferLocalPeers)
 	if t.info() != nil {
-		t.piecePool = bufferpool.NewBounded(int(t.info().PieceLength), 8)
+		t.piecePool = bufferpool.NewForPieces(int(t.info().PieceLength), piecePoolBudgetBytes)
 	}
 }
+
+// piecePoolBudgetBytes is the recycled-memory budget of one torrent's piece
+// pool: 8 MiB, so the number of whole-piece buffers it keeps follows the piece
+// length — four of 2 MiB, eight of 256 KiB, a single one of 8 MiB or more.
+// Bounding the bytes instead of the count is what stops a torrent with large
+// pieces from holding tens of megabytes after its download ends; the pool is
+// trimmed outright on completion and on stop.
+const piecePoolBudgetBytes = 8 << 20
 
 // getPort returns the listening port. Announcer goroutines and stats readers
 // call it while the run loop may be rebinding the socket.

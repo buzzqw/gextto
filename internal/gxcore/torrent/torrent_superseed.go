@@ -70,6 +70,13 @@ func (t *torrent) superSeedActive() bool {
 	return t.superSeeding && t.completed
 }
 
+// clearSuperSeedState drops the availability tables, which are rebuilt from the
+// peers' bitfields when super-seeding starts again. Run loop only, like the
+// tables themselves.
+func (t *torrent) clearSuperSeedState() {
+	t.superAvail, t.superAdv, t.superCandidate = nil, nil, nil
+}
+
 // setSuperSeeding toggles super-seeding and applies it to the running torrent.
 // It runs in the torrent goroutine.
 func (t *torrent) setSuperSeeding(v bool) {

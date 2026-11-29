@@ -526,6 +526,39 @@ func (t *torrent) buildV2BlockTreeData(ctx context.Context, info *metainfo.Info,
 	return tree
 }
 
+// clearRebuildableCaches drops every per-torrent cache that is rebuilt on
+// demand: the Merkle trees, the block-tree cache with its bookkeeping, the v2
+// file→piece prefix, the super-seeding availability tables and the local-data
+// merge snapshot. Together they are the largest per-torrent allocations after
+// the piece data itself, and a stopped torrent would otherwise keep them until
+// the process exits.
+//
+// Call it only once the run loop has stopped (after closeData in the stop
+// path, or after Close): the run loop and its off-loop workers own these
+// fields, so clearing them while the torrent runs would race.
+func (t *torrent) clearRebuildableCaches() {
+	t.clearHashCaches()
+	t.clearSuperSeedState()
+	t.clearLocalData()
+}
+
+// clearHashCaches forgets the piece-layer trees, the block-tree cache (and its
+// in-flight/cooldown bookkeeping) and the v2 file→piece prefix: all of them
+// come back from the metadata, or from the verified data, the next time they
+// are needed.
+func (t *torrent) clearHashCaches() {
+	t.v2BlockMu.Lock()
+	t.v2BlockTrees = nil
+	t.v2BlockBytes = 0
+	t.v2BlockBusy = nil
+	t.v2BlockBuilds = 0
+	t.v2BlockFailed = nil
+	t.v2BlockMu.Unlock()
+	t.v2Trees = nil
+	t.v2FilePiecePrefix = nil
+	t.v2FilePiecePrefixFor = nil
+}
+
 // evictV2BlockTreesLocked drops the least recently used trees until the cache
 // is under its budget, including the newest one when it alone would stay over
 // the budget. Trees too large for the cache are never built (see

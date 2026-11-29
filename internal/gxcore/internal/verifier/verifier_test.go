@@ -271,6 +271,130 @@ func TestPipelineStopsOnReadError(t *testing.T) {
 	}
 }
 
+// TestAllSkippedAllocatesNoReadBuffers: a resume check marks every piece from
+// Skip without reading a byte, so it must not reserve the two widest-piece
+// buffers at all.
+func TestAllSkippedAllocatesNoReadBuffers(t *testing.T) {
+	pa, fa := makePiece(0, []byte("piece-a-16-bytes"))
+	pb, fb := makePiece(1, []byte("piece-b-32-bytes..............."))
+
+	v, progress := runVerifier(t, []piece.Piece{pa, pb}, func(uint32) bool { return true })
+
+	if v.readBufWidth != 0 {
+		t.Fatalf("read buffer width = %d, want none", v.readBufWidth)
+	}
+	if !v.Bitfield.Test(0) || !v.Bitfield.Test(1) {
+		t.Fatalf("skipped pieces were not marked: %v", v.Bitfield)
+	}
+	if fa.reads != 0 || fb.reads != 0 {
+		t.Fatalf("reads = %d/%d, want none", fa.reads, fb.reads)
+	}
+	if progress != 2 {
+		t.Fatalf("progress reports = %d, want 2", progress)
+	}
+}
+
+// TestOnlyExcludingEverythingAllocatesNoReadBuffers: a merge-only check whose
+// Only accepts nothing reads nothing and must not allocate buffers either.
+func TestOnlyExcludingEverythingAllocatesNoReadBuffers(t *testing.T) {
+	pa, fa := makePiece(0, []byte("piece-a-16-bytes"))
+	pb, fb := makePiece(1, []byte("piece-b-16-bytes"))
+
+	v := New()
+	v.Only = func(uint32) bool { return false }
+	resultC := make(chan *Verifier, 1)
+	v.Run([]piece.Piece{pa, pb}, make(chan Progress, 4), resultC)
+	got := <-resultC
+
+	if got.readBufWidth != 0 {
+		t.Fatalf("read buffer width = %d, want none", got.readBufWidth)
+	}
+	if fa.reads != 0 || fb.reads != 0 {
+		t.Fatalf("reads = %d/%d, want none", fa.reads, fb.reads)
+	}
+	if got.Bitfield.Test(0) || got.Bitfield.Test(1) {
+		t.Fatal("pieces outside Only were marked")
+	}
+}
+
+// TestMixedSkipSizesBuffersToTheWidestReadablePiece: the buffers follow the
+// pieces that will really be read, so a wide skipped piece does not inflate
+// them. Results and reads stay exactly as with a full-width buffer.
+func TestMixedSkipSizesBuffersToTheWidestReadablePiece(t *testing.T) {
+	small, fSmall := makePiece(0, []byte("small piece"))
+	wide, fWide := makePiece(1, make([]byte, 8192)) // skipped: must not size the pool
+	medium, fMedium := makePiece(2, make([]byte, 300))
+
+	v, progress := runVerifier(t, []piece.Piece{small, wide, medium}, func(i uint32) bool { return i == 1 })
+
+	if v.readBufWidth != 300 {
+		t.Fatalf("read buffer width = %d, want 300 (the widest piece actually read)", v.readBufWidth)
+	}
+	if fWide.reads != 0 {
+		t.Fatalf("skipped wide piece was read %d time(s)", fWide.reads)
+	}
+	if fSmall.reads != 1 || fMedium.reads != 1 {
+		t.Fatalf("read pieces reads = %d/%d, want 1/1", fSmall.reads, fMedium.reads)
+	}
+	if !v.Bitfield.Test(0) || !v.Bitfield.Test(1) || !v.Bitfield.Test(2) {
+		t.Fatalf("verification result changed: %v", v.Bitfield)
+	}
+	if progress != 3 {
+		t.Fatalf("progress reports = %d, want 3", progress)
+	}
+}
+
+// TestLazyBuffersDoNotChangeVerificationResults: the same pieces verify to the
+// same bits with lazy buffers as with a full check, corrupt ones included.
+func TestLazyBuffersDoNotChangeVerificationResults(t *testing.T) {
+	good, _ := makePiece(0, []byte("good piece of 16"))
+	skipped, _ := makePiece(1, make([]byte, 2048))
+	bad, _ := makePiece(2, []byte("bad piece of 15!"))
+	bad.Hash = make([]byte, 20)
+
+	v, _ := runVerifier(t, []piece.Piece{good, skipped, bad}, func(i uint32) bool { return i == 1 })
+	if v.Error != nil {
+		t.Fatalf("verifier error: %v", v.Error)
+	}
+	if !v.Bitfield.Test(0) || !v.Bitfield.Test(1) {
+		t.Fatal("a good or skipped piece was not marked done")
+	}
+	if v.Bitfield.Test(2) {
+		t.Fatal("a corrupt piece was marked done")
+	}
+	if v.readBufWidth != len("bad piece of 15!") {
+		t.Fatalf("read buffer width = %d, want %d", v.readBufWidth, len("bad piece of 15!"))
+	}
+}
+
+// TestReadsWithoutPreallocatedBuffers: width 0 means no read was expected,
+// but a piece that still needs one must get a buffer instead of deadlocking on
+// an empty pool.
+func TestReadsWithoutPreallocatedBuffers(t *testing.T) {
+	p, f := makePiece(0, []byte("late piece"))
+	v := New()
+	readC := make(chan readPiece, 1)
+	freeC := make(chan []byte, 2)
+	var err error
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		err = v.readPieces([]piece.Piece{p}, readC, freeC, 0, make(chan struct{}))
+		close(readC)
+	}()
+	r := <-readC
+	if r.skip || string(r.buf) != "late piece" {
+		t.Fatalf("piece not read: skip=%v buf=%q", r.skip, r.buf)
+	}
+	<-done
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.reads != 1 {
+		t.Fatalf("reads = %d, want 1", f.reads)
+	}
+}
+
 // BenchmarkVerifierPipeline is one check over pieces already in memory: the cost
 // of the reader, the hasher and the hand-off between them.
 func BenchmarkVerifierPipeline(b *testing.B) {

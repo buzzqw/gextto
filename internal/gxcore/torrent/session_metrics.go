@@ -60,6 +60,11 @@ func (s *Session) initMetrics() {
 	gauge(&m.PortsAvailable, "ports_available", func() int64 {
 		s.mPorts.RLock()
 		defer s.mPorts.RUnlock()
+		if s.availablePorts == nil {
+			// No per-torrent port range: the shared ListenPort needs no pool
+			// (see newPortPool), so there is nothing available to report.
+			return 0
+		}
 		return int64(len(s.availablePorts))
 	})
 

@@ -38,6 +38,7 @@ while [[ $# -gt 0 ]]; do
     --compare-only) MODE=compare; shift ;;
     --check) MODE=check; shift ;;
     --clients) COMPARE_OPTIONS+=(--clients "${2:?--clients requires a value}"); shift 2 ;;
+    --scenarios) COMPARE_OPTIONS+=(--scenarios "${2:?--scenarios requires a value}"); shift 2 ;;
     --rounds) COMPARE_OPTIONS+=(--rounds "${2:?--rounds requires a value}"); shift 2 ;;
     --max-wait-min) MAX_WAIT_MIN="${2:?--max-wait-min requires a value}"; shift 2 ;;
     -h|--help) awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; exit 0 ;;

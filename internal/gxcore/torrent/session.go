@@ -369,10 +369,6 @@ func startDHTNode(cfg Config, utpSocket *utp.Socket, bl *blocklist.Blocklist) (*
 // and registries; the storage defaults to files, the limiters to the
 // configured KiB/s floors.
 func assembleSession(cfg Config, l logger.Logger, db *bbolt.DB, res *boltdbresumer.Resumer, utpSocket *utp.Socket, dhtNode *dht.DHT, bl *blocklist.Blocklist) *Session {
-	ports := make(map[int]struct{})
-	for p := cfg.PortBegin; p < cfg.PortEnd; p++ {
-		ports[int(p)] = struct{}{}
-	}
 	var blTracker *blocklist.Blocklist
 	if cfg.BlocklistEnabledForTrackers {
 		blTracker = bl
@@ -388,7 +384,7 @@ func assembleSession(cfg Config, l logger.Logger, db *bbolt.DB, res *boltdbresum
 		torrents:           make(map[string]*Torrent),
 		torrentsByInfoHash: make(map[dht.InfoHash][]*Torrent),
 		sKeyIndex:          make(map[[20]byte]*Torrent),
-		availablePorts:     ports,
+		availablePorts:     newPortPool(cfg),
 		utpSocket:          utpSocket,
 		dht:                dhtNode,
 		pieceCache:         piececache.New(cfg.ReadCacheSize, cfg.ReadCacheTTL, cfg.ParallelReads),
@@ -560,6 +556,7 @@ func (s *Session) Close() error {
 	for _, t := range s.torrents {
 		go func(t *Torrent) {
 			t.torrent.Close()
+			t.torrent.clearRebuildableCaches()
 			wg.Done()
 		}(t)
 	}
@@ -636,6 +633,20 @@ func (s *Session) IsBannedIP(ip string) bool {
 	return true
 }
 
+// newPortPool builds the free-port set for a session that binds one port per
+// torrent. It is nil when a shared ListenPort is configured: getPort always
+// answers with that port there, and the 10,000-entity map would never be used.
+func newPortPool(cfg Config) map[int]struct{} {
+	if cfg.ListenPort > 0 || cfg.PortBegin >= cfg.PortEnd {
+		return nil
+	}
+	ports := make(map[int]struct{}, int(cfg.PortEnd-cfg.PortBegin))
+	for p := cfg.PortBegin; p < cfg.PortEnd; p++ {
+		ports[int(p)] = struct{}{}
+	}
+	return ports
+}
+
 // getPort hands out a torrent port: the shared one when configured, else
 // the next free port from the range.
 func (s *Session) getPort() (int, error) {
@@ -651,9 +662,10 @@ func (s *Session) getPort() (int, error) {
 	return 0, errors.New("no free port")
 }
 
-// releasePort returns a port to the pool (a no-op on the shared port).
+// releasePort returns a port to the pool (a no-op on the shared port, and on a
+// session that has no pool built).
 func (s *Session) releasePort(port int) {
-	if s.sharedPort() {
+	if s.sharedPort() || s.availablePorts == nil {
 		return
 	}
 	s.mPorts.Lock()
@@ -717,6 +729,9 @@ func (s *Session) removeTorrentFromClient(id string) (*Torrent, error) {
 // otherwise).
 func (s *Session) stopAndRemoveData(t *Torrent, keepData bool) error {
 	t.torrent.Close()
+	// The torrent is closed: its rebuildable caches must not outlive it in a
+	// session that keeps running.
+	t.torrent.clearRebuildableCaches()
 	s.releasePort(t.torrent.getPort())
 	if keepData {
 		return nil

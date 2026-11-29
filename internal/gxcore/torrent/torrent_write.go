@@ -20,7 +20,7 @@ const sessionBanTTL = 30 * time.Minute
 // semaphore still bounds disk parallelism globally; this per-torrent ring
 // bounds the in-flight piece buffers (RAM) while letting the network flow
 // during writes. The picker skips Writing pieces, so none is written twice.
-const maxPendingWrites = 4
+const maxPendingWrites = 2
 
 // beginPieceWrite opens a write slot, suspending the piece feeds when the
 // ring fills.
@@ -32,7 +32,10 @@ func (t *torrent) beginPieceWrite() {
 	}
 }
 
-// endPieceWrite closes a write slot, resuming the feeds on room.
+// endPieceWrite closes a write slot, resuming the feeds on room. Once the
+// torrent is complete and the ring is empty the last buffers a write returned
+// have nothing left to serve, so the pool drops them here: completion may
+// arrive while a write is still in flight.
 func (t *torrent) endPieceWrite() {
 	if t.pendingWrites > 0 {
 		t.pendingWrites--
@@ -40,6 +43,9 @@ func (t *torrent) endPieceWrite() {
 	if t.pendingWrites < maxPendingWrites {
 		t.pieceMessagesC.Resume()
 		t.webseedPieceResultC.Resume()
+	}
+	if t.pendingWrites == 0 && t.completed {
+		t.trimPiecePool()
 	}
 }
 

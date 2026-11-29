@@ -94,9 +94,10 @@ func (t *torrent) closeWebseedDownloader(src *webseedsource.WebseedSource) {
 }
 
 // closePieceDownloader retires one piece fetch: registry cleanup, download
-// flag and concurrency slot release, picker cancellation, and the RAM
-// budget refund for the piece buffer. The buffer dies with the downloader
-// here (choke, cancel, peer loss, endgame duplicate), so the refund is due.
+// flag and concurrency slot release, picker cancellation, the buffer back to
+// the piece pool, and the RAM budget refund for it. The buffer dies with the
+// downloader here (choke, cancel, peer loss, endgame duplicate), so both are
+// due.
 func (t *torrent) closePieceDownloader(pd *piecedownloader.PieceDownloader) {
 	t.retirePieceDownloader(pd, true)
 }
@@ -114,8 +115,9 @@ func (t *torrent) handOffPieceDownloader(pd *piecedownloader.PieceDownloader) {
 
 // retirePieceDownloader drops one downloader from the registry and releases
 // its picker and peer bookkeeping. releaseRAM is true when the buffer is
-// dying with the downloader; false only for the handoff to the write ring,
-// which inherits the reservation.
+// dying with the downloader — it is then recycled through the piece pool and
+// its reservation refunded; false only for the handoff to the write ring,
+// which inherits both the buffer and the reservation.
 func (t *torrent) retirePieceDownloader(pd *piecedownloader.PieceDownloader, releaseRAM bool) {
 	pe := pd.Peer.(*peer.Peer)
 	m := t.pieceDownloaders[pe]
@@ -138,6 +140,12 @@ func (t *torrent) retirePieceDownloader(pd *piecedownloader.PieceDownloader, rel
 		t.piecePicker.HandleCancelDownload(pe, pd.Piece.Index)
 	}
 	if releaseRAM {
+		// The buffer dies with the fetch, and nothing else will recycle it:
+		// take it off the downloader and hand it back to the pool before the
+		// budget shows the bytes free. A buffer that went to the write ring
+		// was de-registered at handoff, so it never reaches this path and the
+		// writer stays its only owner.
+		pd.TakeBuffer().Release()
 		t.releasePieceRAM()
 	}
 }

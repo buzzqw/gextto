@@ -36,6 +36,11 @@ type Verifier struct {
 	// a large library does not push everything else out of memory.
 	Gentle bool
 
+	// readBufWidth is the width of the two read buffers the last check
+	// allocated, 0 when it read nothing (every piece was skipped or outside
+	// Only). It exists for tests and diagnostics.
+	readBufWidth int
+
 	closeC chan struct{}
 	doneC  chan struct{}
 }
@@ -98,16 +103,21 @@ type readPiece struct {
 func (v *Verifier) check(pieces []piece.Piece, progressC chan Progress) {
 	readC := make(chan readPiece)
 	freeC := make(chan []byte, 2)
-	// Sized to the widest piece: v2 pieces vary (per-file tails), so the first
-	// piece is not necessarily the largest.
-	width := widestPiece(pieces)
-	freeC <- make([]byte, width)
-	freeC <- make([]byte, width)
+	// Only the pieces the run will really read need a buffer. A resume or a
+	// merge-only check marks its pieces through Skip/Only without touching the
+	// disk, and allocating the widest piece twice for nothing at every restart
+	// costs memory and throughput.
+	width := widestReadablePiece(pieces, v.Only, v.Skip)
+	v.readBufWidth = width
+	if width > 0 {
+		freeC <- make([]byte, width)
+		freeC <- make([]byte, width)
+	}
 	stopC := make(chan struct{})
 	var readErr error
 	go func() {
 		defer close(readC)
-		readErr = v.readPieces(pieces, readC, freeC, stopC)
+		readErr = v.readPieces(pieces, readC, freeC, width, stopC)
 	}()
 	defer func() {
 		close(stopC)
@@ -130,7 +140,9 @@ func (v *Verifier) check(pieces []piece.Piece, progressC chan Progress) {
 			if v.Gentle {
 				dropPieceCache(r.piece)
 			}
-			freeC <- r.buf[:cap(r.buf)]
+			if width > 0 {
+				freeC <- r.buf[:cap(r.buf)]
+			}
 		}
 		if !v.report(progressC, r.piece.Index+1) {
 			return
@@ -139,8 +151,11 @@ func (v *Verifier) check(pieces []piece.Piece, progressC chan Progress) {
 }
 
 // readPieces feeds the hasher in piece order until the pieces end, a read fails
-// or the check stops. A read error ends the check, as it always did.
-func (v *Verifier) readPieces(pieces []piece.Piece, readC chan<- readPiece, freeC <-chan []byte, stopC <-chan struct{}) error {
+// or the check stops. A read error ends the check, as it always did. width is
+// the size of the buffers in freeC; when it is 0 the check expected no read, so
+// a piece that turns out to need one is allocated a buffer on the spot rather
+// than deadlocking on an empty pool.
+func (v *Verifier) readPieces(pieces []piece.Piece, readC chan<- readPiece, freeC <-chan []byte, width int, stopC <-chan struct{}) error {
 	if v.Gentle {
 		// The priority belongs to this OS thread: the goroutine keeps it and
 		// exits without unlocking, so the thread is discarded with it and the
@@ -158,12 +173,24 @@ func (v *Verifier) readPieces(pieces []piece.Piece, readC chan<- readPiece, free
 		if v.Skip != nil && v.Skip(p.Index) {
 			next.skip = true
 		} else {
-			select {
-			case next.buf = <-freeC:
-			case <-stopC:
-				return nil
-			case <-v.closeC:
-				return nil
+			if width > 0 {
+				select {
+				case next.buf = <-freeC:
+				case <-stopC:
+					return nil
+				case <-v.closeC:
+					return nil
+				}
+			} else {
+				// Every piece was skipped or excluded when the width was
+				// computed, yet this one needs a read: give it its own buffer.
+				next.buf = make([]byte, p.Length)
+			}
+			// Skip/Only are predicates the caller owns; should one change
+			// between the sizing and the read, a piece wider than the pool
+			// grows its own buffer instead of slicing past it.
+			if int(p.Length) > cap(next.buf) {
+				next.buf = make([]byte, p.Length)
 			}
 			next.buf = next.buf[:p.Length]
 			start := time.Now()
@@ -193,10 +220,20 @@ func (v *Verifier) readPieces(pieces []piece.Piece, readC chan<- readPiece, free
 	return nil
 }
 
-// widestPiece returns the largest piece length for the shared read buffer.
-func widestPiece(pieces []piece.Piece) int {
+// widestReadablePiece returns the largest piece length among the pieces the
+// check will read: a piece outside Only is skipped unread, and one Skip already
+// proved is marked without reading, so neither needs a buffer. Zero means the
+// run reads nothing at all (a resume or a merge-only check).
+func widestReadablePiece(pieces []piece.Piece, only, skip func(uint32) bool) int {
 	maxLen := 0
-	for _, p := range pieces {
+	for i := range pieces {
+		p := &pieces[i]
+		if only != nil && !only(p.Index) {
+			continue
+		}
+		if skip != nil && skip(p.Index) {
+			continue
+		}
 		if int(p.Length) > maxLen {
 			maxLen = int(p.Length)
 		}

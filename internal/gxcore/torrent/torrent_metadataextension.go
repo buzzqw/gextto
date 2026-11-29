@@ -119,7 +119,7 @@ func (t *torrent) installMetadata(id *infodownloader.InfoDownloader) {
 		}
 	}
 	t.setInfo(info)
-	t.piecePool = bufferpool.NewBounded(int(info.PieceLength), 8)
+	t.piecePool = bufferpool.NewForPieces(int(info.PieceLength), piecePoolBudgetBytes)
 	if err := t.session.resumer.WriteInfo(t.id, t.info().Bytes); err != nil {
 		t.stop(fmt.Errorf("cannot write resume info: %w", err))
 		return

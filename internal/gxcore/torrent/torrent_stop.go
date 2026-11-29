@@ -270,7 +270,9 @@ func (t *torrent) stopIncomingHandshakers() {
 	t.incomingHandshakers = make(map[*incominghandshaker.IncomingHandshaker]struct{})
 }
 
-// closeData closes every open file and drops the in-memory piece state.
+// closeData closes every open file and drops the in-memory piece state. The
+// recycled piece buffers go with it: a stopped torrent keeps no memory for
+// pieces it will not download.
 func (t *torrent) closeData() {
 	t.log.Debugln("closing open files")
 	for _, f := range t.files {
@@ -281,8 +283,15 @@ func (t *torrent) closeData() {
 	t.files = nil
 	t.pieces = nil
 	t.piecePicker = nil
+	// The workers are drained and the data is closed: the rebuildable caches
+	// (Merkle trees, v2 block trees, super-seeding tables, merge snapshot)
+	// would otherwise pin their memory for the whole pause.
+	t.clearRebuildableCaches()
 	t.bytesAllocated = 0
 	t.checkedPieces = 0
+	// The workers were cancelled and drained before this point, so every
+	// buffer the ring held is already back in the pool and dies here.
+	t.trimPiecePool()
 }
 
 func (t *torrent) stopPeriodicalAnnouncers() {

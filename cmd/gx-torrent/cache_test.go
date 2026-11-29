@@ -64,6 +64,27 @@ func TestAdaptiveCacheSlowStorageLeansLarger(t *testing.T) {
 	}
 }
 
+// TestAdaptiveCacheReadBaseCoversTheFirstSeed: the base is for the first active
+// seed, otherwise one seeding torrent would pay the base plus a per-seed step
+// for a single seed. Every further seed still adds one step.
+func TestAdaptiveCacheReadBaseCoversTheFirstSeed(t *testing.T) {
+	ram := int64(16 << 30)
+	avail := int64(12 << 30)
+	for seeds, want := range map[int]int64{
+		0: cacheReadMin,
+		1: cacheReadMin,
+		2: cacheReadMin + cacheReadPerSeed,
+		5: cacheReadMin + 4*cacheReadPerSeed,
+	} {
+		read, _, _ := adaptiveCache(queue.Config{}, cacheInputs{
+			ram: ram, available: avail, activeSeeds: seeds, class: "ssd",
+		})
+		if read != want {
+			t.Fatalf("seeds=%d: read cache = %d MiB, want %d MiB", seeds, read/mib, want/mib)
+		}
+	}
+}
+
 func TestAdaptiveCacheClamps(t *testing.T) {
 	// Almost no free memory: floors, never zero.
 	read, write, _ := adaptiveCache(queue.Config{}, cacheInputs{ram: 1 << 30, available: 16 << 20, class: "ssd"})
