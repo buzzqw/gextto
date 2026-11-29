@@ -100,8 +100,62 @@ restore_integrity() {
   curl -fsS -X POST "$API/api/config/settings" -H 'Content-Type: application/json' \
     -d "{\"key\":\"media_integrity_enabled\",\"value\":\"$integrity_original\"}" >/dev/null ||
     echo "warning: could not restore media_integrity_enabled=$integrity_original" >&2
+  integrity_original=""
 }
-trap restore_integrity EXIT
+
+# A benchmark needs a host with nothing else using it. These services produce
+# background load on this machine: media indexing, feeds, BitTorrent/eD2k traffic
+# and Docker image updates. Stop only what was actually running, and put it back
+# exactly as it was on exit (also when the round fails or is interrupted).
+USER_SERVICES=(gextto.service indexarr.service nfs-container-refresh.service)
+# Watchtower first: otherwise it could pull and restart a container we just stopped.
+DOCKER_SERVICES=(watchtower jackett prowlarr flaresolverr amule jellyfin)
+paused_user=()
+paused_docker=()
+
+pause_services() {
+  local s c
+  for s in "${USER_SERVICES[@]}"; do
+    if systemctl --user is-active --quiet "$s"; then
+      if systemctl --user stop "$s"; then
+        paused_user+=("$s")
+        echo "paused user service $s"
+      else
+        echo "warning: could not stop user service $s" >&2
+      fi
+    fi
+  done
+  for c in "${DOCKER_SERVICES[@]}"; do
+    if [[ "$(docker inspect -f '{{.State.Running}}' "$c" 2>/dev/null)" == "true" ]]; then
+      if docker stop "$c" >/dev/null; then
+        paused_docker+=("$c")
+        echo "paused container $c"
+      else
+        echo "warning: could not stop container $c" >&2
+      fi
+    fi
+  done
+}
+
+resume_services() {
+  local c s i
+  # Reverse order: Watchtower, stopped first, is started last.
+  for (( i=${#paused_docker[@]}-1; i>=0; i-- )); do
+    c="${paused_docker[i]}"
+    docker start "$c" >/dev/null || echo "warning: could not restart container $c" >&2
+  done
+  paused_docker=()
+  for s in "${paused_user[@]}"; do
+    systemctl --user start "$s" || echo "warning: could not restart user service $s" >&2
+  done
+  paused_user=()
+}
+
+cleanup() {
+  resume_services
+  restore_integrity
+}
+trap cleanup EXIT
 
 prepare_integrity() {
   command -v sqlite3 >/dev/null 2>&1 || { echo "warning: sqlite3 missing, media integrity not checked" >&2; return 0; }
@@ -130,6 +184,15 @@ if [[ "$MODE" == check ]]; then
   exit 0
 fi
 
+# The integrity setting had to be read through gextto's API before stopping it.
+# Now silence the services that would otherwise keep the host busy, and check
+# again that the machine is quiet after they are gone.
+pause_services
+if ! wait_quiet; then
+  echo "the host was not quiet after pausing the services: not measuring on it" >&2
+  exit 1
+fi
+
 status=0
 if [[ "$MODE" != compare ]]; then
   echo "== every Go benchmark =="
@@ -152,7 +215,7 @@ if [[ "$MODE" != go ]]; then
     status=1
   fi
 fi
-restore_integrity
 trap - EXIT
+cleanup
 echo "nightly benchmarks finished with status $status; log $LOG"
 exit "$status"

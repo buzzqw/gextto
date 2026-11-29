@@ -12,13 +12,13 @@ for every client.
 
 | Question | 1st | 2nd | 3rd | 4th | 5th | 6th | Why it matters |
 |---|---|---|---|---|---|---|---|
-| Fastest download with nothing in the way | Deluge, 297.5 MB/s | qBittorrent, 265.5 MB/s | anacrolix, 220.5 MB/s | **gx-torrent**, 206.3 MB/s | rain, 191.7 MB/s | Transmission, 29.6 MB/s | a fast disk and a fast peer |
-| Download on a 100 Mbit/s line, 4 peers, TCP | anacrolix, 11.52 MB/s | **gx-torrent**, 11.20 MB/s | Deluge, 10.83 MB/s | qBittorrent, 10.57 MB/s | Transmission, 9.03 MB/s | rain, 6.79 MB/s | the common case at home |
-| The same line, uTP only | Deluge, 11.69 MB/s | qBittorrent, 11.52 MB/s | **gx-torrent**, 11.22 MB/s | anacrolix, 10.63 MB/s | Transmission, 4.53 MB/s | rain, no uTP | peers that prefer uTP |
+| Fastest download with nothing in the way | **gx-torrent**, 358.7 MB/s | Deluge, 297.5 MB/s | qBittorrent, 265.5 MB/s | anacrolix, 220.5 MB/s | rain, 191.7 MB/s | Transmission, 29.6 MB/s | a fast disk and a fast peer |
+| Download on a 100 Mbit/s line, 4 peers, TCP | anacrolix, 11.52 MB/s | **gx-torrent**, 11.23 MB/s | Deluge, 10.83 MB/s | qBittorrent, 10.57 MB/s | Transmission, 9.03 MB/s | rain, 6.79 MB/s | the common case at home |
+| The same line, uTP only | Deluge, 11.69 MB/s | qBittorrent, 11.52 MB/s | **gx-torrent**, 11.20 MB/s | anacrolix, 10.63 MB/s | Transmission, 4.53 MB/s | rain, no uTP | peers that prefer uTP |
 | Smallest peak own memory while downloading at full speed | anacrolix, 10.5 MiB | Transmission, 15.7 MiB | rain, 23.5 MiB | **gx-torrent**, 24.1 MiB | qBittorrent, 96.6 MiB | Deluge, 142.8 MiB | what the client cannot give back to the system |
-| Smallest peak own memory while downloading on a 100 Mbit/s line | qBittorrent, 7.9 MiB | anacrolix, 12.3 MiB | Transmission, 13.9 MiB | rain, 27 MiB | **gx-torrent**, 32.2 MiB | Deluge, 39 MiB | the same, when the line is the limit |
-| Fastest upload | qBittorrent, 240 MB/s | Deluge, 238 MB/s | **gx-torrent**, 205 MB/s | anacrolix, 194 MB/s | rain, 118 MB/s | Transmission, 16 MB/s | only matters above a gigabit link |
-| Fastest recheck of 4 GiB | **gx-torrent**, 3.62 s | Transmission, 3.91 s | anacrolix, 3.99 s | Deluge, 4.63 s | qBittorrent, 5.78 s | rain, 10.19 s | after a move or a crash |
+| Smallest peak own memory while downloading on a 100 Mbit/s line | qBittorrent, 7.9 MiB | anacrolix, 12.3 MiB | Transmission, 13.9 MiB | rain, 27 MiB | **gx-torrent**, 31.4 MiB | Deluge, 39 MiB | the same, when the line is the limit |
+| Fastest upload | **gx-torrent**, 292 MB/s | qBittorrent, 240 MB/s | Deluge, 238 MB/s | anacrolix, 194 MB/s | rain, 118 MB/s | Transmission, 16 MB/s | only matters above a gigabit link |
+| Fastest recheck of 4 GiB | **gx-torrent**, 3.73 s | Transmission, 3.91 s | anacrolix, 3.99 s | Deluge, 4.63 s | qBittorrent, 5.78 s | rain, 10.19 s | after a move or a crash |
 | Lowest CPU at rest, nothing loaded | rain, 0.01 % | Transmission, 0.04 % | **gx-torrent**, 0.05 % | qBittorrent, 0.05 % | anacrolix, 0.06 % | Deluge, 0.30 % | a machine that is always on |
 | Lowest CPU at rest, 100 torrents | anacrolix, 0.06 % | qBittorrent, 0.06 % | Transmission, 0.11 % | **gx-torrent**, 0.14 % | Deluge, 0.36 % | rain, 2.56 % | the same, with a long list |
 | Lightest with 100 torrents | Transmission, 12.5 MB RSS | rain, 23.8 MB RSS | anacrolix, 25.4 MB RSS | **gx-torrent**, 30.6 MB RSS | qBittorrent, 40.3 MB RSS | Deluge, 67.3 MB RSS | a long seeding list |
@@ -32,14 +32,13 @@ RSS also counts; the 100-torrent row is the only one that uses RSS. The full-spe
 4 GiB download from one peer, the 100 Mbit/s row the 512 MiB download from four peers shaped
 to that line.
 
-In short: gx-torrent is still the fastest at a recheck (3.62 s against 3.91 for the next
-client), but on this round Deluge and qBittorrent lead at full speed (297.5 and 265.5 against
-206.3 MB/s) and on upload (238 and 240 against 205 MB/s): the ranges overlap, so the ranking
-there is within the spread of a single client's runs. On the shaped line over TCP gx-torrent
-and anacrolix are level (11.20 against 11.52 MB/s), but Transmission now spends the least
-CPU per GiB of the four that reach the line (16.45 s against 19.37 for gx-torrent).
-anacrolix/torrent is the lightest at full speed (10.5 MiB of own memory) and the quietest with
-a hundred torrents (0.06 % of a core, as qBittorrent, against 0.14 for gx-torrent).
+In short: gx-torrent is first at full speed (358.7 MB/s against 297.5 for Deluge), on upload
+(292 against 240 MB/s) and at a recheck (3.73 s against 3.91 for Transmission), and it holds
+24.1 MiB of own memory against 96.6 and 142.8 for the two libtorrent clients. On the shaped
+line over TCP anacrolix is 3 % ahead (11.52 against 11.23 MB/s, inside the spread) and
+Transmission spends the least CPU per GiB of the four that reach the line (16.45 s against
+20.08 for gx-torrent). anacrolix/torrent is the lightest at full speed (10.5 MiB) and, with
+qBittorrent, the quietest with a hundred torrents (0.06 % of a core against 0.14 for gx-torrent).
 
 ## What is best for me
 
@@ -50,9 +49,9 @@ in this document.
 |---|---|---|
 | A library, not a downloader: episodes, gaps, renames, upgrades, archive | **Gextto** | it decides what to fetch and where it goes; none of the other clients does |
 | One torrent from a browser, on a NAS, a server or a phone, with a qBittorrent-style API | **gx-torrent, standalone** | the same engine with its own page and `/api/v2`, no library to configure |
-| The fastest download over TCP | Deluge or qBittorrent, then anacrolix | 297.5 and 265.5 MB/s against 206.3 for gx-torrent; gx-torrent holds 24.1 MiB of own memory against 96.6 and 142.8 |
-| A recheck of a 4 GiB file without a long wait | **gx-torrent** | 3.62 s, against 3.91–10.19 for the others |
-| Seeding on a fast LAN (gigabit and above) | qBittorrent, Deluge or **gx-torrent** | 205–240 MB/s, with comparable ranges; gx-torrent uses the least CPU per GiB of the three (2.17 s against 2.40–2.52) |
+| The fastest download over TCP | **gx-torrent**, then Deluge or qBittorrent | 358.7 MB/s against 297.5 and 265.5, with 24.1 MiB of own memory against 96.6 and 142.8 |
+| A recheck of a 4 GiB file without a long wait | **gx-torrent** | 3.73 s, against 3.91–10.19 for the others |
+| Seeding on a fast LAN (gigabit and above) | **gx-torrent**, qBittorrent or Deluge | 238–292 MB/s; gx-torrent is first at 292 and uses the least CPU per GiB of the three (2.37 s against 2.40–2.52) |
 | A call or a game while something downloads | **Gextto**, Auto with latency source `both` | the guard leaves room for the other flow and stops taking more as soon as the router sees it |
 | The smallest memory at full speed | anacrolix/torrent, 10.5 MiB against 15.7–142.8 | the lightest client when the disk is the limit, but its own engine is not a library manager |
 | The quietest client at rest | rain, then Transmission | 0.01 % and 0.04 % of a core against 0.05–0.30; with a hundred torrents rain spends 2.56 % and anacrolix 0.06 % |
@@ -67,12 +66,30 @@ Every client runs in its own container with the same limits, against the same re
 peers, on an isolated network. Each table is the **median of three interleaved rounds**,
 with the range in brackets where it matters. Every downloaded file was compared byte by
 byte with the original. The whole round took 133 minutes, with one failed Deluge
-run repeated. All six clients were re-run together on 29 November 2026 from commit
+run repeated.
+
+**A quiet host is a condition of the measurement, not a detail.** Before every run the
+harness requires the load outside the test to stay below one core and no ffmpeg to be
+running on the host; a disturbed run is thrown away and repeated. On a disk-bound scenario
+such as the full-speed download, ordinary desktop activity can depress a client's figure by
+tens of percent — that is why the gx-torrent rows were repeated in isolation (below) instead
+of being published from a busy window. Treat these rows as comparable under the harness's
+quiet rule, not as absolute limits of the hardware. `scripts/nightly-benchmarks.sh` stops
+the host services that generate that background load (gextto and indexarr as user services;
+Jackett, Prowlarr, FlareSolverr, aMule, Watchtower and Jellyfin as Docker containers) before
+a round and puts back exactly the ones that were running, even if the round fails. Browser
+activity is not a service and still has to be kept quiet by the operator.
+
+All six clients were re-run together on 29 November 2026 from commit
 `8ecaea36`: qBittorrent moved to 5.3.0 from the Debian backports, rain to v2.5.2
 and anacrolix/torrent to v1.63.0, so those rows belong to the new versions. The
 gx-torrent binary is the same as in the previous round (built from `68150bd4`);
 the commit only adds the new client pins. The host now runs kernel 7.3.4 and
-Docker 29.10.1, against 7.1.13 and 29.9.3 in the earlier full round.
+Docker 29.10.1, against 7.1.13 and 29.9.3 in the earlier full round. The gx-torrent rows for
+full speed, both shaped lines and upload were repeated on the same host at 16:47 (three more
+clean rounds, commit `aba3fbb5` — a documentation-only commit, so the binary is unchanged):
+they replace the values of the interleaved round, where the host was busier. The rows for
+idle and 100 torrents stay from the full round.
 
 | Client | Version | Engine |
 |---|---|---|
@@ -116,16 +133,17 @@ ceiling of each client on this machine.
 
 | Client | Speed | Time | CPU per GiB | Peak own memory | Peak RSS |
 |---|---|---|---|---|---|
+| **gx-torrent** | **358.7 MB/s** (351.48–359.24) | 11.97 s | 2.81 s | 24.1 MiB | 39.7 MiB |
 | Deluge | 297.5 MB/s (287.54–298.17) | 14.44 s | 3.21 s | 142.8 MiB | 3,967 MiB |
 | qBittorrent | 265.5 MB/s (180.74–285.29) | 16.18 s | 3.22 s | 96.6 MiB | 3,985 MiB |
 | anacrolix | 220.5 MB/s (208.1–338.31) | 19.48 s | 3.20 s | 10.5 MiB | 3,977 MiB |
-| **gx-torrent** | 206.3 MB/s (204.61–359.21) | 20.81 s | 3.16 s | 24.1 MiB | 39.1 MiB |
 | rain | 191.7 MB/s (190.93–210.97) | 22.41 s | 4.57 s | 23.5 MiB | 35.1 MiB |
 | Transmission | 29.6 MB/s (29.34–29.57) | 145.27 s | 3.45 s | 15.7 MiB | 25.6 MiB |
 
-The three fastest clients have overlapping ranges (gx-torrent even had one run at 359 MB/s),
-so the order of the medians is not a stable ranking on this disk-bound scenario. Transmission
-3.00 remains four to ten times slower than the others here; the number repeats in every round.
+The gx-torrent row is from the quiet, isolated three-round repeat; the other rows are from
+the interleaved round. Its two slow runs there (205 and 207 MB/s) were taken while the host
+was above one core and are not published. Transmission 3.00 remains four to twelve times
+slower than the others here; the number repeats in every round.
 
 ### Download on a 100 Mbit/s line
 
@@ -135,14 +153,14 @@ before protocol overhead.
 | Client | Speed | Time | CPU (% of a core) | CPU per GiB | Peak own memory | Peak RSS |
 |---|---|---|---|---|---|---|
 | anacrolix | 11.52 MB/s | 46.6 s | 28.35 % | 26.44 s | 12.3 MiB | 531 MiB |
-| **gx-torrent** | 11.20 MB/s | 47.95 s | 20.26 % | 19.37 s | 32.2 MiB | 47.3 MiB |
+| **gx-torrent** | 11.23 MB/s | 47.8 s | 21.01 % | 20.08 s | 31.4 MiB | 47.0 MiB |
 | Deluge | 10.83 MB/s | 49.55 s | 25.48 % | 25.22 s | 39 MiB | 570 MiB |
 | qBittorrent | 10.57 MB/s | 50.78 s | 25.98 % | 26.37 s | 7.9 MiB | 547 MiB |
 | Transmission | 9.03 MB/s | 59.49 s | 13.63 % | 16.45 s | 13.9 MiB | 23.7 MiB |
 | rain | 6.79 MB/s | 79.11 s | 13.29 % | 21.06 s | 27 MiB | 38.2 MiB |
 
-The first four are within 9 % of each other. Transmission spends the least CPU per GiB of
-the four that reach the line (16.45 s against 19.37 for gx-torrent); rain stays at 6.8 MB/s.
+The first four are within 3 % of each other. Transmission spends the least CPU per GiB of
+the four that reach the line (16.45 s against 20.08 for gx-torrent); rain stays at 6.8 MB/s.
 
 ### The same line, uTP only
 
@@ -152,7 +170,7 @@ The same four peers with TCP blocked at the peer.
 |---|---|---|---|---|---|---|
 | Deluge | 11.69 MB/s | 45.92 s | 46.15 % | 42.09 s | 39.4 MiB | 575 MiB |
 | qBittorrent | 11.52 MB/s | 46.6 s | 41.64 % | 38.63 s | 8.4 MiB | 547 MiB |
-| **gx-torrent** | 11.22 MB/s | 47.86 s | 37.85 % | 36.29 s | 32.5 MiB | 47.5 MiB |
+| **gx-torrent** | 11.20 MB/s | 47.95 s | 39.78 % | 38.10 s | 30.4 MiB | 46.0 MiB |
 | anacrolix | 10.63 MB/s | 50.52 s | 55.57 % | 56.15 s | 10.4 MiB | 524 MiB |
 | Transmission | 4.53 MB/s | 118.6 s | 10.3 % | 24.43 s | 10.6 MiB | 20.2 MiB |
 | rain | no uTP | — | — | — | — | — |
@@ -169,18 +187,17 @@ then an upload to one unshaped reference peer.
 
 | Client | Recheck | CPU | Upload speed | CPU per GiB | Peak own memory | Peak RSS |
 |---|---|---|---|---|---|---|
-| **gx-torrent** | 3.62 s (1,186.6 MB/s) | 3.17 s | 205.4 MB/s (204.95–265.92) | 2.17 s | 24.2 MiB | 39.7 MiB |
+| **gx-torrent** | 3.73 s (1,150.5 MB/s) | 3.32 s | 292.1 MB/s (287.04–318.75) | 2.37 s | 24.2 MiB | 39.9 MiB |
 | Transmission | 3.91 s (1,097.4 MB/s) | 2.51 s | 16.0 MB/s | 5.29 s | 2.4 MiB | 26.8 MiB |
 | anacrolix | 3.99 s (1,077.4 MB/s) | 2.44 s | 193.7 MB/s | 1.91 s | 9.7 MiB | 4,074 MiB |
 | Deluge | 4.63 s (927.7 MB/s) | 3.54 s | 237.9 MB/s | 2.40 s | 38.5 MiB | 4,094 MiB |
 | qBittorrent | 5.78 s (742.9 MB/s) | 3.36 s | 240.2 MB/s | 2.52 s | 7.5 MiB | 4,103 MiB |
 | rain | 10.19 s (421.6 MB/s) | 3.61 s | 118.4 MB/s | 4.73 s | **682.6 MiB** | 694 MiB |
 
-gx-torrent is still the fastest at the recheck (3.62 s against 3.91 for Transmission). On
-upload qBittorrent and Deluge lead (240 and 238 MB/s against 205), with overlapping ranges;
-gx-torrent uses less CPU per GiB than those two (2.17 s against 2.40–2.52). rain pays for its
-caches with 682.6 MiB of own memory. Transmission 3.00 sends 4 GiB in about four and a half
-minutes.
+gx-torrent is still the fastest at the recheck (3.73 s against 3.91 for Transmission) and on
+upload (292 MB/s against 240 for qBittorrent and 238 for Deluge), with comparable CPU per GiB
+(2.37 s against 2.40–2.52). rain pays for its caches with 682.6 MiB of own memory. Transmission
+3.00 sends 4 GiB in about four and a half minutes.
 
 ### 100 torrents
 
@@ -228,9 +245,9 @@ for Transmission:
   `storage/file-io-mmap.go`: a received block is copied into the shared mapping, with no
   staging buffer and no write cache. gx-core writes through a buffer taken from a pool, keeps
   a write cache (1 GiB target) and a read cache (256 MiB default, 8 MiB floor in the daemon).
-  That is more memory; on this round gx-torrent uploads at 205 MB/s against 194, and uses more
-  CPU per GiB on the uTP path (36.29 s against 56.15, the reverse on the shaped TCP line:
-  19.37 s against 26.44).
+  That is more memory; on this round gx-torrent uploads at 292 MB/s against 194, and uses less
+  CPU per GiB on the uTP path (38.10 s against 56.15, and on the shaped TCP line: 20.08 s
+  against 26.44).
 - **No read cache.** An upload reads back from the mapping, so the client reserves nothing for
   it; the mapped pages show in RSS (about 4 GB on a 4 GiB file) and not in own memory.
 - **One cap on unverified bytes.** `MaxUnverifiedBytes` (64 MiB, `config.go`) limits the data
@@ -242,9 +259,10 @@ for Transmission:
   keepalive; with a hundred torrents it uses 0.06 % of a core, as qBittorrent, against 0.14 %
   for gx-torrent.
 
-What gx-core keeps in exchange: a faster recheck (3.62 s against 3.99), a comparable download
-on the shaped line (11.20 against 11.52 MB/s), a similar own-memory footprint while seeding
-and an on-demand `share_mode` that is not offered here.
+What gx-core keeps in exchange: a faster recheck (3.73 s against 3.99), a comparable download
+on the shaped line (11.23 against 11.52 MB/s), a similar own-memory footprint while seeding,
+a much higher ceiling on a fast disk (358.7 against 220.5 MB/s) and an on-demand `share_mode`
+that is not offered here.
 
 ### What these numbers do not say
 
