@@ -48,7 +48,7 @@ flowchart LR
   ([approfondisci](docs/amule.it.md))
 - ⚡ **Motore BitTorrent nativo in Go puro (`gx-torrent`)**: codice originale e senza CGO,
   con supporto a BitTorrent v1, v2 e ibrido (BEP 52), DHT IPv6 e uTP. Occupa solo ~28 MB di
-  RAM a riposo e raggiunge fino a 359 MB/s a tutta velocità con host silenzioso, primo nel ricontrollo di un file da 4 GiB.
+  RAM a riposo e raggiunge fino a 355 MB/s a tutta velocità con host silenzioso, primo nel ricontrollo di un file da 4 GiB.
   Funziona anche come demone autonomo su Linux e Windows. ([misure](docs/measurements.md) · [elenco BEP](docs/bep.md))
 - 🧹 **Pulizia audio intelligente e lossless**: elimina le tracce audio straniere
   all'importazione, conservando solo le lingue scelte senza ricodificare video o audio.
@@ -71,7 +71,7 @@ flowchart LR
 
 | Area | Caratteristiche | Dettagli |
 |---|---|---|
-| **Numeri** | 358,7 MB/s di throughput · 3,73 s per ricontrollare 4 GiB · 28 MB RSS a riposo · 0,3–0,5% CPU | [Cifre e benchmark](#numeri) |
+| **Numeri** | 354,5 MB/s di throughput · 3,52 s per ricontrollare 4 GiB · 28 MB RSS a riposo · 0,3–0,5% CPU | [Cifre e benchmark](#numeri) |
 | **Protocollo** | BitTorrent v1, v2 e ibrido (BEP 52) · 34 BEP implementati e testati | [Conformità BEP](docs/bep.md) |
 | **Rete** | TCP + uTP su una sola porta · UPnP, NAT-PMP, PCP · holepunching BEP 55 · SOCKS5/HTTP · killswitch VPN | [Documento gx-torrent](docs/gx-torrent.md) |
 | **Automazione** | Serie TV, film, fumetti · Torznab, RSS, listing HTML · sostituzione automatica download fermi | [Manuale utente](docs/MANUAL.it.md) |
@@ -250,7 +250,7 @@ riprodurla.
 
 | Ambito | Risultato |
 |---|---|
-| **Confronto con altri client** | Stessi limiti in Docker, N97, con host silenzioso (l'harness scarta e ripete un run con più di un core occupato fuori dal test): a tutta velocità **gx-torrent è primo a 358,7 MB/s**, davanti a Deluge e qBittorrent (297,5 e 265,5), con **24,1 MiB** di memoria propria contro 96,6 e 142,8. Su una linea limitata a 100 Mbit/s anacrolix/torrent è avanti del 3 % (**11,52 MB/s** contro 11,23, dentro la dispersione); al ricontrollo di 4 GiB gx-torrent è primo (**3,73 s** contro 3,91–10,19) e in upload è primo (**292 MB/s** contro 240 e 238). A riposo rain e Transmission usano lo 0,01–0,04 % di un core contro lo 0,05 % di gx-torrent; con cento torrent gx-torrent consuma lo 0,14 %, contro lo 0,06 di anacrolix e qBittorrent e il 2,56 di rain. [Tabelle complete](docs/measurements.md#compared-with-qbittorrent-transmission-deluge-rain-and-anacrolixtorrent) |
+| **Confronto con altri client** | Stessi limiti in Docker, N97, con host silenzioso (l'harness scarta e ripete un run con più di un core occupato fuori dal test): a tutta velocità **gx-torrent è primo a 354,5 MB/s**, davanti a Deluge e qBittorrent (297,5 e 265,5), con **20,1 MiB** di memoria propria contro 96,6 e 142,8. Su una linea limitata a 100 Mbit/s anacrolix/torrent è avanti del 3 % (**11,52 MB/s** contro 11,15, dentro la dispersione); al ricontrollo di 4 GiB gx-torrent è primo (**3,52 s** contro 3,91–10,19) e in upload è primo (**286 MB/s** contro 240 e 238). A riposo rain e Transmission usano lo 0,01–0,04 % di un core contro lo 0,05 % di gx-torrent; con cento torrent gx-torrent consuma lo 0,15 %, contro lo 0,06 di anacrolix e qBittorrent e il 2,56 di rain. [Tabelle complete](docs/measurements.md#compared-with-qbittorrent-transmission-deluge-rain-and-anacrolixtorrent) |
 | **Swarm reale** | **9,3–9,4 MB/s** sulla ISO di Ubuntu, contro **6,3–7,1 MB/s** di libtorrent sullo stesso swarm (una campagna misurata) |
 | **Memoria del motore** | **28–30 MB RSS** a riposo (16–18 MB anonimi), DHT attiva e filtro IP completo (172.740 regole). Con 10 torrent in download su NAS: **~507 MB** fuori dalle due cache; la cache di scrittura si dimensiona dalla RAM libera |
 | **CPU del motore** | **18–37 % di un core** a 8,2–8,8 MB/s con 116–132 peer, **2,0–4.3 s di CPU per 100 MB**; **0,3–0,5 %** di un core a riposo |
