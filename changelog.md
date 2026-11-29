@@ -25,6 +25,7 @@ non cambiano l'interfaccia di Gextto, dove quelle pagine non esistono. Le
 correzioni al motore valgono invece per entrambi.
 
 ## 29 novembre 2026
+- **«Testa motori» verifica i motori che hai spuntato e dice cosa è successo.** Prima il pulsante provava solo i motori già salvati: spuntarne sette e premere *Testa motori* ne controllava sei, senza spiegare quale mancasse né perché. Ora il test usa le scelte correnti, anche se non hai ancora premuto *Salva*, e mostra un rigo per motore con l'esito, il numero di risultati e il motivo degli errori; il riepilogo dice quanti hanno risposto su quanti. Nel log compaiono il risultato e l'elenco dei motori che non hanno risposto, con il motivo. Il test resta una verifica: non cambia le impostazioni e per rendere effettive le scelte devi premere *Salva*. **Cosa cambia per te:** vedi subito quali motori funzionano e quali no, e il conteggio corrisponde a quello che hai spuntato.
 - **«Aggiungi torrent» apre il modulo nella pagina in cui sei.** Il pulsante è nella barra in alto di ogni pagina, ma il modulo esisteva solo in *Scarico*: cliccandolo da un'altra pagina si veniva portati via, con un ricaricamento completo. Ora il modulo fa parte della struttura comune e il riquadro scende sopra la pagina che stai leggendo, con il cursore subito nel campo del magnet. Funzionano in ogni pagina anche le scorciatoie con il trascinamento di un file `.torrent` e con l'incolla di un link magnet. **Cosa cambia per te:** puoi aggiungere un torrent da qualsiasi menu senza perdere il punto in cui eri.
 
 ## 28 novembre 2026

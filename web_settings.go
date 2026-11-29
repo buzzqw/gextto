@@ -102,6 +102,13 @@ func SourcesHealth(w http.ResponseWriter, r *http.Request, s *AppState) {
 	// Health probes are request-bound: a client that navigates away stops them.
 	ctx := r.Context()
 
+	// The settings page sends the engines currently ticked, including boxes
+	// not saved yet. Without the parameter, test the engines stored in config.
+	engines := cfg.WebsearchEngines
+	if _, explicit := r.URL.Query()["engines"]; explicit {
+		engines = knownWebEngines(strings.Split(queryParam(r, "engines"), ","))
+	}
+
 	tasks := []func() []map[string]any{}
 	if term != nil {
 		feedMaxPages := cfg.FeedMaxPages()
@@ -135,7 +142,7 @@ func SourcesHealth(w http.ResponseWriter, r *http.Request, s *AppState) {
 			}
 		}
 		if includeKind("engine") {
-			for _, engine := range cfg.WebsearchEngines {
+			for _, engine := range engines {
 				engine := engine
 				tasks = append(tasks, func() []map[string]any {
 					items, err := runWebEngine(ctx, engine, *term, cfg.FlaresolverrURL)
@@ -181,7 +188,7 @@ func SourcesHealth(w http.ResponseWriter, r *http.Request, s *AppState) {
 			}
 		}
 		if includeKind("engine") {
-			for _, engine := range cfg.WebsearchEngines {
+			for _, engine := range engines {
 				engine := engine
 				tasks = append(tasks, func() []map[string]any {
 					items, err := runWebEngine(ctx, engine, "ita", cfg.FlaresolverrURL)

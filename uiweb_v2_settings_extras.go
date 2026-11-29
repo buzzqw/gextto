@@ -116,13 +116,33 @@ func v2CheckboxGroupsFrom(groups []uiCheckboxGroup) []v2CheckboxGroup {
 }
 
 type v2SourceTestItem struct {
-	Name  string
-	OK    bool
-	Error string
+	Name    string
+	OK      bool
+	Error   string
+	Results int
 }
 
 type v2SourceTestView struct {
-	Items []v2SourceTestItem
+	Items   []v2SourceTestItem
+	OKCount int
+}
+
+// sourceTestEngines returns the checked engines the test must probe: known
+// names, lowercased and without duplicates. A box that was ticked but not
+// saved yet is included, so the test shows what the current selection would
+// do, not only what is already stored.
+func sourceTestEngines(values []string) []string {
+	engines := knownWebEngines(values)
+	out := make([]string, 0, len(engines))
+	seen := make(map[string]bool, len(engines))
+	for _, engine := range engines {
+		if seen[engine] {
+			continue
+		}
+		seen[engine] = true
+		out = append(out, engine)
+	}
+	return out
 }
 
 func V2SettingsSourceTest(w http.ResponseWriter, r *http.Request, s *AppState) {
@@ -131,6 +151,9 @@ func V2SettingsSourceTest(w http.ResponseWriter, r *http.Request, s *AppState) {
 	if kind := strings.TrimSpace(r.FormValue("kind")); kind != "" {
 		query.Set("kind", kind)
 	}
+	// The button carries the checkboxes too: probe the current selection,
+	// including boxes that have not been saved with «Salva» yet.
+	query.Set("engines", strings.Join(sourceTestEngines(r.Form["value"]), ","))
 	raw, status := v2InternalJSON(s, http.MethodGet, "/api/sources/health", query, nil)
 	view := v2SourceTestView{}
 	if status < 400 {
@@ -139,7 +162,35 @@ func V2SettingsSourceTest(w http.ResponseWriter, r *http.Request, s *AppState) {
 		}
 		if json.Unmarshal(raw, &payload) == nil {
 			view.Items = payload.Items
+			for _, item := range view.Items {
+				if item.OK {
+					view.OKCount++
+				}
+			}
 		}
+	} else {
+		logging.Warn("Web engine test could not read the source health.")
+	}
+	// The count alone used to say only how many engines were probed. Say what
+	// happened, which engines failed and why, both in the log and in the reply.
+	if len(view.Items) > 0 {
+		logging.Info("Web engine test finished: " + strconv.Itoa(view.OKCount) + " of " + strconv.Itoa(len(view.Items)) + " engines answered")
+		failed := make([]string, 0, len(view.Items)-view.OKCount)
+		for _, item := range view.Items {
+			if item.OK {
+				continue
+			}
+			reason := item.Error
+			if reason == "" {
+				reason = "no reason given"
+			}
+			failed = append(failed, item.Name+" ("+reason+")")
+		}
+		if len(failed) > 0 {
+			logging.Warn("Web engine test could not use: " + strings.Join(failed, ", "))
+		}
+	} else if status < 400 {
+		logging.Info("Web engine test had no engines to probe.")
 	}
 	v2Render(w, http.StatusOK, "v2_source_test_result", view, s)
 }

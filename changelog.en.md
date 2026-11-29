@@ -24,6 +24,7 @@ not change Gextto's interface, where those pages do not exist. Engine fixes, on
 the other hand, apply to both.
 
 ## 29 November 2026
+- **Test engines now probes the boxes you ticked and says what happened.** The button used to test only the engines already saved: ticking seven and pressing *Test engines* checked six, with no word on which was missing or why. The test now uses the current selection, even before you press *Save*, and shows one line per engine with its outcome, result count and the reason for failures; the summary says how many answered out of how many were tried. The log records the result and the list of engines that did not answer, with their reasons. The test stays a check: it does not change the settings, and you still need *Save* to apply the selection. **What changes for you:** you see at once which engines work and which do not, and the count matches what you ticked.
 - **Add torrent now opens the form where you are.** The button is in the top bar of every page, but the form used to live only in *Downloads*: clicking it from another page took you away with a full reload. The form is now part of the shared chrome, so the frame drops over the page you are reading and the cursor goes straight into the magnet field. Dropping a `.torrent` file or pasting a magnet link works on every page too. **What changes for you:** you can add a torrent from any menu without losing your place.
 
 ## 28 November 2026

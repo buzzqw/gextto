@@ -342,7 +342,7 @@ state.
 | GET | `/api/source-penalties` | list the operator's source penalties, each with its reason |
 | POST | `/api/source-penalties` | add a source penalty (source, reason, points, optional expires_at) |
 | DELETE | `/api/source-penalties/{id}` | remove a penalty; the removal is a real undo |
-| GET | `/api/sources/health` | health of the sources |
+| GET | `/api/sources/health` | health of the sources; optional q (search term), kind and engines (comma-separated web engines to probe instead of the saved ones) |
 | GET | `/api/stats` | library statistics |
 | GET | `/api/status` | daemon status, version and build |
 | GET | `/api/system/lt_mem_suggest` | suggested engine memory limits |

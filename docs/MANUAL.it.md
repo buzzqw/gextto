@@ -2610,7 +2610,7 @@ salvata** finché non li salvi.
 | Impostazione | Cosa fa |
 |---|---|
 | Feed RSS | Lista dei feed RSS da leggere a ogni ciclo (una riga per URL). Metti `#` all'inizio di una riga per escluderla senza cancellarla: `# https://…` o `#https://…`. |
-| Motori web | Motori di ricerca web usati dal gap-filling quando feed e indexer non trovano nulla. Quando un motore dà solo l'hash di una release, il magnet costruito da Gextto porta l'hash e il nome, senza tracker pubblici: un tracker scritto nel magnet viene contattato subito, mentre solo i metadati dicono se il torrent è privato (flag `private`, BEP 27) e in quel caso deve restare sui suoi tracker. La lista pubblica «best» del progetto *trackerslist* la aggiunge gx-torrent da sé, scaricata una volta al giorno, ai soli torrent pubblici quando arrivano i metadati. |
+| Motori web | Motori di ricerca web usati dal gap-filling quando feed e indexer non trovano nulla. Quando un motore dà solo l'hash di una release, il magnet costruito da Gextto porta l'hash e il nome, senza tracker pubblici: un tracker scritto nel magnet viene contattato subito, mentre solo i metadati dicono se il torrent è privato (flag `private`, BEP 27) e in quel caso deve restare sui suoi tracker. La lista pubblica «best» del progetto *trackerslist* la aggiunge gx-torrent da sé, scaricata una volta al giorno, ai soli torrent pubblici quando arrivano i metadati. **Testa motori** verifica le scelte spuntate in quel momento: il risultato elenca ogni motore con esito e motivo, ma non cambia le impostazioni — per renderle effettive premi **Salva**. |
 | Filtri contenuto esclusi | Le release che contengono queste parole o script (es. [porno]) vengono escluse. |
 | Filtri per sorgente | Parole chiave da accettare o scartare per una singola sorgente, con attivazione per riga. |
 | Cartelle osservate | I .torrent e i .magnet trovati nelle cartelle indicate vengono **scaricati** e aggiunti automaticamente alla sessione (ricorsiva, elimina dopo). |
@@ -3492,7 +3492,7 @@ Key») invece del solo codice HTTP.
 | Gestore magnet / torrent | Scarica gli script per aprire magnet e file `.torrent` direttamente in Gextto. |
 | Magnet / Torrent `.desktop` | Versioni `.desktop` per l'integrazione con il desktop Linux. |
 | `install.sh` | Scarica lo script di installazione. |
-| Verifica sorgenti / Aggiorna | Controlla feed, indexer e motori web; con una ricerca misura anche i risultati, senza cambiare le impostazioni. |
+| Verifica sorgenti / Aggiorna | Controlla feed, indexer e motori web; con una ricerca misura anche i risultati, senza cambiare le impostazioni. **Testa motori** prova i motori spuntati in quel momento, anche se non hai ancora premuto *Salva*, e mostra uno per uno chi ha risposto, quanti risultati ha dato e il motivo degli errori. |
 
 ### Estensione del browser (client qBittorrent)
 

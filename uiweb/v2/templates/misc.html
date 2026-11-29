@@ -175,7 +175,15 @@
 {{end}}
 
 {{define "v2_ftp_test_result"}}<span class="{{if .OK}}htx-status ok{{else}}htx-status err{{end}}">{{tr .Message}}</span>{{end}}
-{{define "v2_source_test_result"}}{{if .Items}}<span class="htx-status">{{len .Items}} <span>{{tr "sorgenti verificate"}}</span></span>{{else}}<span class="htx-status err">{{tr "Nessun risultato"}}</span>{{end}}{{end}}
+{{define "v2_source_test_result"}}
+{{if .Items}}
+<p class="htx-status {{if eq .OKCount (len .Items)}}ok{{else}}err{{end}}">{{.OKCount}} / {{len .Items}} <span>{{tr "motori hanno risposto"}}</span></p>
+<ul class="source-test-list">
+  {{range .Items}}<li><span class="htx-status {{if .OK}}ok{{else}}err{{end}}">{{if .OK}}{{tr "ha risposto"}}{{else}}{{tr "non ha risposto"}}{{end}}</span> <strong>{{.Name}}</strong>{{if .OK}}{{if .Results}} — {{.Results}} <span>{{tr "risultati"}}</span>{{end}}{{else}}{{if .Error}} <span class="muted">{{tr "motivo:"}} {{.Error}}</span>{{end}}{{end}}</li>{{end}}
+</ul>
+<p class="hint">{{tr "Il test non cambia le impostazioni: premi Salva per usare i motori spuntati."}}</p>
+{{else}}<span class="htx-status err">{{tr "Nessun motore selezionato"}}</span>{{end}}
+{{end}}
 {{define "v2_list_test_result"}}<span class="htx-status {{if .OK}}ok{{else}}err{{end}}">{{tr .Message}}</span>{{end}}
 
 {{/* A list that is still arriving: the shape of what will be there, so the page

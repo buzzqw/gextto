@@ -875,6 +875,13 @@ textarea:focus-visible,
 .htx-status.ok { color: var(--ok); }
 .htx-status.err { color: var(--err); }
 
+/* The source test reports one line per engine: the outcome, its name and,
+   when it failed, the reason. The result replaces the small status span, so it
+   must not push the settings panel around more than a short list does. */
+.source-test-result p { margin: 4px 0; }
+.source-test-list { list-style: none; margin: 6px 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.source-test-list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
+
 /* Non-blocking feedback for quick actions and section/settings actions. */
 #v2-toast-region {
   position: fixed;

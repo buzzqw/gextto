@@ -19,6 +19,24 @@ import (
 	"github.com/buzzqw/gextto/internal/models"
 )
 
+// cleanupNewHTTPDownloads removes the rows a test added to the process-wide
+// HTTP download list. The sharded suite runs many tests in one process, so a
+// finished download left behind changes what a later test sees on Scarico.
+func cleanupNewHTTPDownloads(t *testing.T) {
+	t.Helper()
+	before := make(map[string]bool)
+	for _, download := range HTTPDownloads() {
+		before[download.ID] = true
+	}
+	t.Cleanup(func() {
+		for _, download := range HTTPDownloads() {
+			if !before[download.ID] {
+				removeHTTPDownload(download.ID)
+			}
+		}
+	})
+}
+
 func openTestComicsDb(t *testing.T) *ComicsDb {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "comics.db")
@@ -337,6 +355,7 @@ func TestParseLinksIdentifiesDownloadNowButton(t *testing.T) {
 }
 
 func TestDownloadHTTPResumesAfterTruncatedBody(t *testing.T) {
+	cleanupNewHTTPDownloads(t)
 	payload := make([]byte, 200000)
 	for index := range payload {
 		payload[index] = byte(index % 251)
@@ -414,6 +433,7 @@ func TestDownloadHTTPResumesAfterTruncatedBody(t *testing.T) {
 }
 
 func TestDownloadHTTPRejectsTorrentPayloadWithoutRetrying(t *testing.T) {
+	cleanupNewHTTPDownloads(t)
 	// This is a minimal bencoded metainfo document. GetComics serves these from
 	// opaque `/dls/` URLs as application/octet-stream, so the content type alone
 	// cannot distinguish it from a comic archive.
@@ -448,6 +468,7 @@ func TestDownloadHTTPRejectsTorrentPayloadWithoutRetrying(t *testing.T) {
 // CBR (a RAR). A RAR stored as ".cbz" is refused by Komga and Kavita, so the
 // extension follows the magic bytes of what arrived.
 func TestDownloadHTTPNamesTheArchiveAfterItsBytes(t *testing.T) {
+	cleanupNewHTTPDownloads(t)
 	cases := []struct {
 		name    string
 		payload []byte
@@ -1010,6 +1031,7 @@ func TestMonitoredComicRejectsRemoteTagHost(t *testing.T) {
 // has to be named for what it holds. This branch and the normal one used to be
 // two copies of the same code.
 func TestDownloadHTTPResumesToTheRightExtension(t *testing.T) {
+	cleanupNewHTTPDownloads(t)
 	payload := append([]byte("Rar!\x1a\x07\x00"), make([]byte, 4096)...)
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		writer.Header().Set("Content-Type", "application/octet-stream")
