@@ -353,3 +353,71 @@ func TestPastQueriesStayBounded(t *testing.T) {
 		t.Fatalf("repeated id grew the map to %d", len(node.pastQueries))
 	}
 }
+
+// TestNewQueryKeepsOverlappingTransactions opens more transactions than fit in
+// a single byte and checks that none is lost: newQuery must find a free id
+// instead of cycling into a still-pending exchange and overwriting its tags.
+func TestNewQueryKeepsOverlappingTransactions(t *testing.T) {
+	var log DebugLogger = &nullLogger{}
+	node := newRemoteNode(net.UDPAddr{IP: net.IPv4(127, 0, 0, 2), Port: 6881}, strings.Repeat("n", 20), &log)
+	node.lastQueryID = 1000 // deterministic range, away from the wraparound below
+	const overlapping = 300 // > 256: the old `% 256` cursor lost exchanges here
+	seen := make(map[string]bool, overlapping)
+	ids := make([]string, 0, overlapping)
+	for i := 0; i < overlapping; i++ {
+		kind := "ping"
+		if i%2 == 0 {
+			kind = "get_peers"
+		}
+		id := node.newQuery(kind)
+		if seen[id] {
+			t.Fatalf("transaction id %q reused while still pending (query %d)", id, i)
+		}
+		seen[id] = true
+		ids = append(ids, id)
+		q := node.pendingQueries[id]
+		if q == nil || q.Type != kind {
+			t.Fatalf("query %d (%s) is not tagged: %+v", i, id, q)
+		}
+	}
+	if len(node.pendingQueries) != overlapping {
+		t.Fatalf("pending queries = %d, want %d", len(node.pendingQueries), overlapping)
+	}
+
+	// Answered ids go back on the reuse stack, never clobbering a live one.
+	for _, id := range ids[:10] {
+		delete(node.pendingQueries, id)
+		node.releaseQueryID(id)
+	}
+	for i := 0; i < 10; i++ {
+		id := node.newQuery("find_node")
+		if !containsString(ids[:10], id) {
+			t.Fatalf("new query %d took %q instead of a released id", i, id)
+		}
+		if _, busy := node.pendingQueries[id]; !busy {
+			t.Fatalf("reused id %q is not pending", id)
+		}
+	}
+	if len(node.pendingQueries) != overlapping {
+		t.Fatalf("after reuse, pending queries = %d, want %d", len(node.pendingQueries), overlapping)
+	}
+
+	// Wraparound of the cursor must skip taken slots too.
+	node.lastQueryID = transactionIDSpace - 2
+	for i := 0; i < 5; i++ {
+		id := node.newQuery("ping")
+		if seen[id] {
+			t.Fatalf("wrapped cursor reused pending id %q", id)
+		}
+		seen[id] = true
+	}
+}
+
+func containsString(list []string, want string) bool {
+	for _, s := range list {
+		if s == want {
+			return true
+		}
+	}
+	return false
+}

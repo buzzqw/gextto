@@ -37,8 +37,8 @@ func TestAppendBlockLeavesMatchesContiguousHashes(t *testing.T) {
 }
 
 // TestV2BlockCacheEvictsLeastRecentlyUsed pins the memory bound: the oldest
-// tree is dropped first when the cache goes over budget, and a single tree that
-// alone exceeds the budget is still kept.
+// tree is dropped first when the cache goes over budget, and even the newest
+// tree is dropped when it alone exceeds the budget.
 func TestV2BlockCacheEvictsLeastRecentlyUsed(t *testing.T) {
 	tr := &torrent{
 		v2BlockTrees: map[string]*v2BlockTreeEntry{
@@ -62,7 +62,7 @@ func TestV2BlockCacheEvictsLeastRecentlyUsed(t *testing.T) {
 		v2BlockBytes: 2 * v2BlockCacheBudget,
 	}
 	only.evictV2BlockTreesLocked()
-	if len(only.v2BlockTrees) != 1 {
-		t.Fatal("a single tree over the budget must still be cached")
+	if len(only.v2BlockTrees) != 0 || only.v2BlockBytes != 0 {
+		t.Fatal("a single tree over the budget must not stay cached")
 	}
 }

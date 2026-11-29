@@ -3051,6 +3051,17 @@ The snapshot can be at most one tick old (3 s default); every
 command that changes the state immediately restarts a tick, so the UI and Gextto
 see the change almost immediately.
 
+The **write path** follows the same rule: a command that changes a torrent keeps
+its state mutation under `d.mu`, but the state save (encode and file write) and
+the view rebuild (one run-loop round trip per torrent) happen after unlocking and
+finish before the HTTP answer, so a write followed by a read still sees the change.
+The IP filter is parsed and loaded outside the lock and published at the end; the
+LSD receiver reads the private flag from the published snapshot, falling back to
+a short bounded query for a torrent not in it yet, so one busy torrent cannot
+stall the announcements of the others. The HTTP server bounds how long a client
+may take to send a request and how long an idle connection is kept, but leaves
+write deadlines off for the streaming endpoints.
+
 The **addition** of a torrent also calls the engine without `d.mu`: a magnet can
 first resolve a DHT item (BEP 46, up to 10 s) or download the `.torrent` from
 an `xs=`/`as=` source, and during that wait API, page and queue must stay

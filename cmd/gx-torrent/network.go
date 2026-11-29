@@ -279,7 +279,6 @@ func (d *Daemon) loadIPFilterLocked(path string) (int, error) {
 
 func (d *Daemon) loadIPFilter(path string) (int, error) {
 	d.mu.Lock()
-	defer d.mu.Unlock()
 	if path == "" {
 		path = d.ipFilterPath
 	}
@@ -289,11 +288,47 @@ func (d *Daemon) loadIPFilter(path string) (int, error) {
 	// A manual reload must bypass the cache: the operator may have edited the
 	// file without changing its path.
 	d.ipFilterStamp = ""
-	rules, err := d.loadIPFilterLocked(path)
-	if err == nil {
+	d.mu.Unlock()
+
+	// Stat, read, parse and engine load can take seconds on a large list, so
+	// none of them runs under d.mu. Only the published fields are written
+	// under the lock. If a session restart replaces the session in the
+	// meantime, redo the load on the new one rather than publishing rules to
+	// a session that is about to be closed.
+	for attempt := 0; attempt < 2; attempt++ {
+		d.mu.Lock()
+		session := d.session
+		d.mu.Unlock()
+		if session == nil {
+			logf("IP filter loaded: 0 rules from %s", path)
+			return 0, nil
+		}
+		stamp, err := ipFilterFileStamp(path)
+		if err != nil {
+			return 0, err
+		}
+		f, err := os.Open(path)
+		if err != nil {
+			return 0, err
+		}
+		rules, err := session.LoadBlocklist(f)
+		f.Close()
+		if err != nil {
+			return 0, err
+		}
+		set := session.BlocklistRules()
+		d.mu.Lock()
+		if d.session != session {
+			d.mu.Unlock()
+			continue
+		}
+		d.ipFilterSet, d.ipFilterStamp = set, stamp
+		d.ipFilterRules, d.ipFilterPath = rules, path
+		d.mu.Unlock()
 		logf("IP filter loaded: %d rules from %s", rules, path)
+		return rules, nil
 	}
-	return rules, err
+	return 0, fmt.Errorf("the session was replaced while loading the IP filter %s", path)
 }
 
 // ipFilterFetchTimeout bounds the download of an IP filter list.

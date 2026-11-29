@@ -660,5 +660,6 @@ func (s *Session) insertTorrent(t *torrent) *Torrent {
 	s.torrents[t.id] = t2
 	ih := dht.InfoHash(t.InfoHash())
 	s.torrentsByInfoHash[ih] = append(s.torrentsByInfoHash[ih], t2)
+	s.indexSKey(t2) // caller holds mTorrents
 	return t2
 }

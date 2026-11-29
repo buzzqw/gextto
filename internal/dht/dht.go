@@ -134,6 +134,15 @@ const (
 	// Try to ensure that at least these many nodes are in the routing table.
 	minNodes           = 16
 	secretRotatePeriod = 5 * time.Minute
+
+	// Peer pulls are scheduled off discovery, never sent inline: one inbound
+	// find_node reply can carry dozens of new nodes and used to trigger one
+	// get_peers per active download *per node*. A bounded set of info hashes,
+	// drained a few at a time on a tick, keeps the outbound rate capped.
+	peerPullTickPeriod  = 500 * time.Millisecond
+	maxPeerPullsPerTick = 2 // => at most 4 pull rounds per second globally
+	peerPullBackoff     = 5 * time.Second
+	maxPendingPeerPulls = 64
 )
 
 // DHT should be created by New(). It provides DHT features to a torrent
@@ -203,6 +212,10 @@ type DHT struct {
 	// confirm tracks which nodes reported each peer (multi-path confirmation
 	// observability, run-loop owned).
 	confirm map[peerConfirmKey]*peerConfirmEntry
+	// peerPulls holds info hashes that need a peer lookup, mapped to the
+	// earliest time the next lookup may be sent (per-infohash backoff). Run-loop
+	// owned; discovery only marks it, a tick drains it.
+	peerPulls map[InfoHash]time.Time
 }
 
 // New creates a DHT node. If config is nil, DefaultConfig will be used.
@@ -270,6 +283,7 @@ func makeNode(cfg Config) *DHT {
 	node.bep44Done = make(chan uint64, 4)
 	node.bep44s = make(map[uint64]*bep44Lookup)
 	node.confirm = make(map[peerConfirmKey]*peerConfirmEntry)
+	node.peerPulls = make(map[InfoHash]time.Time)
 	return node
 }
 
@@ -511,6 +525,8 @@ func (d *DHT) loop() {
 	defer secretRotateTicker.Stop()
 	viewTicker := time.NewTicker(tableViewPeriod)
 	defer viewTicker.Stop()
+	peerPullTicker := time.NewTicker(peerPullTickPeriod)
+	defer peerPullTicker.Stop()
 
 	var saveTicker *time.Ticker
 	var saveC <-chan time.Time
@@ -541,6 +557,7 @@ func (d *DHT) loop() {
 
 		case ih := <-d.removeInfoHash:
 			d.peerStore.removeLocalDownload(ih)
+			delete(d.peerPulls, ih)
 		case req := <-d.scrapeRequest:
 			d.startScrape(req)
 		case ih := <-d.scrapeDone:
@@ -575,6 +592,8 @@ func (d *DHT) loop() {
 			d.pingNode(node)
 		case now := <-viewTicker.C:
 			d.publishTableView(now)
+		case now := <-peerPullTicker.C:
+			d.runPeerPullTick(now)
 		case <-secretRotateTicker.C:
 			d.tokenSecrets = []string{d.newTokenSecret(), d.tokenSecrets[0]}
 		case d.portRequest <- d.config.Port:
@@ -665,6 +684,8 @@ func (d *DHT) needMorePeers(ih InfoHash) bool {
 }
 
 // getMorePeers pulls peers for every wanting download, via r or broadly.
+// Only the bounded bootstrap/lookup paths call it; discovery must not (see
+// notePeerPulls).
 func (d *DHT) getMorePeers(r *remoteNode) {
 	for ih := range d.peerStore.localActiveDownloads {
 		if d.needMorePeers(ih) {
@@ -674,6 +695,54 @@ func (d *DHT) getMorePeers(r *remoteNode) {
 				d.getPeersFrom(r, ih)
 			}
 		}
+	}
+}
+
+// notePeerPulls marks the local downloads still short of peers for a later,
+// rate-limited lookup. Discovery calls this instead of issuing get_peers
+// inline: many newly found nodes collapse into one entry per info hash. The
+// set is bounded and each hash carries a backoff, so repeated discovery of the
+// same swarm cannot flood the network.
+func (d *DHT) notePeerPulls(now time.Time) {
+	if d.peerPulls == nil {
+		d.peerPulls = make(map[InfoHash]time.Time)
+	}
+	for ih := range d.peerStore.localActiveDownloads {
+		if !d.needMorePeers(ih) {
+			continue
+		}
+		if _, exists := d.peerPulls[ih]; exists {
+			continue // already scheduled or in backoff
+		}
+		if len(d.peerPulls) >= maxPendingPeerPulls {
+			break
+		}
+		d.peerPulls[ih] = now // eligible on the next tick
+	}
+}
+
+// runPeerPullTick drains a small number of due peer pulls on the periodic tick.
+// The per-tick limit is the global outbound get_peers cap (the tick period
+// times maxPeerPullsPerTick); the per-infohash backoff spaces repeated pulls of
+// the same swarm. Both keep the run loop non-blocking and free of per-query
+// goroutines.
+func (d *DHT) runPeerPullTick(now time.Time) {
+	drained := 0
+	for ih, next := range d.peerPulls {
+		if drained >= maxPeerPullsPerTick {
+			break
+		}
+		if d.peerStore.hasLocalDownload(ih) == 0 || !d.needMorePeers(ih) {
+			delete(d.peerPulls, ih)
+			continue
+		}
+		if now.Before(next) {
+			continue
+		}
+		// Re-arm before sending so a reply processed later cannot double-pull.
+		d.peerPulls[ih] = now.Add(peerPullBackoff)
+		d.getPeers(ih)
+		drained++
 	}
 }
 
@@ -822,6 +891,7 @@ func (d *DHT) absorbReply(node *remoteNode, addr string, p packetType, r respons
 		d.DebugLogger.Debugf("DHT: Unknown query type: %v from %v", query.Type, addr)
 	}
 	delete(node.pendingQueries, r.T)
+	node.releaseQueryID(r.T)
 }
 
 // handleQueryPacket answers an inbound query: self-messages drop,
@@ -998,6 +1068,7 @@ func (d *DHT) announcePeer(address net.UDPAddr, ih InfoHash, port int, token str
 	ty := "announce_peer"
 	d.DebugLogger.Debugf("DHT: announce_peer => address: %v, ih: %x, token: %x", address, ih, token)
 	transId := r.newQuery(ty)
+	tagPendingQuery(r, transId, ih)
 	queryArguments := map[string]interface{}{
 		"id":        d.nodeId,
 		"info_hash": ih,
@@ -1350,13 +1421,15 @@ func (d *DHT) processFindNodeResults(node *remoteNode, resp responseType) {
 
 // absorbFoundNodes folds one nodes-field of a find_node reply into the
 // table: unparsables, self references and self-promotions (common here,
-// even from public routers) drop counted; dupes count; new nodes table,
-// requeue the search while the table is thin, and pull peers through them.
+// even from public routers) drop counted; dupes count; new nodes table and
+// requeue the search while the table is thin. Peer pulls are only scheduled
+// (see notePeerPulls), never sent inline per discovered node.
 func (d *DHT) absorbFoundNodes(node *remoteNode, query *queryType, field nodesField) {
 	d.DebugLogger.Debugf("processFindNodeResults find_node = %s proto=%s len(nodelist)=%d", decodeCompactPeerAddr(node.addressBinaryFormat), field.proto, len(field.raw))
 	if field.raw == "" {
 		return
 	}
+	added := false
 	for id, address := range parseNodesString(field.raw, field.proto, d.DebugLogger) {
 		_, addr, existed, err := d.routingTable.hostPortToNode(address, field.proto)
 		if err != nil {
@@ -1379,11 +1452,11 @@ func (d *DHT) absorbFoundNodes(node *remoteNode, query *queryType, field nodesFi
 		}
 		d.DebugLogger.Debugf("DHT: Got new node reference, query %x: %x@%v from %x@%v. Distance: %x.",
 			query.ih, id, address, node.id, node.address, hashDistance(query.ih, InfoHash(node.id)))
-		r, err := d.routingTable.getOrCreateNode(id, addr, field.proto)
-		if err != nil {
+		if _, err := d.routingTable.getOrCreateNode(id, addr, field.proto); err != nil {
 			d.DebugLogger.Debugf("processFindNodeResults calling getOrCreateNode: %v. Id=%x, Address=%q", err, id, addr)
 			continue
 		}
+		added = true
 		if d.needMoreNodes() {
 			// Requeue while the table is thin; a full channel drops it
 			// (the node is tabled anyway).
@@ -1392,7 +1465,11 @@ func (d *DHT) absorbFoundNodes(node *remoteNode, query *queryType, field nodesFi
 			default:
 			}
 		}
-		d.getMorePeers(r)
+	}
+	if added {
+		// Decouple discovery from peer pulls: mark the wanting downloads once
+		// per reply instead of sending a get_peers to every newly found node.
+		d.notePeerPulls(time.Now())
 	}
 }
 

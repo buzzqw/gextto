@@ -15,6 +15,11 @@ import (
 // proxy. It is well under the usual 60 s idle timeout.
 const sseKeepAlive = 30 * time.Second
 
+// sseMaxEventBytes bounds one data line. An engine event carries a name, a
+// tracker and an error: none of that needs more than 64 KiB. A larger event is
+// dropped rather than writing an unbounded line to the stream.
+const sseMaxEventBytes = 64 << 10
+
 // streamSessionEvents writes the engine events as Server-Sent Events until the
 // client disconnects or the engine session is replaced. opening, when not
 // empty, is sent as a first comment (a client can use it to tell a live stream
@@ -71,7 +76,7 @@ func (d *Daemon) streamSessionEvents(w http.ResponseWriter, r *http.Request, ope
 				return
 			}
 			data, err := json.Marshal(ev)
-			if err != nil {
+			if err != nil || len(data) > sseMaxEventBytes {
 				continue
 			}
 			if _, err := fmt.Fprintf(w, "data: %s\n\n", data); err != nil {

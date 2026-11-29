@@ -181,15 +181,55 @@ func acceptFailureIsTransient(err error) bool {
 	return errors.As(err, &netErr) && netErr.Timeout()
 }
 
-// sharedSKey finds the MSE secret (info hash) among all torrents.
+// indexSKey registers t for MSE stream-key lookups. The caller holds
+// mTorrents. A nil index (a hand-built Session) has nothing to maintain and
+// leaves sharedSKey on the walking fallback.
+func (s *Session) indexSKey(t *Torrent) {
+	if s.sKeyIndex == nil {
+		return
+	}
+	s.sKeyIndex[t.torrent.sKeyHash] = t
+}
+
+// unindexSKey drops t from the stream-key index. The caller holds mTorrents
+// and has already removed t from s.torrents. Two info hashes can share an
+// MSE key (it is a hash), so a colliding torrent takes over the key here
+// instead of leaving a lookup that would fail until the session restarts.
+func (s *Session) unindexSKey(t *Torrent) {
+	if s.sKeyIndex == nil {
+		return
+	}
+	key := t.torrent.sKeyHash
+	if s.sKeyIndex[key] != t {
+		return
+	}
+	delete(s.sKeyIndex, key)
+	for _, other := range s.torrents {
+		if other != t && other.torrent.sKeyHash == key {
+			s.sKeyIndex[key] = other
+			break
+		}
+	}
+}
+
+// sharedSKey finds the MSE secret (info hash) among all torrents. The index
+// makes an incoming handshake O(1) instead of walking the whole session; the
+// walk remains for Sessions built without the index.
 func (s *Session) sharedSKey(sKeyHash [20]byte) []byte {
 	s.mTorrents.RLock()
 	defer s.mTorrents.RUnlock()
-	for _, t := range s.torrents {
-		if t.torrent.sKeyHash == sKeyHash {
-			ih := t.torrent.infoHash
-			return ih[:]
+	if s.sKeyIndex == nil {
+		for _, t := range s.torrents {
+			if t.torrent.sKeyHash == sKeyHash {
+				ih := t.torrent.infoHash
+				return ih[:]
+			}
 		}
+		return nil
+	}
+	if t := s.sKeyIndex[sKeyHash]; t != nil {
+		ih := t.torrent.infoHash
+		return ih[:]
 	}
 	return nil
 }

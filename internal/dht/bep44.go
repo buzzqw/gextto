@@ -2,6 +2,7 @@ package dht
 
 import (
 	"bytes"
+	"container/heap"
 	"crypto/ed25519"
 	"crypto/sha1"
 	"errors"
@@ -42,18 +43,50 @@ type StoredItem struct {
 	PublicKey []byte
 	Signature []byte
 	expiry    time.Time
+	// heapIndex is maintained by itemStore.order; -1 when not in the heap.
+	heapIndex int
 }
 
 // Mutable reports whether the item is mutable (signed).
 func (it *StoredItem) Mutable() bool { return len(it.PublicKey) > 0 }
 
-// itemStore holds the BEP 44 items, keyed by target.
+// expiryHeap orders stored items by expiry, so pruning and eviction touch the
+// oldest entry in O(log n) instead of scanning the whole map on every put.
+type expiryHeap []*StoredItem
+
+func (h expiryHeap) Len() int           { return len(h) }
+func (h expiryHeap) Less(i, j int) bool { return h[i].expiry.Before(h[j].expiry) }
+func (h expiryHeap) Swap(i, j int) {
+	h[i], h[j] = h[j], h[i]
+	h[i].heapIndex, h[j].heapIndex = i, j
+}
+func (h *expiryHeap) Push(x interface{}) {
+	it := x.(*StoredItem)
+	it.heapIndex = len(*h)
+	*h = append(*h, it)
+}
+func (h *expiryHeap) Pop() interface{} {
+	old := *h
+	n := len(old)
+	it := old[n-1]
+	old[n-1] = nil
+	it.heapIndex = -1
+	*h = old[:n-1]
+	return it
+}
+
+// itemStore holds the BEP 44 items, keyed by target, with a min-heap by expiry.
 type itemStore struct {
 	mu    sync.Mutex
 	items map[[20]byte]*StoredItem
+	order expiryHeap
 }
 
-func newItemStore() *itemStore { return &itemStore{items: make(map[[20]byte]*StoredItem)} }
+func newItemStore() *itemStore {
+	s := &itemStore{items: make(map[[20]byte]*StoredItem)}
+	heap.Init(&s.order)
+	return s
+}
 
 func (s *itemStore) get(target [20]byte) *StoredItem {
 	s.mu.Lock()
@@ -63,7 +96,7 @@ func (s *itemStore) get(target [20]byte) *StoredItem {
 		return nil
 	}
 	if time.Now().After(it.expiry) {
-		delete(s.items, target)
+		s.removeLocked(target)
 		return nil
 	}
 	return it
@@ -74,35 +107,43 @@ func (s *itemStore) put(it *StoredItem) {
 	defer s.mu.Unlock()
 	now := time.Now()
 	s.pruneLocked(now)
-	// A new target must not push the store past the cap: evict the item that
-	// expires soonest (all entries carry the same TTL, so this is the least
-	// recently stored one).
-	if _, exists := s.items[it.Target]; !exists {
+	it.expiry = now.Add(bep44ItemTTL)
+	if cur, exists := s.items[it.Target]; exists {
+		// Refresh: drop the old expiry slot, then insert the new one.
+		heap.Remove(&s.order, cur.heapIndex)
+	} else {
+		// A new target must not push the store past the cap: evict the item
+		// that expires soonest (all carry the same TTL, so the oldest one).
 		for len(s.items) >= bep44MaxItems {
-			oldest := [20]byte{}
-			var oldestExpiry time.Time
-			first := true
-			for target, entry := range s.items {
-				if first || entry.expiry.Before(oldestExpiry) {
-					oldest, oldestExpiry, first = target, entry.expiry, false
-				}
-			}
-			if first {
-				break
-			}
-			delete(s.items, oldest)
+			s.evictOldestLocked()
 		}
 	}
-	it.expiry = now.Add(bep44ItemTTL)
 	s.items[it.Target] = it
+	heap.Push(&s.order, it)
+}
+
+// removeLocked forgets one target from both the map and the expiry heap.
+// The caller holds s.mu.
+func (s *itemStore) removeLocked(target [20]byte) {
+	it := s.items[target]
+	if it == nil {
+		return
+	}
+	heap.Remove(&s.order, it.heapIndex)
+	delete(s.items, target)
 }
 
 // pruneLocked drops the entries whose TTL has passed. The caller holds s.mu.
 func (s *itemStore) pruneLocked(now time.Time) {
-	for target, entry := range s.items {
-		if now.After(entry.expiry) {
-			delete(s.items, target)
-		}
+	for len(s.order) > 0 && now.After(s.order[0].expiry) {
+		s.removeLocked(s.order[0].Target)
+	}
+}
+
+// evictOldestLocked drops the item closest to expiry. The caller holds s.mu.
+func (s *itemStore) evictOldestLocked() {
+	if len(s.order) > 0 {
+		s.removeLocked(s.order[0].Target)
 	}
 }
 

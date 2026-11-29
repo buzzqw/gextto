@@ -23,6 +23,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/buzzqw/gextto/internal/gxcore/torrent"
 )
 
 const (
@@ -48,6 +50,14 @@ var lsdInterval = lsdIntervalDef
 // families share the slot, so a dual-stack host sends one packet per group.
 var lsdAnnounceEvery = time.Minute
 
+// lsdPrivateQuery bounds the wait for the private flag of a torrent that is
+// not in the last published view yet. lsdUnknownPrivateHold skips a torrent
+// that did not answer before asking again.
+const (
+	lsdPrivateQuery       = 50 * time.Millisecond
+	lsdUnknownPrivateHold = time.Second
+)
+
 // lsdPeerHost maps the sender of an announcement to the address to dial.
 // Tests on one machine remap it: the engine ignores the machine's own IPs.
 var lsdPeerHost = func(ip net.IP) string { return ip.String() }
@@ -67,6 +77,10 @@ type lsdService struct {
 
 	mu        sync.Mutex
 	announced map[string]time.Time
+	// unknownPrivate holds the handles whose private flag could not be read
+	// in time, so a run loop stuck on storage I/O does not start a query for
+	// every packet the receive loop sees.
+	unknownPrivate map[string]time.Time
 
 	peersFound atomic.Int64
 	lastErr    atomic.Value
@@ -92,6 +106,7 @@ func newLSD(d *Daemon, port int) (*lsdService, error) {
 		d: d, port: port, cookie: hex.EncodeToString(cookie),
 		group4: group4, listen4: listen4, send4: send4,
 		stop: make(chan struct{}), announced: map[string]time.Time{},
+		unknownPrivate: map[string]time.Time{},
 	}
 
 	// IPv6 LSD (BEP 14, group ff15::efc0:988f) is best-effort: a host without
@@ -186,6 +201,11 @@ func (s *lsdService) dueHashes(now time.Time, limit int) []string {
 	for hash := range s.announced {
 		if !live[hash] {
 			delete(s.announced, hash)
+		}
+	}
+	for hash := range s.unknownPrivate {
+		if !live[hash] {
+			delete(s.unknownPrivate, hash)
 		}
 	}
 	sort.Slice(due, func(i, j int) bool {
@@ -306,13 +326,62 @@ func (s *lsdService) receiveLoop(conn *net.UDPConn) {
 			t, meta := s.d.findLocked(hash)
 			noLSD := meta != nil && meta.NoLSD
 			s.d.mu.Unlock()
-			if t == nil || noLSD || t.Stats().Private {
+			if t == nil || noLSD || s.privateForPeer(t, hash) {
 				continue
 			}
 			if err := t.AddPeer(peer); err == nil {
 				s.peersFound.Add(1)
 			}
 		}
+	}
+}
+
+// privateForPeer reports whether a peer from an LSD announcement must be
+// refused. The published view already carries the flag, read without d.mu or
+// a run-loop round trip. For a torrent not in the view yet, a short bounded
+// query takes its place: one torrent stuck on storage I/O must not stall this
+// receive loop and, with it, the peers of every other torrent. A torrent that
+// does not answer in time is treated as private; an unknown torrent must
+// never be given a peer.
+func (s *lsdService) privateForPeer(t *torrent.Torrent, hash string) bool {
+	for _, v := range s.d.snapshotViews() {
+		if strings.EqualFold(v.Hash, hash) {
+			return v.Private
+		}
+	}
+	key := strings.ToLower(hash)
+	s.mu.Lock()
+	hold := s.unknownPrivate[key]
+	if time.Now().Before(hold) {
+		s.mu.Unlock()
+		return true
+	}
+	s.mu.Unlock()
+	private, ok := privateWithin(t, lsdPrivateQuery)
+	if !ok {
+		s.mu.Lock()
+		if s.unknownPrivate != nil {
+			s.unknownPrivate[key] = time.Now().Add(lsdUnknownPrivateHold)
+		}
+		s.mu.Unlock()
+		return true
+	}
+	return private
+}
+
+// privateWithin asks the run loop for the private flag with a deadline. The
+// answer channel is buffered so the worker can finish after a timeout without
+// leaving a sender behind.
+func privateWithin(t *torrent.Torrent, timeout time.Duration) (bool, bool) {
+	answer := make(chan bool, 1)
+	go func() { answer <- t.Stats().Private }()
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	select {
+	case private := <-answer:
+		return private, true
+	case <-timer.C:
+		return true, false
 	}
 }
 

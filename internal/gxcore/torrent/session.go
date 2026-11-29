@@ -108,10 +108,12 @@ type Session struct {
 	mBlockedLog        sync.Mutex
 	lastBlockLog       time.Time
 
-	// Event subscribers: the mutex guards the map only.
-	subMu   sync.Mutex
-	subs    map[int]chan Event
-	subNext int
+	// Event subscribers: the mutex guards the map, subCount is an atomic
+	// mirror of its length so emit can skip the lock when nobody listens.
+	subMu    sync.Mutex
+	subs     map[int]chan Event
+	subNext  int
+	subCount atomic.Int64
 
 	// detachedAnnouncers tracks "stopped" announcers of closed torrents
 	// still finishing in the background.
@@ -123,7 +125,12 @@ type Session struct {
 	mTorrents          sync.RWMutex
 	torrents           map[string]*Torrent
 	torrentsByInfoHash map[dht.InfoHash][]*Torrent
-	invalidTorrentIDs  []string
+	// sKeyIndex resolves an incoming MSE stream key to its torrent without
+	// walking every torrent on each handshake. It is maintained under
+	// mTorrents alongside the two maps above; nil means unavailable (a
+	// hand-built Session), for which sharedSKey falls back to the walk.
+	sKeyIndex         map[[20]byte]*Torrent
+	invalidTorrentIDs []string
 
 	mPorts         sync.RWMutex
 	availablePorts map[int]struct{}
@@ -380,6 +387,7 @@ func assembleSession(cfg Config, l logger.Logger, db *bbolt.DB, res *boltdbresum
 		log:                l,
 		torrents:           make(map[string]*Torrent),
 		torrentsByInfoHash: make(map[dht.InfoHash][]*Torrent),
+		sKeyIndex:          make(map[[20]byte]*Torrent),
 		availablePorts:     ports,
 		utpSocket:          utpSocket,
 		dht:                dhtNode,
@@ -556,6 +564,7 @@ func (s *Session) Close() error {
 		}(t)
 	}
 	s.torrents = nil
+	s.sKeyIndex = nil
 	s.mTorrents.Unlock()
 	wg.Wait()
 
@@ -691,6 +700,7 @@ func (s *Session) removeTorrentFromClient(id string) (*Torrent, error) {
 			break
 		}
 	}
+	s.unindexSKey(t) // caller holds mTorrents
 	lastWithInfoHash := len(s.torrentsByInfoHash[ih]) == 0
 	s.mTorrents.Unlock()
 

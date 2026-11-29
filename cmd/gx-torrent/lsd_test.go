@@ -33,6 +33,24 @@ func newQuietDaemon(t *testing.T) *Daemon {
 	return d
 }
 
+// TestLSDReceiveUsesPublishedPrivateFlag: the receive path takes the private
+// flag from the published snapshot, with no torrent round trip. A nil handle
+// would panic if the cached flag were ignored.
+func TestLSDReceiveUsesPublishedPrivateFlag(t *testing.T) {
+	d := newQuietDaemon(t)
+	d.publishViewsLocked([]torrentInfo{
+		{Hash: "aa", Private: true},
+		{Hash: "bb"},
+	})
+	s := &lsdService{d: d, announced: map[string]time.Time{}, unknownPrivate: map[string]time.Time{}}
+	if !s.privateForPeer(nil, "aa") {
+		t.Fatal("a private torrent in the snapshot must refuse the peer")
+	}
+	if s.privateForPeer(nil, "bb") {
+		t.Fatal("a public torrent in the snapshot must accept the peer")
+	}
+}
+
 // TestLSDDueHashesReadsSnapshotWithoutLock locks in the engine change: LSD
 // announces are computed from the lock-free snapshot, never by taking d.mu and
 // calling t.Stats() on the torrent run loops. Holding d.mu while calling

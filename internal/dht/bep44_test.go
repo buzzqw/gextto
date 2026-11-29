@@ -144,3 +144,52 @@ func TestBEP44StoreCap(t *testing.T) {
 		t.Fatal("the oldest item should have been evicted")
 	}
 }
+
+// TestBEP44StoreHeapAtCapacity checks the O(log n) replacement of the store
+// scans: at the cap, both the map and its expiry heap stay bounded, the heap
+// keeps its ordering, and repeated refreshes of one key do not grow either.
+func TestBEP44StoreHeapAtCapacity(t *testing.T) {
+	s := newItemStore()
+	target := func(i int) [20]byte {
+		return ImmutableTarget([]byte{byte(i >> 8), byte(i)})
+	}
+	for i := 0; i < bep44MaxItems+10; i++ {
+		s.put(&StoredItem{Target: target(i), Value: "v"})
+	}
+	sizes := func() (int, int) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return len(s.items), len(s.order)
+	}
+	if n, h := sizes(); n != bep44MaxItems || h != bep44MaxItems {
+		t.Fatalf("at capacity: %d items / %d heap entries, want %d each", n, h, bep44MaxItems)
+	}
+	s.mu.Lock()
+	for i := 1; i < len(s.order); i++ {
+		// Heap property is parent <= child, not adjacent-index ordering:
+		// siblings at indexes 1 and 2 may legally be in either order.
+		if s.order[i].expiry.Before(s.order[(i-1)/2].expiry) {
+			t.Fatalf("expiry heap out of order at %d", i)
+		}
+	}
+	for _, it := range s.items {
+		if it.heapIndex < 0 || it.heapIndex >= len(s.order) || s.order[it.heapIndex] != it {
+			t.Fatalf("item %x has stale heap index %d", it.Target, it.heapIndex)
+		}
+	}
+	s.mu.Unlock()
+
+	latest := target(bep44MaxItems + 9)
+	for i := 0; i < 100; i++ {
+		s.put(&StoredItem{Target: latest, Value: "v"})
+	}
+	if n, h := sizes(); n != bep44MaxItems || h != bep44MaxItems {
+		t.Fatalf("after 100 refreshes: %d items / %d heap entries, want %d each", n, h, bep44MaxItems)
+	}
+	if s.get(latest) == nil {
+		t.Fatal("the refreshed item was lost")
+	}
+	if s.get(target(0)) != nil {
+		t.Fatal("the oldest item should have been evicted")
+	}
+}

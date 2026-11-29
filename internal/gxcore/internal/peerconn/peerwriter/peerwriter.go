@@ -94,10 +94,16 @@ func (w *servedWindow) seen(r peerprotocol.RequestMessage) bool {
 // segments instead of 250 of each. Uploads still travel alone, so
 // cancellation, the choke purge and the throttle see them as before.
 type PeerWriter struct {
-	conn              net.Conn
-	queueC            chan peerprotocol.Message
-	cancelC           chan peerprotocol.CancelMessage
-	writeQueue        *list.List
+	conn       net.Conn
+	queueC     chan peerprotocol.Message
+	cancelC    chan peerprotocol.CancelMessage
+	writeQueue *list.List
+	// queuedPieces indexes the staged uploads by request: a CANCEL used to
+	// scan up to maxQueuedRequests elements, now it is a map lookup. The
+	// slice holds the queued copies of a request in FIFO order; every
+	// removal path takes one from the front, so keeping it needs no scan of
+	// the queue itself.
+	queuedPieces      map[peerprotocol.RequestMessage][]*list.Element
 	maxQueuedRequests int
 	fastEnabled       bool
 	// allowedFast holds the pieces we granted with allowed_fast (BEP 6): their
@@ -110,8 +116,8 @@ type PeerWriter struct {
 	// overflowed is set once the control queue went past its bound and the
 	// connection was closed: nothing more is staged.
 	overflowed bool
-	readyC                chan struct{}
-	batchC                chan []peerprotocol.Message
+	readyC     chan struct{}
+	batchC     chan []peerprotocol.Message
 	// batches are the two hand-off slices, used in turn: the writer asks for
 	// the next batch only after it has sent the previous one, so the slice
 	// filled now is never the one being written.
@@ -140,6 +146,7 @@ func New(conn net.Conn, l logger.Logger, maxQueuedRequests int, fastEnabled bool
 		queueC:            make(chan peerprotocol.Message),
 		cancelC:           make(chan peerprotocol.CancelMessage),
 		writeQueue:        list.New(),
+		queuedPieces:      make(map[peerprotocol.RequestMessage][]*list.Element),
 		maxQueuedRequests: maxQueuedRequests,
 		fastEnabled:       fastEnabled,
 		readyC:            make(chan struct{}),
@@ -261,8 +268,7 @@ func (p *PeerWriter) takePieces(batch []peerprotocol.Message) []peerprotocol.Mes
 		if _, ok := msg.(Piece); !ok {
 			break
 		}
-		p.writeQueue.Remove(e)
-		p.currentQueuedRequests--
+		p.removeQueuedPiece(e)
 		batch = append(batch, msg)
 	}
 	return batch
@@ -282,7 +288,11 @@ func (p *PeerWriter) queueMessage(msg peerprotocol.Message) {
 			return
 		}
 		p.currentQueuedRequests++
-		p.writeQueue.PushBack(msg)
+		e := p.writeQueue.PushBack(msg)
+		if p.queuedPieces == nil {
+			p.queuedPieces = make(map[peerprotocol.RequestMessage][]*list.Element)
+		}
+		p.queuedPieces[req.RequestMessage] = append(p.queuedPieces[req.RequestMessage], e)
 		return
 	} else if af, ok := msg.(peerprotocol.AllowedFastMessage); ok {
 		if p.allowedFast == nil {
@@ -336,19 +346,37 @@ func (p *PeerWriter) cancelQueuedPieceMessages() {
 			}
 			p.pushControl(peerprotocol.RejectMessage{RequestMessage: pi.RequestMessage}, e)
 		}
-		p.writeQueue.Remove(e)
-		p.currentQueuedRequests--
+		p.removeQueuedPiece(e)
 	}
 }
 
-// cancelRequest withdraws the first staged upload matching cm.
-func (p *PeerWriter) cancelRequest(cm peerprotocol.CancelMessage) {
-	for e := p.writeQueue.Front(); e != nil; e = e.Next() {
-		if pi, ok := e.Value.(Piece); ok && pi.Index == cm.Index && pi.Begin == cm.Begin && pi.Length == cm.Length {
-			p.writeQueue.Remove(e)
-			p.currentQueuedRequests--
-			break
+// removeQueuedPiece unlinks a staged upload and keeps the cancel index in
+// sync. Only the (usually one) queued copies of the same request are looked
+// at, never the whole upload queue.
+func (p *PeerWriter) removeQueuedPiece(e *list.Element) {
+	pi := e.Value.(Piece)
+	req := pi.RequestMessage
+	if queued := p.queuedPieces[req]; len(queued) > 0 {
+		for i, indexed := range queued {
+			if indexed == e {
+				queued = append(queued[:i], queued[i+1:]...)
+				if len(queued) == 0 {
+					delete(p.queuedPieces, req)
+				} else {
+					p.queuedPieces[req] = queued
+				}
+				break
+			}
 		}
+	}
+	p.writeQueue.Remove(e)
+	p.currentQueuedRequests--
+}
+
+// cancelRequest withdraws the first staged upload matching cm in O(1).
+func (p *PeerWriter) cancelRequest(cm peerprotocol.CancelMessage) {
+	if queued := p.queuedPieces[cm.RequestMessage]; len(queued) > 0 {
+		p.removeQueuedPiece(queued[0])
 	}
 }
 

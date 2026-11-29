@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"runtime"
 	"runtime/debug"
 	"time"
 )
@@ -47,14 +48,15 @@ func memoryReleaseDue(now, lastActive, lastRelease time.Time) bool {
 	return lastRelease.IsZero() || now.Sub(lastRelease) >= memoryReleaseEvery
 }
 
-// maybeReleaseMemory returns the heap retained by a finished transfer to the
-// OS. Piece buffers live in per-torrent sync.Pools until a collection: after a
-// burst the heap can stay at hundreds of MB while the daemon is idle, because
-// nothing allocates enough to trigger a GC. debug.FreeOSMemory collects and
-// hands the free spans back; it is STW, so only after a quiet period and at
-// most every memoryReleaseEvery. Call without d.mu. downloading is true while
-// the download rate is at least the queue's slow-rate threshold: a daemon that
-// is only seeding does not need the buffers of the burst that filled them, so
+// maybeReleaseMemory collects the heap retained by a finished transfer. Piece
+// buffers live in per-torrent sync.Pools until a collection: after a burst the
+// heap can stay at hundreds of MB while the daemon is idle, because nothing
+// allocates enough to trigger a GC. debug.FreeOSMemory did the collection and
+// the release in one stop-the-world pause; a plain runtime.GC at the same
+// quiet cadence is enough, and the scavenger returns the free spans without
+// freezing the daemon. Call without d.mu. downloading is true while the
+// download rate is at least the queue's slow-rate threshold: a daemon that is
+// only seeding does not need the buffers of the burst that filled them, so
 // uploads alone must not keep the heap alive.
 func (d *Daemon) maybeReleaseMemory(now time.Time, downloading bool) {
 	if downloading {
@@ -72,7 +74,7 @@ func (d *Daemon) maybeReleaseMemory(now time.Time, downloading bool) {
 		return
 	}
 	d.lastMemoryReleaseAt = now
-	debug.FreeOSMemory()
+	runtime.GC()
 	if memoryLogDue(now, d.lastMemoryLogAt) {
 		d.lastMemoryLogAt = now
 		logfDebug("memory released: no active downloads for %s", now.Sub(lastActive).Round(time.Minute))

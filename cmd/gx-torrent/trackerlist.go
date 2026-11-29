@@ -215,9 +215,24 @@ func (d *Daemon) runTrackerList(stop <-chan struct{}) {
 
 // applyTrackerListLocked appends the list to the torrents still waiting for
 // it whose metadata is known: public ones get it, private ones are cleared.
-func (d *Daemon) applyTrackerListLocked() {
+// statsOf holds the samples the tick already took from the run loops: asking
+// t.Stats() here would add a round trip per torrent under d.mu on every tick,
+// even on the common tick with nothing pending.
+func (d *Daemon) applyTrackerListLocked(statsOf map[string]torrent.Stats) {
 	rawURL, list, _, _ := d.trackerList.snapshot()
-	if d.session == nil || rawURL == "" || rawURL != d.trackerListURL() {
+	if d.session == nil || rawURL == "" || rawURL != d.trackerListURL() || len(list) == 0 {
+		return
+	}
+	// Gate the scan: walking the state map is cheap, and the usual tick has no
+	// pending torrent at all, so it needs neither a session scan nor a lookup.
+	pending := false
+	for _, meta := range d.state.Torrents {
+		if meta != nil && meta.TrackerListPending {
+			pending = true
+			break
+		}
+	}
+	if !pending {
 		return
 	}
 	for _, t := range d.session.ListTorrents() {
@@ -225,11 +240,8 @@ func (d *Daemon) applyTrackerListLocked() {
 		if !ok || !meta.TrackerListPending {
 			continue
 		}
-		if len(list) == 0 {
-			continue
-		}
-		stats := t.Stats()
-		if stats.Status == torrent.DownloadingMetadata || stats.Bytes.Total == 0 {
+		stats, ok := statsOf[t.ID()]
+		if !ok || stats.Status == torrent.DownloadingMetadata || stats.Bytes.Total == 0 {
 			continue
 		}
 		meta.TrackerListPending = false

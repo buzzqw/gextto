@@ -253,6 +253,51 @@ func stateOf(d *Daemon, hash string) string {
 	return info.State
 }
 
+// TestWithTorrentMutationIsPublishedBeforeReturn pins the write-then-read
+// contract a qBittorrent client relies on: withTorrent saves and republishes
+// the view list before it answers, so the next read sees the change without
+// waiting for a queue tick. The disk write moved outside d.mu; it must still
+// be complete when the call returns.
+func TestWithTorrentMutationIsPublishedBeforeReturn(t *testing.T) {
+	d := newTestDaemon(t)
+	src := t.TempDir()
+	hash, _, err := d.add(addRequest{TorrentData: makeTorrent(t, src, "movie.bin", 10_000), Destination: src})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	const category = "published-before-return"
+	if err := d.withTorrent(hash, func(_ *torrent.Torrent, meta *torrentMeta) error {
+		meta.Category = category
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// No wait and no tick: d.snapshotViews is the list an API read uses.
+	found := false
+	for _, view := range d.snapshotViews() {
+		if !strings.EqualFold(view.Hash, hash) {
+			continue
+		}
+		found = true
+		if view.Category != category {
+			t.Fatalf("published category = %q, want %q", view.Category, category)
+		}
+	}
+	if !found {
+		t.Fatalf("torrent %s missing from the list read right after the mutation", hash)
+	}
+
+	data, err := os.ReadFile(d.opts.StatePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), `"category": "`+category+`"`) {
+		t.Fatalf("the mutation was not on disk when withTorrent returned:\n%s", data)
+	}
+}
+
 // TestDaemonRestartKeepsExistingPayload locks in the guarantee that a payload
 // already on disk is never rewritten or truncated across a restart, even with
 // the "preallocate" optimization enabled (which on filesystems without

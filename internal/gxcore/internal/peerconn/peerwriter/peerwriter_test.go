@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/buzzqw/gextto/internal/gxcore/internal/bandwidth"
 	"github.com/buzzqw/gextto/internal/gxcore/internal/logger"
 	"github.com/buzzqw/gextto/internal/gxcore/internal/peerprotocol"
 )
@@ -150,6 +151,80 @@ func TestControlQueueIsBounded(t *testing.T) {
 	}
 	if conn.closed != 1 || !w.overflowed {
 		t.Fatalf("connection closed %d times, overflowed=%v: a peer that reads nothing must be dropped", conn.closed, w.overflowed)
+	}
+}
+
+// TestCancelRequestUsesQueuedPieceIndex cancels half of a full upload window
+// and then drains the rest through the batch path: the index, the counter and
+// the list must stay in step throughout.
+func TestCancelRequestUsesQueuedPieceIndex(t *testing.T) {
+	const n = 250 // the default in-flight request cap
+	w := New(nil, logger.New("test"), n, false, bandwidth.New(0))
+	src := bytes.NewReader(make([]byte, 16384))
+	req := func(i int) peerprotocol.RequestMessage {
+		return peerprotocol.RequestMessage{Index: uint32(i), Begin: uint32(i) * 16384, Length: 16384}
+	}
+	for i := 0; i < n; i++ {
+		w.queueMessage(Piece{Data: src, RequestMessage: req(i)})
+	}
+	if len(w.queuedPieces) != n || w.currentQueuedRequests != n || w.writeQueue.Len() != n {
+		t.Fatalf("after queueing: index=%d count=%d list=%d, want %d each", len(w.queuedPieces), w.currentQueuedRequests, w.writeQueue.Len(), n)
+	}
+
+	for i := 0; i < n; i += 2 {
+		w.cancelRequest(peerprotocol.CancelMessage{RequestMessage: req(i)})
+	}
+	if len(w.queuedPieces) != n/2 || w.currentQueuedRequests != n/2 || w.writeQueue.Len() != n/2 {
+		t.Fatalf("after cancels: index=%d count=%d list=%d, want %d each", len(w.queuedPieces), w.currentQueuedRequests, w.writeQueue.Len(), n/2)
+	}
+	for i := 0; i < n; i += 2 {
+		if _, ok := w.queuedPieces[req(i)]; ok {
+			t.Fatalf("cancelled request %d still indexed", i)
+		}
+	}
+	for e := w.writeQueue.Front(); e != nil; e = e.Next() {
+		pi := e.Value.(Piece)
+		if pi.Index%2 == 0 || w.queuedPieces[pi.RequestMessage][0] != e {
+			t.Fatalf("unexpected queued/indexed piece after cancels: %+v", pi.RequestMessage)
+		}
+	}
+
+	for w.writeQueue.Len() > 0 {
+		_ = w.takeBatch()
+	}
+	if len(w.queuedPieces) != 0 || w.currentQueuedRequests != 0 {
+		t.Fatalf("after the batch drain: index=%d count=%d, want 0 and 0", len(w.queuedPieces), w.currentQueuedRequests)
+	}
+}
+
+// TestQueuedPieceIndexFollowsDuplicatesAndChoke covers the two paths that
+// remove uploads other than CANCEL: a duplicated request takes over the index
+// when its first copy is cancelled, and a choke clears it with the queue.
+func TestQueuedPieceIndexFollowsDuplicatesAndChoke(t *testing.T) {
+	w := New(nil, logger.New("test"), 10, false, bandwidth.New(0))
+	src := bytes.NewReader(make([]byte, 16384))
+	r := peerprotocol.RequestMessage{Index: 3, Begin: 0, Length: 16384}
+	w.queueMessage(Piece{Data: src, RequestMessage: r})
+	w.queueMessage(Piece{Data: src, RequestMessage: r})
+	if queued := w.queuedPieces[r]; len(queued) != 2 || queued[0] != w.writeQueue.Front() {
+		t.Fatalf("index must hold both copies in FIFO order, got %d", len(queued))
+	}
+
+	w.cancelRequest(peerprotocol.CancelMessage{RequestMessage: r})
+	if queued := w.queuedPieces[r]; w.currentQueuedRequests != 1 || len(queued) != 1 || queued[0] != w.writeQueue.Front() {
+		t.Fatalf("after one cancel: count=%d, %d copies indexed, second copy not at the head", w.currentQueuedRequests, len(queued))
+	}
+	w.cancelRequest(peerprotocol.CancelMessage{RequestMessage: r})
+	if w.currentQueuedRequests != 0 || len(w.queuedPieces) != 0 || w.writeQueue.Len() != 0 {
+		t.Fatalf("after both cancels: count=%d index=%d list=%d, want 0", w.currentQueuedRequests, len(w.queuedPieces), w.writeQueue.Len())
+	}
+
+	for i := 0; i < 3; i++ {
+		w.queueMessage(Piece{Data: src, RequestMessage: peerprotocol.RequestMessage{Index: uint32(i), Length: 16384}})
+	}
+	w.queueMessage(peerprotocol.ChokeMessage{})
+	if w.currentQueuedRequests != 0 || len(w.queuedPieces) != 0 {
+		t.Fatalf("after choke: count=%d index=%d, want 0 and 0", w.currentQueuedRequests, len(w.queuedPieces))
 	}
 }
 

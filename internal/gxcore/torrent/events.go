@@ -71,11 +71,13 @@ func (s *Session) Subscribe() (<-chan Event, func()) {
 	s.subNext++
 	ch := make(chan Event, subscribeBuffer)
 	s.subs[id] = ch
+	s.subCount.Store(int64(len(s.subs)))
 	cancel := func() {
 		s.subMu.Lock()
 		defer s.subMu.Unlock()
 		if c, ok := s.subs[id]; ok {
 			delete(s.subs, id)
+			s.subCount.Store(int64(len(s.subs)))
 			close(c)
 		}
 	}
@@ -83,6 +85,13 @@ func (s *Session) Subscribe() (<-chan Event, func()) {
 }
 
 func (s *Session) emit(ev Event) {
+	// Most sessions have no subscribers and piece events fire once per
+	// completed piece: check the atomic mirror before taking subMu. The count
+	// is updated under that same mutex, so a zero here can only race with a
+	// subscribe that has not finished registering its channel yet.
+	if s.subCount.Load() == 0 {
+		return
+	}
 	if ev.At.IsZero() {
 		ev.At = time.Now()
 	}
@@ -96,9 +105,15 @@ func (s *Session) emit(ev Event) {
 	s.subMu.Unlock()
 }
 
-// baseEvent builds an event carrying the torrent identity.
+// baseEvent builds an event carrying the torrent identity. The hex form is
+// cached at construction: encoding 20 bytes for every piece event was pure
+// overhead. Torrents built by hand (tests) have no cached string yet.
 func (t *torrent) baseEvent(typ EventType) Event {
-	ev := Event{Type: typ, Torrent: hex.EncodeToString(t.infoHash[:])}
+	hash := t.infoHashStr
+	if hash == "" {
+		hash = hex.EncodeToString(t.infoHash[:])
+	}
+	ev := Event{Type: typ, Torrent: hash}
 	if t.info() != nil {
 		ev.Name = t.info().Name
 	}

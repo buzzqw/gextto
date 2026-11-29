@@ -1517,7 +1517,7 @@ func (d *Daemon) tick(now time.Time) {
 	d.limits = d.dyn.Limits(cfg, aggregate, queued, now)
 	d.adaptCacheLocked(now, activeDownloads, activeSeeds, aggregate)
 	d.applyEffectiveSpeedLimitsLocked(now)
-	d.applyTrackerListLocked()
+	d.applyTrackerListLocked(statsOf)
 	plan := queue.PlanQueue(items, d.limits, cfg, now)
 	for _, id := range plan.Rotate {
 		if meta, ok := d.state.Torrents[id]; ok {
@@ -1937,9 +1937,48 @@ func (d *Daemon) buildViewsLocked() []torrentInfo {
 	}
 	torrents := d.session.ListTorrents()
 	statsOf := make(map[string]torrent.Stats, len(torrents))
+	trackersOf := make(map[string]int, len(torrents))
 	for _, t := range torrents {
 		statsOf[t.ID()] = d.statsLocked(t)
+		trackersOf[t.ID()] = len(t.Trackers())
 	}
+	return d.assembleViewsLocked(torrents, statsOf, trackersOf)
+}
+
+// buildViews is the same list as buildViewsLocked, but takes the run-loop
+// round trips before holding d.mu. A handler that mutates state and publishes
+// it before answering must not keep every API read and every qBittorrent poll
+// waiting on a torrent busy with storage I/O.
+func (d *Daemon) buildViews() []torrentInfo {
+	d.mu.Lock()
+	session := d.session
+	d.mu.Unlock()
+	if session == nil {
+		return []torrentInfo{}
+	}
+	torrents := session.ListTorrents()
+	statsOf := make(map[string]torrent.Stats, len(torrents))
+	trackersOf := make(map[string]int, len(torrents))
+	for _, t := range torrents {
+		statsOf[t.ID()] = t.Stats()
+		trackersOf[t.ID()] = len(t.Trackers())
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.session != session {
+		// A session restart replaced the handles while the samples were being
+		// read: the fresh session is rare, so rebuild under the lock here.
+		return d.buildViewsLocked()
+	}
+	for _, t := range torrents {
+		statsOf[t.ID()] = d.adjustStatsLocked(t, statsOf[t.ID()])
+	}
+	return d.assembleViewsLocked(torrents, statsOf, trackersOf)
+}
+
+// assembleViewsLocked builds the list from samples already taken from the run
+// loops. The caller holds d.mu; nothing in here queries a torrent.
+func (d *Daemon) assembleViewsLocked(torrents []*torrent.Torrent, statsOf map[string]torrent.Stats, trackersOf map[string]int) []torrentInfo {
 	var totalDown, totalUp int64
 	for _, stats := range statsOf {
 		totalDown += int64(stats.Speed.Download)
@@ -1950,7 +1989,11 @@ func (d *Daemon) buildViewsLocked() []torrentInfo {
 	positions := d.queuePositionsLocked(torrents, statsOf)
 	out := make([]torrentInfo, 0, len(torrents))
 	for _, t := range torrents {
-		out = append(out, d.infoLocked(t, statsOf[t.ID()], len(t.Trackers()), d.runtimeLocked(t.ID()), d.moving[t.ID()], positions))
+		stats, ok := statsOf[t.ID()]
+		if !ok {
+			continue
+		}
+		out = append(out, d.infoLocked(t, stats, trackersOf[t.ID()], d.runtimeLocked(t.ID()), d.moving[t.ID()], positions))
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Hash < out[j].Hash })
 	return out
@@ -2249,27 +2292,52 @@ func (d *Daemon) remove(key string, deleteFiles bool) error {
 	return nil
 }
 
-// withTorrent runs fn on a torrent under the lock, then saves and pokes.
+// withTorrent runs fn on a torrent under the lock, then saves, publishes the
+// new views and pokes. The state mutation stays under d.mu; the disk write and
+// the run-loop round trips of the view rebuild happen outside it, so a torrent
+// busy on storage I/O cannot hold up every API read while a handler answers.
+// Both are still finished before this function returns: a client that writes
+// and then reads — Sonarr sets the share limits and asks for the list — sees
+// the change it just made, not the snapshot of the previous tick.
 func (d *Daemon) withTorrent(key string, fn func(t *torrent.Torrent, meta *torrentMeta) error) error {
 	d.mu.Lock()
-	defer d.mu.Unlock()
 	t, meta := d.findLocked(key)
 	if t == nil {
+		d.mu.Unlock()
 		return errNotFound
 	}
 	if d.moving[t.ID()] {
+		d.mu.Unlock()
 		return errors.New("the torrent is being moved")
 	}
 	if err := fn(t, meta); err != nil {
+		d.mu.Unlock()
 		return err
 	}
-	d.saveLocked()
-	// Publish the new state before the caller can read it back: a client that
-	// writes and then reads — Sonarr sets the share limits and asks for the
-	// list — must see the change it just made, not the snapshot of the
-	// previous tick. The list is only republished by the queue loop, and the
-	// poke below is asynchronous.
-	d.publishViewsLocked(d.buildViewsLocked())
+	var seq uint64
+	var snapshot *persistedState
+	if d.opts.StatePath != "" {
+		d.dirty = true
+		seq, snapshot = d.prepareSnapshotLocked()
+	}
+	d.mu.Unlock()
+
+	if snapshot != nil {
+		// encodeSnapshot and writeState do JSON work and file I/O; neither can
+		// run while d.mu is held. A failed write leaves the change dirty so the
+		// coalescing saver retries it.
+		data, err := encodeSnapshot(snapshot)
+		if err == nil {
+			err = d.writeState(seq, data)
+		}
+		if err != nil {
+			d.mu.Lock()
+			d.dirty = true
+			d.signalStateSaver()
+			d.mu.Unlock()
+		}
+	}
+	d.publishViewsLocked(d.buildViews())
 	d.poke()
 	return nil
 }

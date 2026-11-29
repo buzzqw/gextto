@@ -258,9 +258,11 @@ func (t *torrent) adoptVerifiedPiece(pw *piecewriter.PieceWriter) {
 	t.pieceVerifiedCounters(index)
 	t.emitPiece(index)
 
+	// completePieceDownload cancelled the other copies before the write
+	// started and a Writing piece cannot be picked again, so there is no
+	// second cancel here (it used to clone the requester slice per piece).
 	if t.piecePicker != nil {
 		t.advanceWebseedPast(pw.Source, index)
-		t.cancelDuplicateDownloads(index)
 	}
 	for pe := range t.peers {
 		t.updateInterestedState(pe)

@@ -180,8 +180,9 @@ func (t *torrent) serveHashes(req peerprotocol.HashRequestHeader) ([][merkle.Has
 		if hashes, ok := getHashes(t.v2BlockTree(fi), req); ok {
 			return hashes, true
 		}
-		// The block tree is still being built off the loop: a request that
-		// spans whole pieces is answered from the pieces meanwhile.
+		// The block tree is unavailable (still building off the loop, or too
+		// large for the cache): requests spanning whole pieces are answered
+		// from the verified pieces meanwhile.
 	}
 	// A partly downloaded file can still serve the leaf layer when the request
 	// spans at least one piece, so its proof lives at or above the piece layer.
@@ -355,6 +356,14 @@ type v2BlockTreeEntry struct {
 func (t *torrent) v2BlockTree(fi int) *merkle.LayerTree {
 	info := t.info()
 	f := info.V2Files[fi]
+	// A tree this big cannot fit the cache: never reserve it. serveHashes
+	// falls through to the paced on-demand path, which answers the requests
+	// it can and refuses the others (hash reject) exactly as it refuses an
+	// over-limit hash request. Without this a single huge file pins gigabytes
+	// of hashes for the lifetime of the torrent.
+	if expectedV2BlockTreeBytes(f.Length) > v2BlockCacheBudget {
+		return nil
+	}
 	key := string(f.PiecesRoot[:])
 	now := time.Now()
 	t.v2BlockMu.Lock()
@@ -518,11 +527,12 @@ func (t *torrent) buildV2BlockTreeData(ctx context.Context, info *metainfo.Info,
 }
 
 // evictV2BlockTreesLocked drops the least recently used trees until the cache
-// is under its budget. At least the newest entry is kept even when it alone
-// exceeds the budget, so a very large file is still cached. The caller holds
-// v2BlockMu.
+// is under its budget, including the newest one when it alone would stay over
+// the budget. Trees too large for the cache are never built (see
+// v2BlockTree), so caching one at any cost is no longer useful. The caller
+// holds v2BlockMu.
 func (t *torrent) evictV2BlockTreesLocked() {
-	for t.v2BlockBytes > v2BlockCacheBudget && len(t.v2BlockTrees) > 1 {
+	for t.v2BlockBytes > v2BlockCacheBudget && len(t.v2BlockTrees) > 0 {
 		var oldestKey string
 		var oldest time.Time
 		for key, entry := range t.v2BlockTrees {
@@ -535,19 +545,50 @@ func (t *torrent) evictV2BlockTreesLocked() {
 	}
 }
 
+// v2FilePieceCount is the number of pieces a v2 file occupies. Empty files
+// take none, files up to one piece take one, longer files are rounded up.
+func v2FilePieceCount(length, pieceLength int64) int {
+	switch {
+	case length == 0:
+		return 0
+	case length <= pieceLength:
+		return 1
+	default:
+		return int((length + pieceLength - 1) / pieceLength)
+	}
+}
+
+// buildV2FilePiecePrefix precomputes the global piece offset of each v2 file
+// once, when the layers are initialized. v2FilePieceRange is on the hot
+// per-piece and per-hash-request path: walking every preceding file there
+// made a torrent with many files pay O(files) per piece. The info pointer
+// pins the table to the metadata it describes.
+func (t *torrent) buildV2FilePiecePrefix() {
+	info := t.info()
+	if info == nil || len(info.V2Files) == 0 || info.PieceLength == 0 {
+		return
+	}
+	prefix := make([]int, len(info.V2Files)+1)
+	for i, f := range info.V2Files {
+		prefix[i+1] = prefix[i] + v2FilePieceCount(f.Length, int64(info.PieceLength))
+	}
+	t.v2FilePiecePrefix = prefix
+	t.v2FilePiecePrefixFor = info
+}
+
 // v2FilePieceRange returns the file's piece index range in the global piece
-// address space (v2 pieces are file-aligned).
+// address space (v2 pieces are file-aligned). Torrents whose layers were
+// never initialized fall back to walking the preceding files.
 func (t *torrent) v2FilePieceRange(fi int) (start, count int) {
+	info := t.info()
+	if info == nil || fi < 0 || fi >= len(info.V2Files) {
+		return 0, 0
+	}
+	if prefix := t.v2FilePiecePrefix; prefix != nil && t.v2FilePiecePrefixFor == info && fi+1 < len(prefix) {
+		return prefix[fi], prefix[fi+1] - prefix[fi]
+	}
 	perFile := func(i int) int {
-		f := t.info().V2Files[i]
-		switch {
-		case f.Length == 0:
-			return 0
-		case f.Length <= int64(t.info().PieceLength):
-			return 1
-		default:
-			return int((f.Length + int64(t.info().PieceLength) - 1) / int64(t.info().PieceLength))
-		}
+		return v2FilePieceCount(info.V2Files[i].Length, int64(info.PieceLength))
 	}
 	for i := 0; i < fi; i++ {
 		start += perFile(i)
@@ -594,6 +635,10 @@ func (t *torrent) v2Tree(fi int) *merkle.LayerTree {
 
 // initV2Layers prepares the download of the piece layers a v2 magnet needs.
 func (t *torrent) initV2Layers() {
+	// Piece offsets are independent of whether this torrent needs to fetch
+	// piece layers: build them on the first v2-layer initialization so the
+	// per-piece and per-hash-request paths can use the table.
+	t.buildV2FilePiecePrefix()
 	if t.v2LayerByRoot != nil {
 		return
 	}

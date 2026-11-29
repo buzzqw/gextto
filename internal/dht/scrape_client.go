@@ -22,9 +22,9 @@ type scrapeRequest struct {
 }
 
 type scrapeCollector struct {
-	seeds  [][]byte
-	peers  [][]byte
-	result chan SwarmEstimate
+	seeds   [][]byte
+	peers   [][]byte
+	results []chan SwarmEstimate
 }
 
 // Scrape queries the DHT for the approximate swarm size of an infohash (BEP 33)
@@ -50,7 +50,15 @@ func (d *DHT) Scrape(ih InfoHash, timeout time.Duration) (SwarmEstimate, error) 
 // startScrape is called in the run loop: it sends a scrape get_peers to the
 // closest nodes and schedules the final aggregation.
 func (d *DHT) startScrape(req scrapeRequest) {
-	d.scrapes[req.ih] = &scrapeCollector{result: req.result}
+	if c, ok := d.scrapes[req.ih]; ok {
+		// Another caller is already scraping this infohash. Join its collector
+		// instead of overwriting it: overwriting stranded the first caller and
+		// mixed the two callers' bloom sets into one estimate.
+		c.results = append(c.results, req.result)
+		return
+	}
+	c := &scrapeCollector{results: []chan SwarmEstimate{req.result}}
+	d.scrapes[req.ih] = c
 
 	closest := d.routingTable.lookupFiltered(req.ih)
 	if len(closest) == 0 {
@@ -87,7 +95,15 @@ func (d *DHT) finishScrape(ih InfoHash) {
 	}
 	delete(d.scrapes, ih)
 	seeders, peers, err := EstimateScrape(c.seeds, c.peers)
-	c.result <- SwarmEstimate{Seeders: seeders, Peers: peers, Err: err}
+	est := SwarmEstimate{Seeders: seeders, Peers: peers, Err: err}
+	for _, result := range c.results {
+		// Each caller supplies a buffered channel; never stall the run loop
+		// if a caller has already given up.
+		select {
+		case result <- est:
+		default:
+		}
+	}
 }
 
 // collectScrape adds the bloom filters of a scrape response to the collector.

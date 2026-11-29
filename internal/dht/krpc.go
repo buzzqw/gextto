@@ -39,8 +39,12 @@ type remoteNode struct {
 	// addressBinaryFormat is the compact host:port form of the address.
 	addressBinaryFormat string
 	id                  string
-	// lastQueryID cycles 0-255 as transaction ids (two-letter by spec).
+	// lastQueryID walks the transaction-id space; newQuery never hands out an
+	// id that is still pending, so replies cannot be mismatched on wraparound.
 	lastQueryID int
+	// freeQueryIDs is the LIFO of ids released by replies, reused before a
+	// scan so a busy cursor does not keep walking taken slots.
+	freeQueryIDs []string
 	// TODO: key by infohash instead?
 	pendingQueries map[string]*queryType // key: transaction ID
 	pastQueries    map[string]*queryType // key: transaction ID
@@ -65,6 +69,16 @@ type remoteNode struct {
 // wasContactedRecently: more than enough for one retry window, and bounded so
 // a long-lived node does not keep the whole transaction-id space.
 const maxPastQueries = 64
+
+const (
+	// transactionIDSpace is the range of ids handed to newQuery. A wider
+	// space than one byte lets more than 256 exchanges overlap on the same
+	// node without reusing a live transaction id.
+	transactionIDSpace = 1 << 16
+	// maxFreeQueryIDs bounds the released-id stack; beyond it the bounded
+	// scan finds an id on its own.
+	maxFreeQueryIDs = 1024
+)
 
 // rememberPastQuery records one answered exchange, keeping only the most
 // recent maxPastQueries. A repeated transaction id moves to the end instead of
@@ -155,15 +169,52 @@ func parseNodesString(nodes string, proto string, log DebugLogger) (parsed map[s
 	return
 }
 
-// newQuery opens a transaction of transType on the node, cycling the id.
-// Payload details stay the caller's job.
+// newQuery opens a transaction of transType on the node. It never overwrites
+// a pending exchange: released ids are reused first, then a bounded scan over
+// the id space looks for a free slot. Payload details stay the caller's job.
 func (r *remoteNode) newQuery(transType string) (transId string) {
 	(*r.log).Debugf("newQuery for %x, lastID %v", r.id, r.lastQueryID)
-	r.lastQueryID = (r.lastQueryID + 1) % 256
+	for len(r.freeQueryIDs) > 0 {
+		id := r.freeQueryIDs[len(r.freeQueryIDs)-1]
+		r.freeQueryIDs = r.freeQueryIDs[:len(r.freeQueryIDs)-1]
+		if _, busy := r.pendingQueries[id]; !busy {
+			if n, err := strconv.Atoi(id); err == nil {
+				r.lastQueryID = n
+			}
+			r.setPendingQuery(id, transType)
+			return id
+		}
+	}
+	for i := 0; i < transactionIDSpace; i++ {
+		r.lastQueryID = (r.lastQueryID + 1) % transactionIDSpace
+		transId = strconv.Itoa(r.lastQueryID)
+		if _, busy := r.pendingQueries[transId]; !busy {
+			r.setPendingQuery(transId, transType)
+			return transId
+		}
+	}
+	// Every id is busy (pathological, but the run loop must not block):
+	// recycle the cursor. Tagged callers still re-tag it after newQuery.
 	transId = strconv.Itoa(r.lastQueryID)
-	(*r.log).Debugf("... new id %v", r.lastQueryID)
+	r.setPendingQuery(transId, transType)
+	return transId
+}
+
+// setPendingQuery opens or reopens one transaction, tagging its kind. Every
+// query type goes through newQuery, so no exchange is left untagged.
+func (r *remoteNode) setPendingQuery(transId, transType string) {
+	if r.pendingQueries == nil {
+		r.pendingQueries = make(map[string]*queryType)
+	}
 	r.pendingQueries[transId] = &queryType{Type: transType}
-	return
+}
+
+// releaseQueryID returns an answered id to the reuse stack. Keeping it bounded
+// means a node answering a burst of queries cannot grow this slice forever.
+func (r *remoteNode) releaseQueryID(transId string) {
+	if len(r.freeQueryIDs) < maxFreeQueryIDs {
+		r.freeQueryIDs = append(r.freeQueryIDs, transId)
+	}
 }
 
 // wasContactedRecently reports a recent exchange about ih: any pending or

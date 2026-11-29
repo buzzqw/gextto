@@ -563,6 +563,20 @@ type daemonRun struct {
 // chosen by the OS, and for the service tests).
 func (r *daemonRun) Addr() net.Addr { return r.addr }
 
+// newHTTPServer bounds how long a client may take to send a request and how
+// long an idle keep-alive is kept. WriteTimeout stays zero on purpose: the SSE
+// streams and /ui/stream hold the response open until the client leaves (a
+// stream can wait two minutes for missing pieces), and a write deadline would
+// cut them off.
+func newHTTPServer(handler http.Handler) *http.Server {
+	return &http.Server{
+		Handler:           handler,
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       2 * time.Minute,
+		IdleTimeout:       2 * time.Minute,
+	}
+}
+
 // startDaemon creates the daemon, opens the listener and starts serving. The
 // listener is opened before serving, so the first-run browser below never
 // reaches the address ahead of the server and is not opened at all when the
@@ -597,7 +611,7 @@ func startDaemon(opts Options) (*daemonRun, error) {
 		releaseLock()
 		return nil, err
 	}
-	server := &http.Server{Handler: daemon.routes(), ReadHeaderTimeout: 10 * time.Second}
+	server := newHTTPServer(daemon.routes())
 	serverErr := make(chan error, 1)
 	boundHost, boundPort, _ := net.SplitHostPort(listener.Addr().String())
 	// One line for the start-up: the address, the folders and the page are

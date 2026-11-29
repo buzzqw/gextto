@@ -2,6 +2,7 @@ package torrent
 
 import (
 	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"net"
 	"net/http"
@@ -57,7 +58,11 @@ type torrent struct {
 	addedAt time.Time
 
 	// Identity: info hash, trackers, magnet extras, display name.
-	infoHash    [20]byte
+	infoHash [20]byte
+	// infoHashStr is the rendered hex form of infoHash, built once at
+	// construction so every event does not re-encode it. Hand-built torrents
+	// (tests) leave it empty and baseEvent falls back to encoding.
+	infoHashStr string
 	trackers    []tracker.Tracker
 	rawTrackers [][]string
 	fixedPeers  []string
@@ -94,6 +99,13 @@ type torrent struct {
 	v2LayerFiles  []*v2LayerFile
 	v2LayerByRoot map[string]*v2LayerFile
 	v2Trees       map[string]*merkle.LayerTree
+	// v2FilePiecePrefix[i] is the global piece index of V2Files[i]; it is
+	// built once by initV2Layers and used by v2FilePieceRange on the hot
+	// per-piece/per-request paths. v2FilePiecePrefixFor pins the info dict
+	// the table was built from, so a replaced metadata dictionary falls back
+	// to the walk instead of using stale offsets.
+	v2FilePiecePrefix    []int
+	v2FilePiecePrefixFor *metainfo.Info
 	// v2BlockTrees caches leaf-layer trees built off-loop from verified
 	// data, for answering block-level hash requests; builds in flight
 	// refuse, failures cool down. v2BlockMu guards bookkeeping only.
@@ -478,6 +490,7 @@ func newTorrent(
 		id:                        id,
 		addedAt:                   addedAt,
 		infoHash:                  ih,
+		infoHashStr:               hex.EncodeToString(ih[:]),
 		trackers:                  trackers,
 		fixedPeers:                fixedPeers,
 		name:                      name,
