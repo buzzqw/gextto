@@ -1080,6 +1080,11 @@ func (d *Database) migrate() error {
 	if _, err := d.db.Exec(databaseFeedSeenSchema); err != nil {
 		return err
 	}
+	// Where a trashed entry came from, so it can be restored; emptied with the
+	// trash it describes.
+	if _, err := d.db.Exec(databaseTrashJournalSchema); err != nil {
+		return err
+	}
 	for _, column := range []struct{ table, name, definition string }{
 		{"pending_downloads", "best_title", "TEXT DEFAULT ''"},
 		{"pending_downloads", "first_seen_at", "TEXT"},

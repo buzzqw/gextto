@@ -125,6 +125,7 @@ qBittorrent-nox.
 | `upgrade_until.go` | "stop improving" threshold (`upgrade_until_score`) applied to upgrade decisions. |
 | `decision.go` | (read-only) explanation of the decisions on a release. |
 | `cleaner.go` | archive index, detection of lower duplicates, cleanup. |
+| `trash_journal.go` | where a trashed entry came from, one row in the database keyed by the trash folder, so the recycle bin can put it back; emptied together with the trash, and the old in-trash JSON file is imported at startup. |
 | `postprocess.go` | post-processing: move, rename, sidecar. |
 | `hardlink.go` | import into the library as hardlinks of the seeding files, with fallback to copy. |
 | `ed2k_confidence.go` | how far an eD2k result can be trusted (program, archive, size below its quality, one size under several episodes, spam name, single source): a badge with the reasons, and suspects left out of the automatic fallback. |
