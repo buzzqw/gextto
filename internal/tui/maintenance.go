@@ -93,7 +93,11 @@ func (m *Model) maintenanceEntries() []maintEntry {
 	add("backfill", "")
 	add("housekeeping", "")
 	add("ramdisk", ramdiskStatus)
-	add("trash", "")
+	trashStatus := ""
+	if health := m.Health; health != nil {
+		trashStatus = trashUsage(m.Tr, health)
+	}
+	add("trash", trashStatus)
 	return entries
 }
 

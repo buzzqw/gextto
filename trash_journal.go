@@ -56,7 +56,8 @@ func recordTrashMove(trash, source, target string) {
 }
 
 // forgetTrashMove drops the journal line of an entry that was deleted or
-// restored.
+// restored; when no line is left the file goes away, so a trash emptied one
+// entry at a time does not keep a bookkeeping file nobody can use.
 func forgetTrashMove(trash, name string) {
 	if strings.TrimSpace(name) == "" || name == "." || name == ".." {
 		return
@@ -68,7 +69,60 @@ func forgetTrashMove(trash, name string) {
 		return
 	}
 	delete(journal, name)
+	if len(journal) == 0 {
+		removeTrashJournal(trash)
+		return
+	}
 	_ = writeTrashJournal(trash, journal)
+}
+
+// pruneTrashJournal drops the lines of entries that are no longer in the trash
+// and removes the file when nothing is left to restore: a bulk cleanup does not
+// go through forgetTrashMove, and the journal must not grow with names that
+// point nowhere while still describing the entries that were kept.
+func pruneTrashJournal(trash string) {
+	trashJournalMu.Lock()
+	defer trashJournalMu.Unlock()
+	journal := readTrashJournal(trash)
+	if len(journal) == 0 {
+		removeTrashJournal(trash)
+		return
+	}
+	entries, err := os.ReadDir(trash)
+	if err != nil {
+		return
+	}
+	present := make(map[string]bool, len(entries))
+	for _, entry := range entries {
+		present[entry.Name()] = true
+	}
+	kept := map[string]string{}
+	for name, source := range journal {
+		if present[name] {
+			kept[name] = source
+		}
+	}
+	if len(kept) == 0 {
+		removeTrashJournal(trash)
+		return
+	}
+	if len(kept) == len(journal) {
+		return
+	}
+	_ = writeTrashJournal(trash, kept)
+}
+
+// PruneTrashJournal drops the journal lines of entries that are no longer in
+// the trash and removes the file when nothing is left to restore. The daemon
+// calls it at startup, so a journal left behind by a bulk deletion or by an
+// older version does not stay in an empty trash.
+func PruneTrashJournal(trash string) {
+	pruneTrashJournal(trash)
+}
+
+func removeTrashJournal(trash string) {
+	_ = os.Remove(trashJournalPath(trash))
+	_ = os.Remove(trashJournalPath(trash) + ".tmp")
 }
 
 // trashOriginalPath returns where a trashed entry came from, or "" when it was

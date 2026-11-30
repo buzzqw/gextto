@@ -1556,6 +1556,23 @@ func (m *Model) renderLibrary(width, contentHeight int) []Line {
 	return append(expanded, catalogRows(texts, m.LibrarySelected, &m.LibraryScroll, contentHeight-len(expanded), width)...)
 }
 
+// trashUsage describes the space the trash occupies, or that it is empty. The
+// Health page shows it beside the trash path and Maintenance on the row that
+// empties it, so the two never disagree.
+func trashUsage(tr *Translator, health *Health) string {
+	if health == nil {
+		return ""
+	}
+	if health.TrashFileCount == 0 {
+		return tr.T("status.trashempty")
+	}
+	key := "status.trashmany"
+	if health.TrashFileCount == 1 {
+		key = "status.trashone"
+	}
+	return tr.Format(key, health.TrashFileCount, HumanBytes(float64(health.TrashBytes)))
+}
+
 func (m *Model) renderHealth(width int) []Line {
 	if m.Health == nil {
 		return []Line{{Text: m.Tr.T("msg.loading"), Style: StyleMuted}}
@@ -1579,10 +1596,9 @@ func (m *Model) renderHealth(width int) []Line {
 			health.ProcessID, m.Tr.T("label.uptime"), HumanDuration(float64(health.ProcessUptimeSeconds)),
 			m.Tr.T("label.cpu"), OptionalNumber(floatPointerValue(health.ProcessCPUPercent), "%", 1),
 			m.Tr.T("label.ram"), HumanBytes(float64(health.ResidentBytes))), Style: StyleNormal, Wrap: true, Indent: 2},
-		Line{Text: fmt.Sprintf("%s: %s %s / %s · %s %s", m.Tr.T("label.disks"),
+		Line{Text: fmt.Sprintf("%s: %s %s / %s", m.Tr.T("label.disks"),
 			HumanBytes(float64(health.DiskFreeBytes)), m.Tr.T("label.free"),
-			HumanBytes(float64(health.DiskTotalBytes)),
-			m.Tr.T("label.trash"), fmt.Sprintf("%d %s (%s)", health.TrashFileCount, strings.ToLower(m.Tr.T("label.files")), HumanBytes(float64(health.TrashBytes)))), Style: StyleNormal, Wrap: true, Indent: 2},
+			HumanBytes(float64(health.DiskTotalBytes))), Style: StyleNormal, Wrap: true, Indent: 2},
 	)
 	if len(health.Paths) > 0 {
 		lines = append(lines, Line{Text: m.Tr.T("label.paths"), Style: StyleHeader})
@@ -1594,7 +1610,13 @@ func (m *Model) renderHealth(width int) []Line {
 				state = "OK"
 				pathStyle = StyleOK
 			}
-			lines = append(lines, Line{Text: fmt.Sprintf("%-4s %s %s", state, PadRight(m.pathLabel(path.Label), 14), path.Path), Style: pathStyle, Wrap: true, Indent: 20})
+			text := fmt.Sprintf("%-4s %s %s", state, PadRight(m.pathLabel(path.Label), 14), path.Path)
+			if strings.EqualFold(strings.TrimSpace(path.Label), "Trash") {
+				if usage := trashUsage(m.Tr, health); usage != "" {
+					text += " · " + usage
+				}
+			}
+			lines = append(lines, Line{Text: text, Style: pathStyle, Wrap: true, Indent: 20})
 		}
 	}
 	if len(health.Disks) > 0 {

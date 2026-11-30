@@ -815,6 +815,7 @@ func DeleteTrashEntries(w http.ResponseWriter, r *http.Request, s *AppState) {
 	if removed > 0 {
 		logging.Info(fmt.Sprintf("🗑️ Trash emptied — %d items removed · %s", removed, logging.HumanBytes(byteCount)), "path", root)
 	}
+	pruneTrashJournal(root)
 	if len(errors) > 0 {
 		logging.Warn("trash cleanup left some entries", "path", root, "failed", len(errors), "names", strings.Join(errors, ", "))
 	}
@@ -862,8 +863,18 @@ func DirectorySize(path string) uint64 {
 
 // RemoveTrashContents empties a trash folder, keeping the entries modified less
 // than olderThanDays ago when the value is positive; it returns how many files
-// it removed and their size.
+// it removed and their size. Gextto's journal is never removed by the walk, so
+// the entries a retention clean keeps can still be restored.
 func RemoveTrashContents(root string, olderThanDays int64) (int, uint64, error) {
+	files, byteCount, err := removeTrashContents(root, olderThanDays, true)
+	pruneTrashJournal(root)
+	return files, byteCount, err
+}
+
+// removeTrashContents walks the trash. Only the top of the trash folder holds
+// the journal; a file with that name further down belongs to a trashed folder
+// and is removed like any other.
+func removeTrashContents(root string, olderThanDays int64, top bool) (int, uint64, error) {
 	files := 0
 	var byteCount uint64
 	info, err := os.Stat(root)
@@ -879,6 +890,9 @@ func RemoveTrashContents(root string, olderThanDays int64) (int, uint64, error) 
 		return files, byteCount, err
 	}
 	for _, entry := range entries {
+		if top && (entry.Name() == trashJournalFile || strings.HasSuffix(entry.Name(), trashJournalFile+".tmp")) {
+			continue
+		}
 		path := filepath.Join(root, entry.Name())
 		linkInfo, err := os.Lstat(path)
 		if err != nil {
@@ -894,7 +908,7 @@ func RemoveTrashContents(root string, olderThanDays int64) (int, uint64, error) 
 			continue
 		}
 		if linkInfo.IsDir() {
-			nestedFiles, nestedBytes, err := RemoveTrashContents(path, olderThanDays)
+			nestedFiles, nestedBytes, err := removeTrashContents(path, olderThanDays, false)
 			files += nestedFiles
 			byteCount += nestedBytes
 			if err != nil {

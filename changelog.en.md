@@ -24,6 +24,8 @@ not change Gextto's interface, where those pages do not exist. Engine fixes, on
 the other hand, apply to both.
 
 ## 30 November 2026
+- **In the TUI the trash size sits beside its path and on the row that empties it.** In Health the trash row says how many files it holds and how much space they take, and in Maintenance the same figure appears on *Empty trash* before you press it, saying "empty" when there is nothing. **What changes for you:** you know how much space you will free before emptying it.
+- **An empty trash is really empty.** The service file Gextto keeps in the trash to put an entry back where it came from — the hidden one that makes restoring possible — is no longer counted as content and goes away with the last entry: no few-KB file is left in a folder you emptied, and no line points at entries that are no longer there. With the cleanup that keeps the last few days, the entries left stay restorable. **What changes for you:** the trash figures match what you see and what you can recover.
 - **The Health page no longer marks a folder on a NAS as "not writable" when it accepts files.** On a network share the check asked the server for write permission; some NAS boxes answer "no" for a folder that still accepts files without trouble, and the trash showed up as failing even though Gextto was writing there fine. Now, when the server says no, the folder's permission bits decide: no probe file is written, so the disks are not woken up. **What changes for you:** the trash and the other paths on a NAS show their real state, with no false alarms.
 
 ## 29 November 2026

@@ -530,6 +530,8 @@ func fetchModel(ctx context.Context, client *Client, request fetchRequest) refre
 		} else {
 			record("status", err)
 		}
+	}
+	if (tab == TabStatus || tab == TabMaintenance) && request.includeSlow {
 		if health, err := client.Health(callCtx); err == nil {
 			result.health = &health
 			record("health", nil)

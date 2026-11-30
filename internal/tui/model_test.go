@@ -369,6 +369,42 @@ func TestRenderErrorKeepsTheCurrentView(t *testing.T) {
 	}
 }
 
+// TestTrashSizeIsShownOnHealthAndMaintenance: the space the trash occupies is
+// next to its path in Health and on the row that empties it in Maintenance, so
+// the user sees it before deciding.
+func TestTrashSizeIsShownOnHealthAndMaintenance(t *testing.T) {
+	m := NewModel(NewTranslator("it"))
+	trashPath := "/mnt/cestino"
+	m.SetHealth(Health{
+		Status: "ok", TrashFileCount: 2, TrashBytes: 3 << 20,
+		Paths: []PathCheck{{Label: "Trash", Path: trashPath, Exists: true, Writable: true}},
+	})
+	m.Tab = TabHealth
+	screen := m.Render(120, 30)
+	if !lineContains(screen, trashPath+" · 2 file · 3.0 MB") {
+		t.Fatalf("health should show the trash size beside its path: %q", firstLines(screen, 30))
+	}
+
+	m.Tab = TabMaintenance
+	screen = m.Render(120, 40)
+	if !lineContains(screen, "2 file · 3.0 MB") {
+		t.Fatalf("maintenance should show the trash size on its row: %q", firstLines(screen, 40))
+	}
+
+	// An empty trash says so instead of showing a zero size.
+	m.SetHealth(Health{Status: "ok", Paths: []PathCheck{{Label: "Trash", Path: trashPath, Exists: true, Writable: true}}})
+	m.Tab = TabHealth
+	screen = m.Render(120, 30)
+	if !lineContains(screen, trashPath+" · vuoto") {
+		t.Fatalf("an empty trash should be named: %q", firstLines(screen, 30))
+	}
+	m.Tab = TabMaintenance
+	screen = m.Render(120, 40)
+	if !lineContains(screen, "vuoto") {
+		t.Fatalf("maintenance should say the trash is empty: %q", firstLines(screen, 40))
+	}
+}
+
 func TestHealthCleanTrashConfirm(t *testing.T) {
 	m := NewModel(NewTranslator("it"))
 	m.Update(runeKey('4'))

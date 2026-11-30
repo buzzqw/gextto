@@ -70,8 +70,9 @@ network, pass the API key with `GEXTTO_API_KEY=<key>`: it is sent in the
    and restores the normal limits. The maximum duration is 1440 minutes.
 3. **Logs** — latest lines, filter (`/`), warnings/errors only (`w`), follow
    (`f`), live SSE stream.
-4. **Health** — CPU/RAM/disk, paths, disks, RAM disk, latest errors; `x` empties
-   the trash (with confirmation).
+4. **Health** — CPU/RAM/disk, paths, disks, RAM disk, latest errors; the trash
+   path also shows how much the trash occupies (files and size, or "empty");
+   `x` empties the trash (with confirmation).
 5. **Archive** — archive of the releases, paged, with filter, sort, details
    and direct queueing.
 6. **Missing** — missing episodes of the monitored library: `Enter` opens the
@@ -92,7 +93,8 @@ network, pass the API key with `GEXTTO_API_KEY=<key>`: it is sent in the
    check, compaction (VACUUM) and statistics (ANALYZE), inferior duplicates
    (preview, then `x` deletes), rename all series or one folder (preview with
    `Space` to include/exclude, `x` applies), scan all archives, refresh
-   MediaInfo, database housekeeping, RAM disk and empty trash. Heavy operations
+   MediaInfo, database housekeeping, RAM disk and empty trash (the row says how
+   much the trash occupies). Heavy operations
    ask for confirmation; a long job shows its progress and `Enter` cancels it.
 
 Completions, errors, stalls and archivings arrive as a temporary message in the

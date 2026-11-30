@@ -113,6 +113,12 @@ func runDaemon(dryRun bool, configOption *string) error {
 		return err
 	}
 	defer releaseLock()
+	// Gextto's trash journal describes only what is still in the trash: drop
+	// the lines of entries deleted elsewhere, and the file when nothing is
+	// left. In test mode nothing is touched.
+	if !cfg.DryRun {
+		gextto.PruneTrashJournal(cfg.ResolveTrashPath())
+	}
 	if conflicts := gextto.ListenConflicts(&cfg); len(conflicts) > 0 {
 		logging.Error("Cannot start: another Gextto is already listening on the interface address. Stop it, or start this copy on other ports.", "address", strings.Join(conflicts, ", "))
 		return fmt.Errorf("another Gextto is already listening on %s: stop it first (systemctl --user stop gextto, or systemctl stop gextto when it is the system service), or start this copy on other ports with GEXTTO_LISTEN and GEXTTO_ENGINE_LISTEN", strings.Join(conflicts, ", "))

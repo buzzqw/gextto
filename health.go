@@ -680,7 +680,15 @@ func memoryInfo() (uint64, uint64) {
 	return field("MemTotal:"), field("MemAvailable:")
 }
 
+// treeStats counts the files and bytes of the trash. Gextto's journal at the top
+// of the trash folder is skipped: it is the bookkeeping that makes a restore
+// possible, not something the user put there, and counting it would make an
+// empty trash look non-empty.
 func treeStats(path string) (uint64, uint64) {
+	return treeStatsAt(path, true)
+}
+
+func treeStatsAt(path string, top bool) (uint64, uint64) {
 	entries, err := os.ReadDir(path)
 	if err != nil {
 		return 0, 0
@@ -688,9 +696,12 @@ func treeStats(path string) (uint64, uint64) {
 	files := uint64(0)
 	bytes := uint64(0)
 	for _, entry := range entries {
+		if top && (entry.Name() == trashJournalFile || strings.HasSuffix(entry.Name(), trashJournalFile+".tmp")) {
+			continue
+		}
 		entryPath := filepath.Join(path, entry.Name())
 		if healthIsDir(entryPath) {
-			nestedFiles, nestedBytes := treeStats(entryPath)
+			nestedFiles, nestedBytes := treeStatsAt(entryPath, false)
 			files = healthSatAdd(files, nestedFiles)
 			bytes = healthSatAdd(bytes, nestedBytes)
 			continue

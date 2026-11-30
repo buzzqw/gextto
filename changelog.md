@@ -25,6 +25,8 @@ non cambiano l'interfaccia di Gextto, dove quelle pagine non esistono. Le
 correzioni al motore valgono invece per entrambi.
 
 ## 30 novembre 2026
+- **Nella TUI la dimensione del cestino è accanto al percorso e sulla voce che lo svuota.** Nella scheda Salute la riga del cestino dice quanti file contiene e quanto occupano, e in Manutenzione lo stesso dato compare su *Svuota cestino* prima di premerla, con «vuoto» quando non c'è niente. **Cosa cambia per te:** sai quanto spazio libererai prima di svuotare.
+- **Un cestino vuoto è davvero vuoto.** Il file di servizio che Gextto tiene nel cestino per rimettere un elemento al suo posto — quello nascosto che rende possibile il ripristino — non viene più contato come contenuto e sparisce insieme all'ultimo elemento: non resta un file da pochi KB in una cartella svuotata, né righe che puntano a elementi che non ci sono più. Con la pulizia che conserva gli ultimi giorni, gli elementi rimasti restano ripristinabili. **Cosa cambia per te:** i numeri del cestino corrispondono a quello che vedi e a quello che puoi recuperare.
 - **La pagina Salute non segnala più «non scrivibile» una cartella su NAS che accetta file.** Su una condivisione di rete il controllo chiedeva al server il permesso di scrittura; alcuni NAS rispondono «no» per una cartella che poi accetta tranquillamente i file, e il cestino compariva in errore anche se Gextto ci scriveva senza problemi. Ora, quando il server dice no, valgono i permessi della cartella: nessun file di prova viene scritto, quindi i dischi non vengono svegliati. **Cosa cambia per te:** il cestino e gli altri percorsi su NAS mostrano lo stato reale, senza falsi allarmi.
 
 ## 29 novembre 2026
