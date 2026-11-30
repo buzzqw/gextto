@@ -141,6 +141,60 @@ func TestHealthRecentErrorsKeepsTheLastLines(t *testing.T) {
 	}
 }
 
+// TestModeAllowsWriteFollowsPermissionBits locks the fallback used on a network
+// share when the server denies access(W_OK) on a folder that still accepts new
+// files: the permission bits decide, as they do for a local create.
+func TestModeAllowsWriteFollowsPermissionBits(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores permission bits")
+	}
+	dir := t.TempDir()
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+
+	if err := os.Chmod(dir, 0o700); err != nil {
+		t.Fatalf("chmod: %v", err)
+	}
+	if !modeAllowsWrite(dir) {
+		t.Fatal("a directory owned by us with 0700 must allow writing")
+	}
+	if err := os.Chmod(dir, 0o500); err != nil {
+		t.Fatalf("chmod: %v", err)
+	}
+	if modeAllowsWrite(dir) {
+		t.Fatal("a 0500 directory must not allow writing")
+	}
+	if modeAllowsWrite(filepath.Join(dir, "missing")) {
+		t.Fatal("a missing directory must not allow writing")
+	}
+	if err := os.Chmod(dir, 0o700); err != nil {
+		t.Fatalf("chmod: %v", err)
+	}
+	file := filepath.Join(dir, "file")
+	mustWriteFile(t, file, "x")
+	if modeAllowsWrite(file) {
+		t.Fatal("a regular file must not pass the directory check")
+	}
+}
+
+// TestProbeWritableRefusesReadOnlyDirectory keeps the local probe honest: a
+// directory without the write bit is not reported as writable.
+func TestProbeWritableRefusesReadOnlyDirectory(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores permission bits")
+	}
+	dir := t.TempDir()
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+	if !probeWritable(dir) {
+		t.Fatal("a writable directory must pass the probe")
+	}
+	if err := os.Chmod(dir, 0o500); err != nil {
+		t.Fatalf("chmod: %v", err)
+	}
+	if probeWritable(dir) {
+		t.Fatal("a read-only directory must fail the probe")
+	}
+}
+
 // TestProcessMetricsReturnsSaneRSS checks the lightweight metrics snapshot
 // reports a plausible resident set size.
 func TestHealthProcessMetricsReturnsSaneRSS(t *testing.T) {

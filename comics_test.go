@@ -39,12 +39,26 @@ func cleanupNewHTTPDownloads(t *testing.T) {
 
 func openTestComicsDb(t *testing.T) *ComicsDb {
 	t.Helper()
+	resetHTTPDownloadRegistry()
 	path := filepath.Join(t.TempDir(), "comics.db")
 	db, err := OpenComicsDb(path)
 	if err != nil {
 		t.Fatalf("open comics db: %v", err)
 	}
 	return db
+}
+
+// resetHTTPDownloadRegistry empties the process-wide comics download list. It is
+// shared by every test in the package, and a finished download left behind by
+// one test must not show up in another test's session (the round-robin split
+// across shards puts unrelated tests in the same process).
+func resetHTTPDownloadRegistry() {
+	httpDownloadsMu.Lock()
+	httpDownloadsStore = map[string]*ComicDownload{}
+	httpDownloadsMu.Unlock()
+	httpControlsMu.Lock()
+	httpControls = map[string]*httpControl{}
+	httpControlsMu.Unlock()
 }
 
 func TestCleansComicSearchTitle(t *testing.T) {

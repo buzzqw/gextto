@@ -717,12 +717,49 @@ var healthProbeSeq atomic.Uint64
 
 // probeWritable checks a directory for writing: a create+fsync+delete on a
 // local disk, an access(W_OK) on a network share, where the server answers from
-// its permissions without a write reaching (and spinning up) its disks.
+// its permissions without a write reaching (and spinning up) its disks. When
+// the server answers "no" the directory's permission bits decide, because an
+// NFSv4 ACL can deny the server's access(W_OK) on a folder that still accepts
+// new files: the truth must not cost a write every time, or the NAS disks would
+// never sleep.
 func probeWritable(path string) bool {
 	if networkFilesystem(path) {
-		return syscall.Access(path, 0x2) == nil // W_OK
+		if syscall.Access(path, 0x2) == nil { // W_OK
+			return true
+		}
+		return modeAllowsWrite(path)
 	}
 	return writeProbe(path)
+}
+
+// modeAllowsWrite answers whether the permission bits of a directory let the
+// current user write it, without writing anything. It is the same check the
+// kernel makes before creating a file locally.
+func modeAllowsWrite(path string) bool {
+	info, err := os.Stat(path)
+	if err != nil || !info.IsDir() {
+		return false
+	}
+	stat, ok := info.Sys().(*syscall.Stat_t)
+	if !ok {
+		return false
+	}
+	permissions := info.Mode().Perm()
+	owner, group := uint32(os.Geteuid()), uint32(os.Getegid())
+	switch {
+	case owner == stat.Uid:
+		return permissions&0o200 != 0
+	case group == stat.Gid:
+		return permissions&0o020 != 0
+	}
+	if groups, err := os.Getgroups(); err == nil {
+		for _, candidate := range groups {
+			if uint32(candidate) == stat.Gid {
+				return permissions&0o020 != 0
+			}
+		}
+	}
+	return permissions&0o002 != 0
 }
 
 func writeProbe(dataDir string) bool {
