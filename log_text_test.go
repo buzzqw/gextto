@@ -4,12 +4,14 @@ import (
 	"errors"
 	"io"
 	"net/url"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 	"unicode/utf8"
 
+	"github.com/buzzqw/gextto/internal/logging"
 	"github.com/buzzqw/gextto/internal/models"
 )
 
@@ -555,5 +557,44 @@ func TestCutAtRuneKeepsWholeCharacters(t *testing.T) {
 	}
 	if cutAtRune("abc", 10) != "abc" || cutAtRune("abc", 0) != "" || cutAtRune("èa", 1) != "" {
 		t.Fatal("cutAtRune edge cases")
+	}
+}
+
+// A forced rename pass renames every file on purpose: the info log gets the
+// summary of the series, not one line per file (a new naming pattern once
+// wrote more than a thousand). A discarded file is still told one by one, and
+// an ordinary pass keeps its per-file lines.
+func TestForcedRenamePassLogsTheSummaryNotEveryFile(t *testing.T) {
+	var captured strings.Builder
+	logging.SetOutput(&captured)
+	logging.SetLevel("info")
+	defer func() {
+		logging.SetOutput(os.Stdout)
+		logging.SetLevel("info")
+	}()
+	items := func() []any {
+		return []any{
+			map[string]any{"season": int64(1), "episode": int64(2), "from": "/lib/Series A/old.name.mkv", "to": "/lib/Series A/Series A - S01E02.mkv"},
+			map[string]any{"season": int64(1), "episode": int64(3), "from": "/lib/Series A/worse.copy.mkv", "discarded": true},
+		}
+	}
+	pass := &seriesRenamePass{cfg: &Config{}, series: &SeriesConfig{Name: "Series A"}, execute: true, force: true, items: items()}
+	pass.report(0)
+	log := captured.String()
+	if strings.Contains(log, "old.name.mkv") {
+		t.Fatalf("a forced pass wrote a per-file rename line at info: %q", log)
+	}
+	if !strings.Contains(log, "worse.copy.mkv") {
+		t.Fatalf("a discarded file was not told: %q", log)
+	}
+	if !strings.Contains(log, "1 file renamed") {
+		t.Fatalf("the series summary is missing: %q", log)
+	}
+
+	captured.Reset()
+	pass = &seriesRenamePass{cfg: &Config{}, series: &SeriesConfig{Name: "Series A"}, execute: true, items: items()}
+	pass.report(0)
+	if !strings.Contains(captured.String(), "old.name.mkv") {
+		t.Fatalf("an ordinary pass lost its per-file rename line: %q", captured.String())
 	}
 }

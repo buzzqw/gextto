@@ -167,6 +167,10 @@ func readAudioCleanupPackets(ctx context.Context, path string, visit func(audioC
 		if detail == "" {
 			detail = err.Error()
 		}
+		if audioCleanupStoppedBySignal(err) {
+			// A restart stopped ffprobe: the file was not judged.
+			return fmt.Errorf("%w: ffprobe: %s", errAudioCleanupInterrupted, detail)
+		}
 		return fmt.Errorf("cannot read the packets of the file: %s", detail)
 	}
 	return nil

@@ -826,6 +826,10 @@ func mkvmergeAudioTrackIDs(path string, want int) ([]int, error) {
 	command.Stderr = &stderr
 	output, err := command.Output()
 	if err != nil {
+		if audioCleanupStoppedBySignal(err) {
+			// A restart stopped mkvmerge: the file was not judged.
+			return nil, fmt.Errorf("%w: mkvmerge: %s", errAudioCleanupInterrupted, audioCleanupLastLine(stderr.String()))
+		}
 		return nil, fmt.Errorf("mkvmerge cannot identify the file: %s", audioCleanupLastLine(stderr.String()))
 	}
 	var document struct {

@@ -749,6 +749,31 @@ func TestAudioCleanupStopIsInterruptedNotFailed(t *testing.T) {
 	}
 }
 
+// The checks around the remux run tools of their own (ffprobe reading the
+// packets, mkvmerge identifying the tracks); a restart that stops one of them
+// is an interruption too, not "audio cleanup failed".
+func TestAudioCleanupProbeStoppedIsInterrupted(t *testing.T) {
+	if _, err := exec.LookPath("sh"); err != nil {
+		t.Skip("sh not installed")
+	}
+	bin := t.TempDir()
+	for _, tool := range []string{"ffprobe", "mkvmerge"} {
+		if err := os.WriteFile(filepath.Join(bin, tool), []byte("#!/bin/sh\nkill -TERM $$\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	video := filepath.Join(t.TempDir(), "episode.mkv")
+
+	err := readAudioCleanupPackets(context.Background(), video, func(audioCleanupPacketLine) error { return nil })
+	if !errors.Is(err, errAudioCleanupInterrupted) {
+		t.Fatalf("ffprobe stopped by a restart should be an interruption, got %v", err)
+	}
+	if _, err := mkvmergeAudioTrackIDs(video, 1); !errors.Is(err, errAudioCleanupInterrupted) {
+		t.Fatalf("mkvmerge stopped by a restart should be an interruption, got %v", err)
+	}
+}
+
 // The helper reads the raw error of os/exec: the message keeps the tool's own
 // words, the rule looks at the signal.
 func TestAudioCleanupStoppedBySignal(t *testing.T) {

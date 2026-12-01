@@ -581,9 +581,10 @@ func crossnetAbsorbs(cfg *Config, db *Database, engine TorrentEngine, event mode
 // crossnetFewSeeders reports the seeders the indexer listed for a release
 // and whether that count is small enough to search eD2k at once. A source
 // that reports no swarm at all (an RSS feed, a pasted magnet: seeders and
-// peers both 0) says nothing, and its torrent waits for the stuck rule.
+// peers both 0) says nothing, and neither does a negative count (the indexer
+// does not know the swarm): such a torrent waits for the stuck rule.
 func crossnetFewSeedersOf(release *models.Release) (int64, bool) {
-	if release == nil || (release.Seeders == 0 && release.Peers == 0) {
+	if release == nil || release.Seeders < 0 || (release.Seeders == 0 && release.Peers == 0) {
 		return 0, false
 	}
 	return release.Seeders, release.Seeders <= crossnetFewSeeders
@@ -703,7 +704,7 @@ func crossnetFindStuckContext(ctx context.Context, state *AppState, cfg *Config,
 	// cancelled root makes an in-flight search return promptly.
 	done := func() {}
 	if state != nil {
-		done = state.trackOperation()
+		done = state.trackOperation("eD2k search for a slow download")
 	}
 	if ctx.Err() != nil {
 		done()

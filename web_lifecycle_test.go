@@ -211,7 +211,7 @@ func TestStopBackgroundWorkersCancelsJobsBeforeWaitingForWorkers(t *testing.T) {
 	}
 	// Registration after shutdown is a no-op, so a late caller cannot make a
 	// future WaitGroup.Wait race with Add.
-	state.trackOperation()()
+	state.trackOperation("late operation")()
 }
 
 func TestSeriesRenameApplyUsesCancelledLifecycleContext(t *testing.T) {

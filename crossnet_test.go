@@ -343,6 +343,27 @@ func TestCrossnetUnknownSwarmWaitsForTheStuckRule(t *testing.T) {
 	}
 }
 
+// TestCrossnetNegativeSeedersIsUnknown: an indexer that does not know the
+// swarm lists -1 seeders. That is not "few seeders": the torrent is not
+// searched at once, and the log never says "has only -1 seeders".
+func TestCrossnetNegativeSeedersIsUnknown(t *testing.T) {
+	if _, ok := crossnetFewSeedersOf(&models.Release{Seeders: -1, Peers: -1}); ok {
+		t.Fatal("-1 seeders was taken for few seeders")
+	}
+	if _, ok := crossnetFewSeedersOf(&models.Release{Seeders: -1, Peers: 4}); ok {
+		t.Fatal("-1 seeders with known peers was taken for few seeders")
+	}
+	const size = 1500 << 20
+	release := episodeRelease(t, "Show.S01E02.1080p")
+	release.Seeders, release.Peers = -1, -1
+	core, cfg, db, engine, _ := crossnetSearchSetup(t, release, "Show.S01E02.1080p.mkv", size, "0123456789abcdef0123456789abcdef")
+	crossnetTick(cfg, db, engine, &Engine{}, time.Now())
+	crossnetWaitIdle(t)
+	if len(core.Searches()) != 0 {
+		t.Fatalf("a moving torrent with unknown seeders was searched at once: %v", core.Searches())
+	}
+}
+
 // TestCrossnetPausedTorrentIsNotHelped: a torrent the operator paused is
 // left alone, whatever its seeders.
 func TestCrossnetPausedTorrentIsNotHelped(t *testing.T) {

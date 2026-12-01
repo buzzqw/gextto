@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"sort"
 	"strings"
 	"sync"
 	"syscall"
@@ -43,8 +44,10 @@ func (l nodelayListener) Accept() (net.Conn, error) {
 func startBackgroundWorkers(state *AppState) {
 	register := func(name string, run func()) {
 		state.bgWG.Add(1)
+		finished := state.bgRunning.add(backgroundWorkerText(name))
 		go func() {
 			defer state.bgWG.Done()
+			defer finished()
 			safeGoLoop(name, state.bgStop, run)
 		}()
 	}
@@ -96,7 +99,9 @@ var operationStartMu sync.Mutex
 // torn down. Callers must invoke the returned function exactly once when the
 // operation completes. Once shutdown has begun no new operation is registered;
 // callers must observe their cancelled context and return without starting work.
-func (s *AppState) trackOperation() func() {
+// what names the operation in words ("search cycle", as jobKindText does): it is what the stop
+// tells when the operation is still running after the wait.
+func (s *AppState) trackOperation(what string) func() {
 	if s == nil {
 		return func() {}
 	}
@@ -106,7 +111,107 @@ func (s *AppState) trackOperation() func() {
 		return func() {}
 	}
 	s.bgWG.Add(1)
-	return s.bgWG.Done
+	finished := s.bgRunning.add(what)
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			finished()
+			s.bgWG.Done()
+		})
+	}
+}
+
+// backgroundWork is the list, in words, of the workers and operations bgWG
+// is waiting for. The zero value is ready to use.
+type backgroundWork struct {
+	mu      sync.Mutex
+	next    uint64
+	running map[uint64]string
+}
+
+// add records one running piece of work and returns the function that
+// removes it.
+func (w *backgroundWork) add(what string) func() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.running == nil {
+		w.running = map[uint64]string{}
+	}
+	w.next++
+	id := w.next
+	w.running[id] = what
+	return func() {
+		w.mu.Lock()
+		delete(w.running, id)
+		w.mu.Unlock()
+	}
+}
+
+// names lists the running work in the order it started, each name once.
+func (w *backgroundWork) names() []string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	ids := make([]uint64, 0, len(w.running))
+	for id := range w.running {
+		ids = append(ids, id)
+	}
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	seen := map[string]bool{}
+	names := make([]string, 0, len(ids))
+	for _, id := range ids {
+		if what := w.running[id]; what != "" && !seen[what] {
+			seen[what] = true
+			names = append(names, what)
+		}
+	}
+	return names
+}
+
+// backgroundWorkerText names a long-lived worker the way the stop tells it.
+func backgroundWorkerText(name string) string {
+	switch name {
+	case "torrent_event_worker":
+		return "handling of finished downloads"
+	case "cycle_worker":
+		return "search cycle"
+	case "backup_worker":
+		return "backup"
+	case "optimize_worker":
+		return "database optimisation"
+	case "ipfilter_refresh_worker":
+		return "IP filter update"
+	case "temp_cleanup_worker":
+		return "temporary files cleanup"
+	case "watched_folders_worker":
+		return "watched folders"
+	case "housekeeping_worker":
+		return "housekeeping"
+	case "media_info_backfill_worker":
+		return "reading of the library video details"
+	case "media_integrity_worker":
+		return "video integrity check"
+	case "night_maintenance_worker":
+		return "night maintenance"
+	case "calendar_warmup_worker":
+		return "calendar preparation"
+	case "flare_solverr_sweeper_worker":
+		return "FlareSolverr cleanup"
+	case "db_checkpoint_worker":
+		return "database checkpoint"
+	case "health_monitor_worker":
+		return "health monitor"
+	case "cycle_monitor_worker":
+		return "search cycle monitor"
+	case "provider_login_worker":
+		return "login to the providers"
+	case "update_check_worker":
+		return "update check"
+	case "bandwidth_history_worker":
+		return "bandwidth history"
+	case "latency_guard_worker":
+		return "latency guard"
+	}
+	return strings.ReplaceAll(strings.TrimSuffix(name, "_worker"), "_", " ")
 }
 
 // backgroundRootContext is the long-lived root shared by operations which
@@ -254,17 +359,20 @@ func stopBackgroundWorkers(state *AppState) {
 			// "No file is being copied" alone contradicted the line just
 			// above it; name the work that is still running, when the jobs
 			// manager knows it.
-			remaining := ""
+			var kinds []string
 			if state.jobs != nil {
-				if running := state.jobs.List("", JobRunning); len(running) > 0 {
-					kinds := make([]string, 0, len(running))
-					for _, job := range running {
-						if kind := jobKindText(job.Kind); kind != "" {
-							kinds = append(kinds, kind)
-						}
+				for _, job := range state.jobs.List("", JobRunning) {
+					if kind := jobKindText(job.Kind); kind != "" {
+						kinds = append(kinds, kind)
 					}
-					remaining = quotedList(kinds, 3)
 				}
+			}
+			if !workersStopped {
+				kinds = append(kinds, state.bgRunning.names()...)
+			}
+			remaining := ""
+			if len(kinds) > 0 {
+				remaining = quotedList(kinds, 3)
 			}
 			if remaining == "" {
 				logging.Warn(fmt.Sprintf("⚠️ The file copies are finished, but some background work was still running after %s: Gextto stops anyway",

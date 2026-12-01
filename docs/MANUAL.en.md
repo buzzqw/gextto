@@ -1357,7 +1357,8 @@ torrent, Gextto makes them work together, as Shareaza did:
   from there the two download together. An episode is searched by series and
   number, a movie by its titles and year. A paused torrent is not helped; one
   that came from an RSS feed or a pasted magnet, which does not say how many
-  seeders it has, waits for the 10 minutes. It needs **Use eD2k when torrents
+  seeders it has, waits for the 10 minutes, and so does one whose indexer says
+  it does not know the seeders. It needs **Use eD2k when torrents
   find nothing** on; the search for the same torrent is repeated at most every
   6 hours.
 

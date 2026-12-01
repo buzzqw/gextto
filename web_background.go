@@ -130,7 +130,7 @@ func bgProtectedTorrentPaths(torrents TorrentEngine) map[string]struct{} {
 func seriesRenameApply(s *AppState, name string, execute, force, sourceOnly bool) (int, any) {
 	ctx, cancel := s.BackgroundContext()
 	defer cancel()
-	done := s.trackOperation()
+	done := s.trackOperation("renaming of " + name)
 	defer done()
 	return seriesRenameApplyContext(ctx, s, name, execute, force, sourceOnly)
 }
@@ -650,10 +650,18 @@ func (r *seriesRenamePass) report(duplicatesRemoved int) (int, any) {
 	if r.execute {
 		// Say what changed, file by file: a bare count does not let the user
 		// find the episode afterwards. Failures already have their own WARN.
+		// A forced pass renames every file on purpose (a new naming pattern):
+		// there the per-file lines would bury the log under hundreds of
+		// expected renames, so they go to debug and the summary below speaks;
+		// a discarded file is still told, it is the one that left the library.
 		for _, item := range r.items {
 			if entry, ok := item.(map[string]any); ok {
 				if text := renameItemLogText(r.series.Name, entry, r.cfg.CleanupAction); text != "" {
-					logging.Info(text)
+					if discarded, _ := entry["discarded"].(bool); r.force && !discarded {
+						logging.Debug(text)
+					} else {
+						logging.Info(text)
+					}
 				}
 			}
 		}
@@ -2922,7 +2930,7 @@ func cycleWorker(state *AppState) {
 			// Subtitles asked for on series and movies are fetched in a detached
 			// pass: a slow provider must not hold the cycle worker.
 			if state.subtitle_auto != nil && state.subtitle_auto.begin() {
-				done := state.trackOperation()
+				done := state.trackOperation("automatic subtitle search")
 				go func(current Config) {
 					defer recoverGoroutine("automatic subtitles")
 					defer done()
@@ -2954,7 +2962,7 @@ func cycleWorker(state *AppState) {
 						for _, series := range cfg.Series {
 							names = append(names, series.Name)
 						}
-						done := state.trackOperation()
+						done := state.trackOperation("library check")
 						go func(names []string) {
 							defer recoverGoroutine("archive rename repair")
 							defer done()

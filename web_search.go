@@ -199,7 +199,7 @@ func requestCycle(s *AppState, domain *string, origin string) (running, queued b
 	// Cancelled on shutdown so a manual cycle releases the torrent engine
 	// before the native session is destroyed.
 	cycleCtx, cancelCycle := s.BackgroundContext()
-	done := s.trackOperation()
+	done := s.trackOperation("search started by hand")
 	go func() {
 		defer recoverGoroutine("g1 background")
 		defer done()

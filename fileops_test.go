@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/buzzqw/gextto/internal/logging"
 	"github.com/buzzqw/gextto/internal/models"
 )
 
@@ -294,5 +295,46 @@ func TestRetryStorageMovesWaitsForAMoveTheEngineIsAlreadyRunning(t *testing.T) {
 	}
 	if session.calls != 1 {
 		t.Fatalf("the running move was re-issued %d times", session.calls)
+	}
+}
+
+// A stop that gives up on a background operation says which one: "some
+// background work" left the operator guessing what kept Gextto busy.
+func TestStopBackgroundWorkersNamesTheWorkStillRunning(t *testing.T) {
+	previousTimeout, previousNotice := workerStopTimeout, shutdownNoticeInterval
+	workerStopTimeout, shutdownNoticeInterval = 50*time.Millisecond, time.Hour
+	defer func() { workerStopTimeout, shutdownNoticeInterval = previousTimeout, previousNotice }()
+	previous := mediaFileOps
+	mediaFileOps = &fileOperationRegistry{active: map[uint64]fileOperation{}}
+	defer func() { mediaFileOps = previous }()
+	var captured strings.Builder
+	logging.SetOutput(&captured)
+	logging.SetLevel("info")
+	defer func() {
+		logging.SetOutput(os.Stdout)
+		logging.SetLevel("info")
+	}()
+
+	state := &AppState{bgStop: make(chan struct{})}
+	finished := state.trackOperation("library check")
+	defer finished()
+	quick := state.trackOperation("automatic subtitle search")
+	quick()
+	quick() // the returned function is safe to call twice
+	stopBackgroundWorkers(state)
+	log := captured.String()
+	if !strings.Contains(log, "this work was still running") || !strings.Contains(log, "«library check»") {
+		t.Fatalf("the stop did not name the running work: %q", log)
+	}
+	if strings.Contains(log, "subtitle") {
+		t.Fatalf("finished work was named as still running: %q", log)
+	}
+}
+
+func TestBackgroundWorkerTextIsWords(t *testing.T) {
+	for _, name := range []string{"cycle_worker", "night_maintenance_worker", "latency_guard_worker"} {
+		if text := backgroundWorkerText(name); strings.Contains(text, "_") || text == name {
+			t.Fatalf("%s is told as %q", name, text)
+		}
 	}
 }

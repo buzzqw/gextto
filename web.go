@@ -680,8 +680,11 @@ type AppState struct {
 	bgStop     chan struct{}
 	bgStopOnce sync.Once
 	bgWG       sync.WaitGroup
-	bgContext  context.Context
-	bgCancel   context.CancelFunc
+	// bgRunning names what bgWG is waiting for, so a stop that has to give
+	// up can say which work was still running.
+	bgRunning backgroundWork
+	bgContext context.Context
+	bgCancel  context.CancelFunc
 	// rate_history is the in-memory bandwidth history the Dashboard chart
 	// draws. bandwidthHistoryWorker fills it while the daemon runs.
 	rate_history *rateHistory

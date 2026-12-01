@@ -1382,7 +1382,8 @@ del torrent, Gextto li fa lavorare insieme, come faceva Shareaza:
   della stessa dimensione esatta viene avviato accanto, e da lì i due scaricano
   insieme. Un episodio si cerca per serie e numero, un film con i suoi titoli e
   l'anno. Un torrent in pausa non viene aiutato; uno arrivato da un feed RSS o
-  da un magnet incollato, che non dice quanti seeder ha, aspetta i 10 minuti.
+  da un magnet incollato, che non dice quanti seeder ha, aspetta i 10 minuti,
+  come quello per cui l'indexer dichiara di non conoscere i seeder.
   Serve **Usa eD2k quando i torrent non trovano nulla** attivo; la ricerca per
   lo stesso torrent si ripete al più ogni 6 ore.
 
