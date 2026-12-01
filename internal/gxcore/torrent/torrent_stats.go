@@ -17,6 +17,9 @@ type Stats struct {
 	Port int
 	// Status is the lifecycle state.
 	Status Status
+	// Verifying is true while an explicit Verify run is pending, allocating
+	// or checking pieces.
+	Verifying bool
 	// Error carries the unexpected stop reason, if any.
 	Error  error
 	Pieces struct {
@@ -186,6 +189,7 @@ func (t *torrent) stats() Stats {
 	s.SeededFor = time.Duration(t.seededFor.Count())
 	s.Bytes.Allocated = t.bytesAllocated
 	s.Pieces.Checked = t.checkedPieces
+	s.Verifying = t.pendingVerify || t.stopAfterVerify
 	s.Speed.Download = int(t.downloadSpeed.Rate1())
 	s.Speed.Upload = int(t.uploadSpeed.Rate1())
 

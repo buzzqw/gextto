@@ -86,7 +86,11 @@ func (t *torrent) Start() {
 
 // Stop halts downloading and seeding, closing every peer connection.
 func (t *torrent) Stop() {
-	t.sendCommand(func() { t.stop(nil) })
+	t.sendCommand(func() {
+		t.pendingVerify = false
+		t.stopAfterVerify = false
+		t.stop(nil)
+	})
 }
 
 // Announce asks trackers and DHT for peers right now.

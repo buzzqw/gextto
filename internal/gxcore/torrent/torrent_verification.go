@@ -13,13 +13,14 @@ import (
 // stopping first when running.
 func (t *torrent) handleVerifyCommand() {
 	t.log.Info("verifying")
-	t.doVerify = true
+	t.stopAfterVerify = true
 	// A recheck is asked to read the data: seed mode would claim every piece
 	// again on the restart and hash nothing.
 	if t.seedMode {
 		t.setSeedMode(false)
 	}
 	if t.status() == Stopped {
+		t.pendingVerify = false
 		t.mBitfield.Lock()
 		t.bitfield = nil
 		t.mBitfield.Unlock()
@@ -28,6 +29,7 @@ func (t *torrent) handleVerifyCommand() {
 		t.verifiedPrefix = nil
 		t.start()
 	} else {
+		t.pendingVerify = true
 		t.stop(nil)
 	}
 }
@@ -86,8 +88,8 @@ func (t *torrent) handleVerificationDone(ve *verifier.Verifier) {
 		}
 	}
 
-	if t.doVerify {
-		t.doVerify = false
+	if t.stopAfterVerify {
+		t.stopAfterVerify = false
 		t.stop(nil)
 		return
 	}

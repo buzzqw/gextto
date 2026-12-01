@@ -1495,8 +1495,9 @@ func (d *Daemon) tick(now time.Time) {
 			// A magnet resolving its info dict has a budget of its own.
 			Metadata: !complete && stats.Status == torrent.DownloadingMetadata,
 		}
-		if d.moving[id] {
-			// The mover owns this torrent: the queue neither starts nor stops it.
+		if d.moving[id] || (meta.UserPaused && stats.Verifying && meta.Error == "") {
+			// The mover or an explicit recheck of a paused torrent owns this
+			// entry: the queue neither starts nor stops it.
 			continue
 		}
 		// Disk guard: an unfinished download on a folder low on space waits,

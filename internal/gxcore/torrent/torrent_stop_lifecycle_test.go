@@ -452,3 +452,29 @@ func TestStopJoinsVerifierBeforeSnapshotAndCloseData(t *testing.T) {
 		t.Fatal("stop did not release the verifier and data state")
 	}
 }
+
+// TestStopDuringVerificationKeepsTorrentStopped ensures stopping while
+// verification is running does not re-trigger verification in an infinite loop.
+func TestStopDuringVerificationKeepsTorrentStopped(t *testing.T) {
+	data := []byte("verify payload")
+	file := newLifecycleWriteFile()
+	p := lifecyclePiece(file, data)
+	tr := newStopLifecycleTorrent(t, file, p)
+	errC := make(chan error, 1)
+	tr.errC = errC
+	tr.pendingVerify = false
+	tr.stopAfterVerify = true
+
+	tr.handleStopped()
+	if tr.pendingVerify {
+		t.Fatal("pendingVerify should remain false")
+	}
+	select {
+	case err := <-errC:
+		if err != nil {
+			t.Fatalf("unexpected stop error: %v", err)
+		}
+	default:
+		t.Fatal("handleStopped did not report stop completion when pendingVerify was false")
+	}
+}

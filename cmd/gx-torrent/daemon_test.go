@@ -2273,3 +2273,35 @@ func TestNewDaemonDefaultsStatePath(t *testing.T) {
 		t.Fatalf("StatePath = %q, want %q", d.opts.StatePath, want)
 	}
 }
+
+// TestVerifyPausedTorrentCompletesWithoutQueueStopLoop pins the bug where
+// calling Verify on a user-paused torrent caused reconcileQueue to stop it on
+// every tick while handleStopped restarted verification in an infinite loop.
+func TestVerifyPausedTorrentCompletesWithoutQueueStopLoop(t *testing.T) {
+	d := newTestDaemon(t)
+	src := filepath.Join(t.TempDir(), "pack")
+	data := makeTorrent(t, src, "pack.bin", 256*1024)
+	hash, _, err := d.add(addRequest{TorrentData: data, Destination: src, SeedRatio: -1, SeedDays: -1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "seeding before pause", func() bool { return stateOf(d, hash) == "seeding" })
+	if err := d.pause(hash); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "paused state", func() bool { return stateOf(d, hash) == "paused" })
+
+	if err := d.verify(hash); err != nil {
+		t.Fatalf("verify: %v", err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		info, ok := findInfo(d, hash)
+		if ok && info.State == "paused" && info.PiecesTotal > 0 && info.PiecesHave == info.PiecesTotal {
+			return
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	info, ok := findInfo(d, hash)
+	t.Fatalf("timed out waiting for paused torrent verification to finish: ok=%v info=%+v", ok, info)
+}

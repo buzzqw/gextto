@@ -23,10 +23,12 @@ func (t *torrent) handleStopped() {
 	if t.seedModeRecheckAfterStop() {
 		return
 	}
-	if t.doVerify && t.lastError != nil {
-		t.doVerify = false
+	if t.pendingVerify && t.lastError != nil {
+		t.pendingVerify = false
+		t.stopAfterVerify = false
 	}
-	if t.doVerify {
+	if t.pendingVerify {
+		t.pendingVerify = false
 		t.mBitfield.Lock()
 		t.bitfield = nil
 		t.mBitfield.Unlock()

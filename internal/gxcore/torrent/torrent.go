@@ -402,8 +402,10 @@ type torrent struct {
 	webseedRetryC          chan *webseedsource.WebseedSource
 	webseedActiveDownloads int
 
-	// doVerify requests a manual re-verification on next stop.
-	doVerify bool
+	// pendingVerify triggers verification as soon as the current run stops;
+	// stopAfterVerify stops the torrent again once that verification ends.
+	pendingVerify   bool
+	stopAfterVerify bool
 
 	// stopAfterDownload/stopAfterMetadata auto-stop at those milestones.
 	stopAfterDownload bool

@@ -192,3 +192,45 @@ func TestEventWorkerCompletesComicFromTempWithoutDoubleArchive(t *testing.T) {
 		t.Fatalf("archived log count = %d, want 1\n%s", count, captured.String())
 	}
 }
+
+type recheckTrackingEngine struct {
+	workerEngine
+	rechecked []string
+}
+
+func (e *recheckTrackingEngine) ForceRecheck(hash string) (bool, error) {
+	e.rechecked = append(e.rechecked, hash)
+	return true, nil
+}
+
+// A comic already recorded completed in comics.db must not trigger a startup
+// ForceRecheck even if an older version left torrent_meta.status as "queued".
+func TestEventWorkerSkipsStartupRecheckForCompletedComic(t *testing.T) {
+	e := newBehaviourEnv(t)
+	state := newTestAppState(t)
+	const comicHash = "abcdef0123456789abcdef0123456789abcdef01"
+	if err := e.db.SetTorrentTag(comicHash, "Comic"); err != nil {
+		t.Fatal(err)
+	}
+	if err := state.comics.AddTorrent(comicHash, "weekly:2026-11-25", "Weekly Pack 2026-11-25", e.downloads); err != nil {
+		t.Fatal(err)
+	}
+	if err := state.comics.CompleteTorrent(comicHash, e.downloads); err != nil {
+		t.Fatal(err)
+	}
+	e.session.list = []models.TorrentView{{
+		Hash: comicHash, Name: "2026.11.25 Weekly Pack", SavePath: e.downloads,
+		State: "paused", HasMetadata: true, Progress: 100, TotalSize: 10, TotalDone: 10,
+	}}
+	engine := &recheckTrackingEngine{workerEngine: workerEngine{s: e.session}}
+	state.setActiveEngine(engine)
+
+	_ = newEventWorker(state.config_path, e.cfg, state, e.db, state.comics, state.torrent_events)
+	if len(engine.rechecked) != 0 {
+		t.Fatalf("startup rechecked already-completed comic: %v", engine.rechecked)
+	}
+	status, _ := e.db.TorrentStatus(comicHash)
+	if status == nil || *status != "completed" {
+		t.Fatalf("comic status after startup = %v, want completed", status)
+	}
+}
