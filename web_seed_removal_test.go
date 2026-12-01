@@ -670,6 +670,53 @@ func TestRemoveCompletedDropsSupersededArchive(t *testing.T) {
 	}
 }
 
+// TestRemoveCompletedRemovesCompletedComicWithoutDeletingFiles ensures
+// "Pulisci completati" removes a completed comic (even at 0% after an
+// interrupted recheck) without deleting its files on disk.
+func TestRemoveCompletedRemovesCompletedComicWithoutDeletingFiles(t *testing.T) {
+	db, cfg, view, _, _ := seedTestSetup(t)
+	state := newTestAppState(t)
+	const comicHash = "abcdef0123456789abcdef0123456789abcdef01"
+	comicDir := t.TempDir()
+	pack := filepath.Join(comicDir, "2026.11.25 Weekly Pack")
+	if err := os.MkdirAll(pack, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(pack, "issue.cbz"), []byte("comic"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := state.comics.AddTorrent(comicHash, "weekly:2026-11-25", "Weekly Pack 2026-11-25", comicDir); err != nil {
+		t.Fatal(err)
+	}
+	if err := state.comics.CompleteTorrent(comicHash, comicDir); err != nil {
+		t.Fatal(err)
+	}
+	v := view
+	v.Hash = comicHash
+	v.Name = "2026.11.25 Weekly Pack"
+	v.SavePath = comicDir
+	v.State = "paused"
+	v.Progress = 0
+	v.TotalDone = 0
+	v.AllTimeDownload = 100
+	v.AllTimeUpload = 100
+	v.SeedingSeconds = 600
+	cfg.Transfer.SeedRatio = 0.1
+	cfg.Transfer.SeedTimeMinutes = 5
+
+	engine := &mockTorrentEngine{torrents: []models.TorrentView{v}, removed: map[string]bool{}}
+	s := &AppState{torrent_engine: engine, db: db, comics: state.comics, cfg: cfg}
+	pinStateConfig(t, s)
+	req := httptest.NewRequest(http.MethodPost, "/api/torrents/remove_completed", strings.NewReader(`{"delete_files":false}`))
+	RemoveCompletedTorrents(httptest.NewRecorder(), req, s)
+	if _, got := engine.removed[comicHash]; !got {
+		t.Fatal("completed comic was not removed by RemoveCompletedTorrents")
+	}
+	if _, err := os.Stat(filepath.Join(pack, "issue.cbz")); err != nil {
+		t.Fatalf("comic file missing after RemoveCompletedTorrents: %v", err)
+	}
+}
+
 // pauseCountingSession records the pauses on top of the stub session.
 type pauseCountingSession struct {
 	stubTorrentSession

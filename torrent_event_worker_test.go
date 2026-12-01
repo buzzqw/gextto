@@ -220,7 +220,7 @@ func TestEventWorkerSkipsStartupRecheckForCompletedComic(t *testing.T) {
 	}
 	e.session.list = []models.TorrentView{{
 		Hash: comicHash, Name: "2026.11.25 Weekly Pack", SavePath: e.downloads,
-		State: "paused", HasMetadata: true, Progress: 100, TotalSize: 10, TotalDone: 10,
+		State: "paused", HasMetadata: true, Progress: 0, TotalSize: 10, TotalDone: 0,
 	}}
 	engine := &recheckTrackingEngine{workerEngine: workerEngine{s: e.session}}
 	state.setActiveEngine(engine)

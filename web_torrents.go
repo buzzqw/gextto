@@ -1053,7 +1053,8 @@ func RemoveCompletedTorrents(w http.ResponseWriter, r *http.Request, s *AppState
 			label = "unnamed torrent"
 		}
 		status, processed, _ := s.db.TorrentStatusProcessed(torrent.Hash)
-		isArchived := processed != nil && strings.TrimSpace(*processed) != ""
+		isComicArchived := s.comics != nil && s.comics.CompletedTorrents([]string{torrent.Hash})[strings.ToLower(torrent.Hash)]
+		isArchived := (processed != nil && strings.TrimSpace(*processed) != "") || isComicArchived
 		isCompletedDB := status != nil && *status == "completed"
 		completed := torrent.Progress >= 99.99 || torrent.State == "finished" || torrent.State == "seeding" || isCompletedDB || isArchived
 		if !completed {
@@ -1129,7 +1130,8 @@ func RemoveCompletedTorrents(w http.ResponseWriter, r *http.Request, s *AppState
 		// finalization fails on the missing source at every cleanup.
 		_, sourceErr := os.Stat(source)
 		archivedAndGone := isArchived && sourceErr != nil
-		if !archivedAndGone && !archivedCopyFinalized(s.db, torrent.Name, torrent.Hash) {
+		comicKeptInPlace := isComicArchived && !tevTorrentInTempOrRamdisk(cfg, s.db, torrent.Hash, torrent.SavePath)
+		if !archivedAndGone && !comicKeptInPlace && !archivedCopyFinalized(s.db, torrent.Name, torrent.Hash) {
 			logging.Debug("completed download still needs archiving; finalizing it before cleanup",
 				"hash", torrent.Hash, "name", torrent.Name)
 			if ok, err := ArchiveAndRemoveTorrent(s, cfg, torrent.Hash); err != nil {

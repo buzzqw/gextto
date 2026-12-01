@@ -996,6 +996,14 @@ func newEventWorker(configPath string, fallback *Config, state *AppState, db *Da
 	// a hard restart could trust a "100%" that is not on disk and re-download
 	// the whole file.
 	for _, torrent := range torrents.List() {
+		if comics != nil {
+			if comic, comicErr := comics.Torrent(torrent.Hash); comicErr == nil && comic != nil &&
+				comic.CompletedAt != nil && strings.TrimSpace(*comic.CompletedAt) != "" {
+				_ = db.SetTorrentTag(torrent.Hash, "Comic")
+				_, _ = db.MarkTorrentCompletedUnarchived(torrent.Hash, torrent.Name)
+				continue
+			}
+		}
 		if torrent.Progress < 99.99 {
 			continue
 		}
@@ -1006,14 +1014,6 @@ func newEventWorker(configPath string, fallback *Config, state *AppState, db *Da
 		status, statusErr := db.TorrentStatus(torrent.Hash)
 		if statusErr == nil && status != nil && *status == "completed" {
 			continue
-		}
-		if comics != nil {
-			if comic, comicErr := comics.Torrent(torrent.Hash); comicErr == nil && comic != nil &&
-				comic.CompletedAt != nil && strings.TrimSpace(*comic.CompletedAt) != "" {
-				_ = db.SetTorrentTag(torrent.Hash, "Comic")
-				_, _ = db.MarkTorrentCompletedUnarchived(torrent.Hash, torrent.Name)
-				continue
-			}
 		}
 		if ok, err := torrents.ForceRecheck(torrent.Hash); err == nil && ok {
 			logging.Info(fmt.Sprintf("🔍 «%s» finished downloading but never reached the library: checking its files again", torrent.Name), "hash", torrent.Hash)
