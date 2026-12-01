@@ -7,6 +7,9 @@ package gextto
 // torrent_event_behaviour_test.go pins the handler.
 
 import (
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -135,5 +138,57 @@ func TestEventWorkerTickDispatchesTheEngineEvents(t *testing.T) {
 	w.tick(time.Now())
 	if e.session.moves != 1 {
 		t.Fatalf("%d moves after a second tick", e.session.moves)
+	}
+}
+
+// A comic staged in DownloadTempDir marks torrent_meta completed (unarchived),
+// logs once in staging, and announces archiving only once it reaches its final folder.
+func TestEventWorkerCompletesComicFromTempWithoutDoubleArchive(t *testing.T) {
+	e := newBehaviourEnv(t)
+	w, engine := newTestEventWorker(t, e)
+
+	tempDir := filepath.Join(t.TempDir(), "temp")
+	finalDir := filepath.Join(t.TempDir(), "comics")
+	for _, p := range []string{tempDir, finalDir} {
+		if err := os.MkdirAll(p, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e.cfg.DownloadTempDir = &tempDir
+
+	const comicHash = "abcdef0123456789abcdef0123456789abcdef01"
+	if err := w.comics.AddTorrent(comicHash, "weekly:2026-11-25", "Weekly Pack 2026-11-25", finalDir); err != nil {
+		t.Fatal(err)
+	}
+	e.session.list = []models.TorrentView{{
+		Hash: comicHash, Name: "2026.11.25 Weekly Pack", SavePath: tempDir,
+		State: "seeding", HasMetadata: true, Progress: 100, TotalSize: 10, TotalDone: 10,
+	}}
+
+	captured := captureLog(t)
+	engine.events = []models.TorrentEvent{{
+		Kind: "torrent_finished", Hash: comicHash, Name: "2026.11.25 Weekly Pack", SavePath: tempDir,
+	}}
+	w.tick(time.Now())
+
+	status, _ := w.db.TorrentStatus(comicHash)
+	if status == nil || *status != "completed" {
+		t.Fatalf("status after comic finish = %v, want completed", status)
+	}
+	if processed, _ := w.db.TorrentProcessed(comicHash); processed != nil && strings.TrimSpace(*processed) != "" {
+		t.Fatalf("comic processed_path = %q, want empty (in-place)", *processed)
+	}
+	if strings.Contains(captured.String(), "downloaded and archived") {
+		t.Fatalf("staging finish must not say downloaded and archived:\n%s", captured.String())
+	}
+
+	e.session.list[0].SavePath = finalDir
+	engine.events = []models.TorrentEvent{{
+		Kind: "storage_moved", Hash: comicHash, Name: "2026.11.25 Weekly Pack", SavePath: finalDir,
+	}}
+	w.tick(time.Now())
+
+	if count := strings.Count(captured.String(), "downloaded and archived in "+finalDir); count != 1 {
+		t.Fatalf("archived log count = %d, want 1\n%s", count, captured.String())
 	}
 }

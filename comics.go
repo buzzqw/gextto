@@ -900,11 +900,21 @@ func finalizeCancelled(id string, control *httpControl) {
 // ClearFinishedHTTPDownloads removes completed/errored downloads from the list,
 // keeping their files.
 func ClearFinishedHTTPDownloads() int {
+	return clearHTTPDownloads(true)
+}
+
+// ClearCompletedHTTPDownloads removes completed HTTP downloads from the list,
+// keeping their files and leaving errored or active downloads visible.
+func ClearCompletedHTTPDownloads() int {
+	return clearHTTPDownloads(false)
+}
+
+func clearHTTPDownloads(includeErrors bool) int {
 	httpDownloadsMu.Lock()
 	finished := []string{}
 	titles := []string{}
 	for id, download := range httpDownloadsStore {
-		if download.Status == "completed" || download.Status == "error" {
+		if download.Status == "completed" || (includeErrors && download.Status == "error") {
 			finished = append(finished, id)
 			if title := strings.TrimSpace(download.Title); title != "" {
 				titles = append(titles, title)

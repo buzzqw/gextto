@@ -537,25 +537,35 @@ func RetryStorageMoves(torrents TorrentSession, moveRequests map[string]struct{}
 	}
 }
 
-// tev_seedCopyWarningDue implements `seed_copy_warning_due`.
+// tevSeedCopyWarningDue reports whether the unverified-copy warning for this
+// torrent has not been logged yet while it remains in the session.
 func tevSeedCopyWarningDue(warnings map[string]time.Time, hash string) bool {
-	const warningInterval = 600 * time.Second
-	const entryRetention = 3600 * time.Second
-	now := time.Now()
-	for key, last := range warnings {
-		if now.Sub(last) >= entryRetention {
+	if warnings == nil {
+		return true
+	}
+	key := strings.ToLower(hash)
+	if _, warned := warnings[key]; warned {
+		return false
+	}
+	warnings[key] = time.Now()
+	return true
+}
+
+// tevSweepSeedCopyWarnings drops warning markers for torrents that have left
+// the session so the map stays bounded and a re-added torrent can warn again.
+func tevSweepSeedCopyWarnings(warnings map[string]time.Time, list []models.TorrentView) {
+	if len(warnings) == 0 {
+		return
+	}
+	present := make(map[string]struct{}, len(list))
+	for _, torrent := range list {
+		present[strings.ToLower(torrent.Hash)] = struct{}{}
+	}
+	for key := range warnings {
+		if _, ok := present[key]; !ok {
 			delete(warnings, key)
 		}
 	}
-	key := strings.ToLower(hash)
-	due := true
-	if last, ok := warnings[key]; ok {
-		due = now.Sub(last) >= warningInterval
-	}
-	if due {
-		warnings[key] = now
-	}
-	return due
 }
 
 // ---------------------------------------------------------------------------
@@ -1489,6 +1499,112 @@ func tevArchivedPackSourceDisposable(db *Database, hash, savePath string) bool {
 	return !pathStartsWith(*processed, savePath)
 }
 
+// tevIsComicTorrent reports whether the torrent is tagged as a comic.
+func tevIsComicTorrent(db *Database, hash string) bool {
+	if db == nil {
+		return false
+	}
+	origins, err := db.TorrentOrigins()
+	if err != nil {
+		return false
+	}
+	origin, ok := origins[strings.ToLower(hash)]
+	return ok && origin.Category == "comic"
+}
+
+// tevComicTempDir returns the configured temporary folder for comics, if any.
+func tevComicTempDir(cfg *Config) *string {
+	if temp, _ := comicCategoryDirs(cfg, "Comic"); temp != nil {
+		return temp
+	}
+	temp, _ := comicCategoryDirs(cfg, "Fumetto")
+	return temp
+}
+
+// tevTorrentInTempOrRamdisk reports whether savePath is still a temporary or
+// RAM-disk staging folder that post-seed relocation should move out of.
+func tevTorrentInTempOrRamdisk(cfg *Config, db *Database, hash, savePath string) bool {
+	if cfg == nil || strings.TrimSpace(savePath) == "" {
+		return false
+	}
+	if ramdisk := cfg.RamdiskDir(); ramdisk != nil && PathOnRamdisk(savePath, *ramdisk) {
+		return true
+	}
+	if cfg.DownloadTempDir != nil && SamePath(savePath, *cfg.DownloadTempDir) {
+		return true
+	}
+	if tevIsComicTorrent(db, hash) {
+		if temp := tevComicTempDir(cfg); temp != nil && SamePath(savePath, *temp) {
+			return true
+		}
+	}
+	return false
+}
+
+// tevCompletedSourceKeptInPlace reports whether a completed torrent has no
+// separate library copy outside its download folder (a comic, a free-search
+// download, a foreign torrent, or a release with no configured library) and
+// has already left any temporary or RAM-disk staging folder. Removing it at
+// seed end must drop only the session entry and keep its files intact.
+func tevCompletedSourceKeptInPlace(cfg *Config, db *Database, torrent models.TorrentView) bool {
+	if cfg == nil || db == nil {
+		return false
+	}
+	if tevTorrentInTempOrRamdisk(cfg, db, torrent.Hash, torrent.SavePath) {
+		return false
+	}
+	payloadComplete := torrent.Progress >= 99.99 && torrent.TotalSize > 0 && torrent.TotalDone >= torrent.TotalSize
+	if tevIsComicTorrent(db, torrent.Hash) {
+		if payloadComplete {
+			return true
+		}
+		status, _ := db.TorrentStatus(torrent.Hash)
+		return status != nil && *status == "completed"
+	}
+	if tevStaysInTransfer(db, torrent.Hash) {
+		if payloadComplete {
+			return true
+		}
+		status, _ := db.TorrentStatus(torrent.Hash)
+		return status != nil && *status == "completed"
+	}
+	meta, err := db.TorrentMeta(torrent.Hash)
+	if err != nil {
+		return false
+	}
+	if meta != nil && strings.TrimSpace(meta.Release.Kind) != "" {
+		if _, hasDest := ConfiguredDestinationFor(&meta.Release, cfg); hasDest {
+			return false
+		}
+		status, _ := db.TorrentStatus(torrent.Hash)
+		return status != nil && *status == "completed"
+	}
+	status, _ := db.TorrentStatus(torrent.Hash)
+	return status != nil && *status == "completed"
+}
+
+// tevRemoveInPlaceSeededTorrent removes a seeded torrent whose files stay in
+// their current folder (never deleting or trashing the payload).
+func tevRemoveInPlaceSeededTorrent(cfg *Config, torrents TorrentSession, db *Database, torrent models.TorrentView, reason string) bool {
+	removed, err := torrents.Remove(torrent.Hash, false)
+	if err != nil {
+		logging.Warn("failed to remove seeded torrent from the session",
+			"hash", torrent.Hash, "name", torrent.Name, "error", err.Error())
+		return false
+	}
+	if !removed {
+		return false
+	}
+	if db != nil {
+		_, _ = db.MarkTorrentCompletedUnarchived(torrent.Hash, torrent.Name)
+		captureTorrentTransferFinal(cfg, db, &torrent, reason, "policy")
+		_ = db.MarkTorrentRemovedAt(torrent.Hash)
+	}
+	logging.Info(fmt.Sprintf("🗑️ Seeding finished for «%s»: removed from the download list (files kept in %s)", torrent.Name, torrent.SavePath),
+		"hash", torrent.Hash)
+	return true
+}
+
 // tev_completedSourceDisposable implements `completed_source_disposable`.
 func tevCompletedSourceDisposable(db *Database, hash, savePath string) bool {
 	status, processed, _ := db.TorrentStatusProcessed(hash)
@@ -1519,6 +1635,7 @@ func RemoveSeededCompleted(cfg *Config, torrents TorrentSession, db *Database, p
 		// the disk checks at every tick.
 		return
 	}
+	ClearCompletedHTTPDownloads()
 	policy := newSeedPolicy(cfg, db)
 	for _, torrent := range torrents.List() {
 		tevRemoveIfSeeded(cfg, torrents, db, policy, postSeedMoves, torrent)
@@ -1586,6 +1703,9 @@ func tevRemoveIfSeeded(cfg *Config, torrents TorrentSession, db *Database, polic
 	}
 	archiveFolder := archivedPack || (archivedCopy && sourceIsFolder)
 	if !archivedCopy {
+		if tevCompletedSourceKeptInPlace(cfg, db, torrent) {
+			tevRemoveInPlaceSeededTorrent(cfg, torrents, db, torrent, "seed limit reached")
+		}
 		return
 	}
 	trashConfigured := cfg.TrashPath != nil && strings.TrimSpace(*cfg.TrashPath) != "" && cfg.CleanupAction != "delete"
@@ -1691,15 +1811,7 @@ func tevPostSeedRelocate(cfg *Config, torrents TorrentSession, db *Database, tor
 		return true
 	}
 	current := torrent.SavePath
-	inRamdisk := false
-	if ramdisk := cfg.RamdiskDir(); ramdisk != nil {
-		inRamdisk = PathOnRamdisk(current, *ramdisk)
-	}
-	inTemp := false
-	if cfg.DownloadTempDir != nil {
-		inTemp = SamePath(current, *cfg.DownloadTempDir)
-	}
-	if !inRamdisk && !inTemp {
+	if !tevTorrentInTempOrRamdisk(cfg, db, torrent.Hash, current) {
 		return false
 	}
 	// A torrent that seeded from RAM/tmp must be moved directly to its
@@ -1716,6 +1828,10 @@ func tevPostSeedRelocate(cfg *Config, torrents TorrentSession, db *Database, tor
 		if meta, err := db.TorrentMeta(torrent.Hash); err == nil && meta != nil {
 			if configured, ok := ConfiguredDestinationFor(&meta.Release, cfg); ok && strings.TrimSpace(configured) != "" {
 				destination = configured
+			}
+		} else if tevIsComicTorrent(db, torrent.Hash) {
+			if comicDir := comicDownloadDir(cfg); comicDir != nil && strings.TrimSpace(*comicDir) != "" {
+				destination = *comicDir
 			}
 		}
 	}
@@ -2302,7 +2418,9 @@ func EnforceSeedPolicy(cfg *Config, torrents TorrentSession, db *Database, postS
 	now := time.Now()
 	defer seedIdle.sweep()
 	tevResumeInfiniteSeeds(torrents, policy)
-	for _, torrent := range torrents.List() {
+	list := torrents.List()
+	defer tevSweepSeedCopyWarnings(seedCopyWarnings, list)
+	for _, torrent := range list {
 		tevApplySeedLimit(cfg, torrents, db, policy, now, postSeedMoves, retries, seedCopyWarnings, torrent)
 	}
 }
@@ -2372,6 +2490,10 @@ func tevApplySeedLimit(cfg *Config, torrents TorrentSession, db *Database, polic
 	}
 	if cfg.Transfer.AutoRemoveCompleted {
 		if !tevCompletedSourceDisposable(db, torrent.Hash, torrent.SavePath) {
+			if tevCompletedSourceKeptInPlace(cfg, db, torrent) {
+				tevRemoveInPlaceSeededTorrent(cfg, torrents, db, torrent, "seed limit reached")
+				return
+			}
 			if tevSeedCopyWarningDue(seedCopyWarnings, torrent.Hash) {
 				logging.Warn(fmt.Sprintf("⏸️ «%s» reached its seeding limit, but its library copy is not verified: the torrent and its files are kept", torrent.Name),
 					"hash", torrent.Hash)

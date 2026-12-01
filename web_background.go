@@ -1786,37 +1786,68 @@ func (w *eventWorker) logIntegrityCheck(torrents TorrentEngine, event models.Tor
 	return false
 }
 
+// torrentPayloadComplete reports whether the engine currently sees the
+// torrent at 100%, or has already dropped it from the active list.
+func (w *eventWorker) torrentPayloadComplete(hash string) bool {
+	if w.torrents == nil {
+		return true
+	}
+	for _, torrent := range w.torrents.List() {
+		if strings.EqualFold(torrent.Hash, hash) {
+			return torrent.TotalSize <= 0 || torrent.Progress >= 99.99
+		}
+	}
+	return true
+}
+
 // completeComic archives a finished comic torrent and notifies it.
 func (w *eventWorker) completeComic(event models.TorrentEvent, comic *ComicTorrent) {
 	hash := event.Hash
 	// A comic torrent always carries the "Comic" tag, so it can be
 	// filtered with the other downloads and routed by category.
 	_ = w.db.SetTorrentTag(hash, "Comic")
-	if event.Kind == "torrent_finished" || event.Kind == "storage_moved" {
-		if err := w.comics.CompleteTorrent(hash, event.SavePath); err != nil {
-			_ = w.notifier.NotifyEvent("comic_error", map[string]any{
-				"hash":  hash,
-				"title": comic.Title,
-				"error": err.Error(),
-			})
-			logging.Error(fmt.Sprintf("Could not save the completed comic «%s»", comic.Title), "error", err)
-		} else {
-			comicSize, _ := SizeOfPath(CompletionPath(&event))
-			if err := w.notifier.NotifyEvent("comic_completed", map[string]any{
-				"hash":       hash,
-				"title":      comic.Title,
-				"post_url":   comic.PostURL,
-				"path":       event.SavePath,
-				"size_bytes": comicSize,
-				"method":     "torrent",
-			}); err != nil {
-				logging.Warn(fmt.Sprintf("Could not send the notification for the comic «%s»", comic.Title), "error", err)
-			} else {
-				logging.Debug("completion notification sent", "hash", hash, "title", comic.Title)
-			}
-			logging.Info(fmt.Sprintf("🎉 Comic «%s» downloaded and archived in %s", comic.Title, event.SavePath))
-		}
+	if event.Kind != "torrent_finished" && event.Kind != "storage_moved" {
+		return
 	}
+	wasCompleted := comic.CompletedAt != nil && strings.TrimSpace(*comic.CompletedAt) != ""
+	if event.Kind == "storage_moved" && !wasCompleted && !w.torrentPayloadComplete(hash) {
+		return
+	}
+	if err := w.comics.CompleteTorrent(hash, event.SavePath); err != nil {
+		_ = w.notifier.NotifyEvent("comic_error", map[string]any{
+			"hash":  hash,
+			"title": comic.Title,
+			"error": err.Error(),
+		})
+		logging.Error(fmt.Sprintf("Could not save the completed comic «%s»", comic.Title), "error", err)
+		return
+	}
+	_, _ = w.db.MarkTorrentCompletedUnarchived(hash, event.Name)
+	if tevTorrentInTempOrRamdisk(w.cfg, w.db, hash, event.SavePath) {
+		if !wasCompleted {
+			logging.Info(fmt.Sprintf("🎉 Comic «%s» downloaded in %s (stays there while seeding)", comic.Title, event.SavePath))
+		}
+		return
+	}
+	wasArchived := comic.ProcessedPath != nil && strings.TrimSpace(*comic.ProcessedPath) != "" &&
+		!tevTorrentInTempOrRamdisk(w.cfg, w.db, hash, *comic.ProcessedPath)
+	if wasArchived {
+		return
+	}
+	comicSize, _ := SizeOfPath(CompletionPath(&event))
+	if err := w.notifier.NotifyEvent("comic_completed", map[string]any{
+		"hash":       hash,
+		"title":      comic.Title,
+		"post_url":   comic.PostURL,
+		"path":       event.SavePath,
+		"size_bytes": comicSize,
+		"method":     "torrent",
+	}); err != nil {
+		logging.Warn(fmt.Sprintf("Could not send the notification for the comic «%s»", comic.Title), "error", err)
+	} else {
+		logging.Debug("completion notification sent", "hash", hash, "title", comic.Title)
+	}
+	logging.Info(fmt.Sprintf("🎉 Comic «%s» downloaded and archived in %s", comic.Title, event.SavePath))
 }
 
 // completionRecoveryInterval is how often the worker looks for completed

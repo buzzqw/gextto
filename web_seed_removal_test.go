@@ -762,3 +762,205 @@ func TestEnforceSeedPolicyLeavesASeedBelowItsLimits(t *testing.T) {
 		t.Fatalf("paused %v removed %v, want nothing below the limits", session.paused, session.removed)
 	}
 }
+
+// A comic torrent staged in a temp directory moves to its Comic final folder at
+// seed end, then leaves the session with deleteFiles=false so its archived
+// files stay intact and no "library copy is not verified" warning is logged.
+func TestEnforceSeedPolicyRemovesCompletedComicWithoutDeletingFiles(t *testing.T) {
+	dir := t.TempDir()
+	db, err := OpenDatabase(filepath.Join(dir, "gextto.db"))
+	if err != nil {
+		t.Fatalf("OpenDatabase: %v", err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+
+	tempDir := filepath.Join(dir, "temp")
+	comicDir := filepath.Join(dir, "comics")
+	otherDownloads := filepath.Join(dir, "downloads")
+	for _, p := range []string{tempDir, comicDir, otherDownloads} {
+		if err := os.MkdirAll(p, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := db.SetTorrentTag(seedTestHash, "Comic"); err != nil {
+		t.Fatal(err)
+	}
+	packDir := filepath.Join(tempDir, "2026.11.25 Weekly Pack")
+	if err := os.MkdirAll(packDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(packDir, "issue.cbz"), []byte("comic"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg := DefaultConfig()
+	cfg.DownloadDir = otherDownloads
+	cfg.DownloadTempDir = &tempDir
+	cfg.Transfer.SeedRatio = 0.1
+	cfg.Transfer.SeedTimeMinutes = 5
+	cfg.Transfer.SeedLimitsAll = true
+	cfg.Transfer.AutoRemoveCompleted = true
+	cfg.Settings = map[string]string{
+		"tag_dir_rules": `[{"tag":"Comic","temp_dir":"","final_dir":"` + comicDir + `"}]`,
+	}
+
+	view := models.TorrentView{
+		Hash:            seedTestHash,
+		Name:            "2026.11.25 Weekly Pack",
+		SavePath:        tempDir,
+		State:           "seeding",
+		AutoManaged:     true,
+		Progress:        100,
+		TotalSize:       5,
+		TotalDone:       5,
+		SeedRatio:       -1,
+		SeedDays:        -1,
+		AllTimeDownload: 100,
+		AllTimeUpload:   100,
+		SeedingSeconds:  600,
+	}
+
+	captured := captureLog(t)
+	warnings := map[string]time.Time{}
+
+	// Step 1: still in DownloadTempDir -> relocated to Comic final_dir, not removed.
+	session := &pauseCountingSession{stubTorrentSession: stubTorrentSession{list: []models.TorrentView{view}}}
+	EnforceSeedPolicy(&cfg, session, db, map[string]struct{}{}, map[string]StorageMoveRetry{}, warnings)
+	if got := session.moved[seedTestHash]; got != comicDir {
+		t.Fatalf("moved to %q, want Comic final_dir %q", got, comicDir)
+	}
+	if len(session.removed) != 0 {
+		t.Fatalf("removed while still in temp dir: %v", session.removed)
+	}
+
+	// Step 2: move completed into comicDir -> removed from session with deleteFiles=false.
+	finalPack := filepath.Join(comicDir, "2026.11.25 Weekly Pack")
+	if err := os.Rename(packDir, finalPack); err != nil {
+		t.Fatal(err)
+	}
+	view.SavePath = comicDir
+	view.State = "paused"
+	view.AutoManaged = false
+
+	session = &pauseCountingSession{stubTorrentSession: stubTorrentSession{list: []models.TorrentView{view}}}
+	EnforceSeedPolicy(&cfg, session, db, map[string]struct{}{}, map[string]StorageMoveRetry{}, warnings)
+	if len(session.removed) != 1 || session.removed[0] != seedTestHash {
+		t.Fatalf("EnforceSeedPolicy removed = %v, want [%s]", session.removed, seedTestHash)
+	}
+	if session.deleteFlags[0] {
+		t.Fatal("comic payload must not be deleted on removal")
+	}
+	if _, err := os.Stat(filepath.Join(finalPack, "issue.cbz")); err != nil {
+		t.Fatalf("comic file missing after removal: %v", err)
+	}
+
+	// RemoveSeededCompleted must follow the exact same rule.
+	session = &pauseCountingSession{stubTorrentSession: stubTorrentSession{list: []models.TorrentView{view}}}
+	RemoveSeededCompleted(&cfg, session, db, map[string]struct{}{})
+	if len(session.removed) != 1 || session.deleteFlags[0] {
+		t.Fatalf("RemoveSeededCompleted removed=%v deleteFlags=%v, want [hash] false", session.removed, session.deleteFlags)
+	}
+
+	// Completed HTTP comic downloads have no seed and are cleared at once when
+	// AutoRemoveCompleted is on, while errored HTTP entries stay visible.
+	doneHTTP := registerHTTPDownload("Done HTTP Comic", "http", "https://example.test/done.cbz")
+	errHTTP := registerHTTPDownload("Err HTTP Comic", "http", "https://example.test/err.cbz")
+	t.Cleanup(func() {
+		removeHTTPDownload(doneHTTP)
+		removeHTTPDownload(errHTTP)
+	})
+	updateHTTPDownload(doneHTTP, func(d *ComicDownload) { d.Status = "completed" })
+	updateHTTPDownload(errHTTP, func(d *ComicDownload) { d.Status = "error" })
+	RemoveSeededCompleted(&cfg, &stubTorrentSession{}, db, map[string]struct{}{})
+	for _, item := range HTTPDownloads() {
+		if item.ID == doneHTTP {
+			t.Fatal("completed HTTP download was not removed when AutoRemoveCompleted is enabled")
+		}
+	}
+	foundErr := false
+	for _, item := range HTTPDownloads() {
+		if item.ID == errHTTP {
+			foundErr = true
+		}
+	}
+	if !foundErr {
+		t.Fatal("errored HTTP download should remain visible on automatic cleanup")
+	}
+
+	if strings.Contains(captured.String(), "library copy is not verified") {
+		t.Fatalf("unexpected unverified library copy warning for comic:\n%s", captured.String())
+	}
+}
+
+// A free-search download kept in the download folder is removed from the session
+// with deleteFiles=false when AutoRemoveCompleted is enabled, without warning.
+func TestEnforceSeedPolicyRemovesManualTransferWithoutDeletingFiles(t *testing.T) {
+	db, cfg, view, source, _ := seedTestSetup(t)
+	if err := db.SetTorrentReason(seedTestHash, manualTransferReason); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.db.Exec("UPDATE torrent_meta SET processed_path='' WHERE hash=?", seedTestHash); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.MarkTorrentCompletedUnarchived(seedTestHash, view.Name); err != nil {
+		t.Fatal(err)
+	}
+	library := filepath.Join(filepath.Dir(filepath.Dir(source)), "library")
+	cfg.ArchiveRoot = &library
+	cfg.Transfer.SeedLimitsAll = false
+	cfg.Transfer.AutoRemoveCompleted = true
+	view.AutoManaged = false
+
+	captured := captureLog(t)
+	session := &pauseCountingSession{stubTorrentSession: stubTorrentSession{list: []models.TorrentView{view}}}
+	EnforceSeedPolicy(cfg, session, db, map[string]struct{}{}, map[string]StorageMoveRetry{}, map[string]time.Time{})
+	if len(session.removed) != 1 || session.deleteFlags[0] {
+		t.Fatalf("removed=%v deleteFlags=%v, want [hash] false", session.removed, session.deleteFlags)
+	}
+	if _, err := os.Stat(source); err != nil {
+		t.Fatalf("manual transfer file must stay on disk: %v", err)
+	}
+	if strings.Contains(captured.String(), "library copy is not verified") {
+		t.Fatalf("unexpected unverified library copy warning:\n%s", captured.String())
+	}
+}
+
+// A tracked release whose library copy is genuinely unverified keeps both the
+// torrent and its files and logs the warning once while it remains in the session.
+func TestEnforceSeedPolicyWarnsOnceWhenLibraryCopyUnverified(t *testing.T) {
+	db, cfg, view, source, _ := seedTestSetup(t)
+	if _, err := db.db.Exec("UPDATE torrent_meta SET status='queued', processed_path='' WHERE hash=?", seedTestHash); err != nil {
+		t.Fatal(err)
+	}
+	// Point ArchiveRoot at downloads itself so tevArchiveAfterSeed sees SamePath
+	// and does not start a storage move, leaving the library copy unverified.
+	downloads := filepath.Dir(source)
+	cfg.ArchiveRoot = &downloads
+	cfg.Transfer.SeedLimitsAll = false
+	cfg.Transfer.AutoRemoveCompleted = true
+	view.AutoManaged = false
+
+	captured := captureLog(t)
+	warnings := map[string]time.Time{}
+	session := &pauseCountingSession{stubTorrentSession: stubTorrentSession{list: []models.TorrentView{view}}}
+	EnforceSeedPolicy(cfg, session, db, map[string]struct{}{}, map[string]StorageMoveRetry{}, warnings)
+	EnforceSeedPolicy(cfg, session, db, map[string]struct{}{}, map[string]StorageMoveRetry{}, warnings)
+
+	if len(session.removed) != 0 {
+		t.Fatalf("unverified tracked release was removed: %v", session.removed)
+	}
+	if _, err := os.Stat(source); err != nil {
+		t.Fatalf("source must stay on disk: %v", err)
+	}
+	count := strings.Count(captured.String(), "reached its seeding limit, but its library copy is not verified")
+	if count != 1 {
+		t.Fatalf("warning count = %d, want 1\n%s", count, captured.String())
+	}
+
+	// Once the torrent leaves the session its warning marker is swept.
+	session.list = nil
+	EnforceSeedPolicy(cfg, session, db, map[string]struct{}{}, map[string]StorageMoveRetry{}, warnings)
+	if len(warnings) != 0 {
+		t.Fatalf("stale warning entries left after torrent removed: %v", warnings)
+	}
+}
