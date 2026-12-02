@@ -82,7 +82,7 @@ func (t *torrent) handleVerificationDone(ve *verifier.Verifier) {
 	// Verification may demote a seed back to downloader when wanted pieces
 	// turn out missing.
 	if !t.wantedComplete() {
-		t.completed = false
+		t.setCompleted(false)
 		if t.completeC == nil {
 			t.completeC = make(chan struct{})
 		}

@@ -147,3 +147,15 @@ func TestLegacyLanguages(t *testing.T) {
 		t.Fatalf("mapped languages = %q", got)
 	}
 }
+
+func TestLegacyBoundedInt(t *testing.T) {
+	if got := legacyBoundedInt(legacyValue{String: "2026"}); got != 2026 {
+		t.Fatalf("valid int = %d, want 2026", got)
+	}
+	if got := legacyBoundedInt(legacyValue{String: "99999999999999999999999"}); got != 0 {
+		t.Fatalf("overflow int = %d, want 0", got)
+	}
+	if got := legacyBoundedInt(legacyValue{String: "abc"}); got != 0 {
+		t.Fatalf("invalid int = %d, want 0", got)
+	}
+}

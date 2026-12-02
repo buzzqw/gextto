@@ -242,10 +242,10 @@ func (c *LegacyClient) Search(ctx context.Context, query SearchQuery) ([]Subtitl
 			SizeMatch:         strings.Contains(matchedBy, "size"),
 			IMDbMatch:         strings.Contains(matchedBy, "imdb"),
 			Title:             legacyText(fields["MovieName"]),
-			Year:              int(legacyInt(fields["MovieYear"])),
-			Season:            int(legacyInt(fields["SeriesSeason"])),
-			Episode:           int(legacyInt(fields["SeriesEpisode"])),
-			DownloadCount:     int(legacyInt(fields["SubDownloadsCnt"])),
+			Year:              legacyBoundedInt(fields["MovieYear"]),
+			Season:            legacyBoundedInt(fields["SeriesSeason"]),
+			Episode:           legacyBoundedInt(fields["SeriesEpisode"]),
+			DownloadCount:     legacyBoundedInt(fields["SubDownloadsCnt"]),
 			FPS:               fps,
 			HearingImpaired:   &hearing,
 			ForeignPartsOnly:  &forced,
@@ -361,6 +361,14 @@ func legacyText(value legacyValue) string {
 
 func legacyInt(value legacyValue) int64 {
 	parsed, _ := strconv.ParseInt(strings.TrimSpace(legacyText(value)), 10, 64)
+	return parsed
+}
+
+func legacyBoundedInt(value legacyValue) int {
+	parsed, err := strconv.Atoi(strings.TrimSpace(legacyText(value)))
+	if err != nil {
+		return 0
+	}
 	return parsed
 }
 

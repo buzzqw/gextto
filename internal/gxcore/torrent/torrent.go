@@ -123,7 +123,7 @@ type torrent struct {
 	hashReqRefill time.Time
 
 	// Verified pieces, set only after bytes hit storage. mBitfield guards
-	// announcer-side reads against the run loop.
+	// announcer-side reads (bitfield and completed) against the run loop.
 	bitfield  *bitfield.Bitfield
 	mBitfield sync.RWMutex
 

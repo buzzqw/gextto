@@ -302,8 +302,11 @@ func subtitleTargetFromRelease(cfg *Config, target *subtitleTarget, release *mod
 	movie := cfg.FindMovieMatchForRelease(release, true)
 	title, tmdbID, preference := strings.TrimSpace(release.Title), strings.TrimSpace(release.TmdbID), ""
 	year := 0
-	if release.Year != nil && *release.Year >= 1000 && *release.Year <= 9999 {
-		year = int(*release.Year)
+	if release.Year != nil {
+		y := *release.Year
+		if y >= 1000 && y <= 9999 {
+			year = int(y)
+		}
 	}
 	movieID := int64(0)
 	if movie != nil {

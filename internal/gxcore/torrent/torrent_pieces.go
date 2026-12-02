@@ -64,6 +64,14 @@ func (t *torrent) trimPiecePool() {
 	}
 }
 
+// setCompleted updates completed under mBitfield so concurrent announcerFields
+// snapshots never race with run-loop completion transitions.
+func (t *torrent) setCompleted(v bool) {
+	t.mBitfield.Lock()
+	t.completed = v
+	t.mBitfield.Unlock()
+}
+
 // checkCompletion flips a torrent to seed the first time every wanted piece
 // lands. The transition tears down the download machinery (handshakers,
 // webseeds, picker, address pool), tells peers we lost interest (BEP 21
@@ -75,7 +83,7 @@ func (t *torrent) checkCompletion() bool {
 	if !t.wantedComplete() {
 		return false
 	}
-	t.completed = true
+	t.setCompleted(true)
 	close(t.completeC)
 	for h := range t.outgoingHandshakers {
 		h.Close()

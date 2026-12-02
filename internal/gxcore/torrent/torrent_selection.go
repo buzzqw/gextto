@@ -348,7 +348,7 @@ func (t *torrent) uploadOnly() bool {
 // the selection grew.
 func (t *torrent) resetCompletionIfWantedMissing() {
 	if t.completed && !t.wantedComplete() {
-		t.completed = false
+		t.setCompleted(false)
 		t.completeC = make(chan struct{})
 		// Interest was frozen while complete: rebuild it now that we need
 		// pieces again (for example after the selection grew).
