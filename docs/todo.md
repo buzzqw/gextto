@@ -18,7 +18,7 @@ here.
 The four sections are the triage: **Now** (clear value, low cost), **Measure**
 (clear value, but a number or a refactor comes first), **Plan** (medium value: a
 product decision or a UX improvement), **Later** (foundations and large
-features). 10 + 16 + 13 + 8 = 47 items.
+features). 10 + 18 + 14 + 8 = 50 items.
 
 ## Now
 
@@ -35,6 +35,8 @@ features). 10 + 16 + 13 + 8 = 47 items.
 
 ## Measure
 
+- **gx-core — uTP capped by its own window and by the socket buffer**: each connection advertises `readBufferLen` (1 MiB) and keeps at most `maxUnackedSends` (256) packets in flight, and the UDP socket is never asked for a buffer, so it gets the system default (about 208 KiB on Linux, 64 KiB on Windows): on a fast line the window is the limit, not the line (1 MiB / RTT is about 28 MB/s at 36 ms and 10 MB/s at 100 ms, and 256 packets are about 350 KB, so the upload side is capped the same way; the published comparison ran on a 100 Mbit/s line, which hid it). Gate: raise the window and both packet bounds, ask for 4 MiB of socket buffers and log what was granted, cap the selective-ACK bitmask at 252 bytes so its length byte cannot wrap, then measure between two hosts a known RTT apart.
+- **gx-core — a stopped data check starts again from the first piece**: `Verifier.Run` keeps no progress, so a check interrupted by a stop or a restart of a large torrent hashes everything again, which can be hours of disk reads. Gate: measure an interrupted check on a torrent of some tens of GB, then persist the piece the check reached with the size and modification time of the files it read and rehash only the rest, while a manual recheck still checks every piece.
 - **Gextto — a long import copy stops the seed policy**: the completion handler copies the files synchronously inside the event worker's tick, so on a slow destination (an NFS library, tens of minutes for a pack) no tick reaches `EnforceSeedPolicy` and a torrent keeps seeding past its ratio and time limits. Gate: reproduce with a throttled destination, measure the time the tick is blocked, then move the copy off the worker loop without letting the seed policy act before the completion event is archived.
 - **Gextto — library materialised for counts**: the Series and Movies pages and the automatic subtitle pass call `AllSeriesEpisodes`, which builds the whole library, to compute a few counts or a short target list; the movie page also matches every monitored film against every copy. Gate: aggregate SQL queries and a title index, measured on 50k episodes.
 - **Gextto — matching and parsing done twice per cycle**: `RecordSeenBatch` scores every release against every title, the cycle then matches the candidates again, and gap filling parses the same listings once per episode. Gate: carry match and score on the release and group gaps by season, with a count of `ParseQuality` calls per cycle.
@@ -54,6 +56,7 @@ features). 10 + 16 + 13 + 8 = 47 items.
 
 ## Plan
 
+- **gx-core — a torrent whose storage has gone stops with an error**: a failed allocation (a USB disk pulled, a share not mounted) stops the torrent and leaves it to the operator, while the pieces it had are still in the resume data. Gate: hold the torrent as "files missing", keep the pieces, look for the storage again and resume without hashing when it comes back.
 - **TUI — selection and maintenance errors**: a refresh can move the selection after an HTTP/eD2k row is inserted, and a backup error is cleared by the next successful maintenance call. Gate: keep the selection by identity and record errors per endpoint.
 - **Quality profiles — movie and series scope** *(decision)*: the same profile serves both libraries and the request-manager picker cannot filter by type. Gate: decide whether to add a `kind` field (movie/series/both, default both) and filter the pickers.
 - **Quality profiles — linked titles** *(decision)*: a profile is copied into a title at save time and titles do not store its id, so editing a profile never reaches existing titles. Gate: decide whether to keep copy-only semantics or add a "re-apply to linked titles" action with a preview of the affected titles.
