@@ -24,6 +24,9 @@ creazione, app sul telefono — valgono **soltanto per la versione standalone** 
 non cambiano l'interfaccia di Gextto, dove quelle pagine non esistono. Le
 correzioni al motore valgono invece per entrambi.
 
+## 3 dicembre 2026
+- **La pulizia notturna dell'audio arriva anche alle serie e ai film che Gextto non ha archiviato.** Con *Pulisci l'audio dei file già in libreria* attiva, la notte venivano esaminati solo i file importati da Gextto: una serie copiata a mano nella cartella delle serie, o gli episodi arrivati prima di Gextto, conservavano per sempre la traccia in un'altra lingua. Ora la pulizia esamina tutti i video della *Cartella archivio* e delle cartelle che raccolgono le cartelle delle serie, sempre uno alla volta, nella finestra notturna e con gli stessi controlli; il cestino, le cartelle nascoste e quelle del NAS restano fuori. Per un file che Gextto non conosce cambia solo l'etichetta delle lingue nel nome (`[IT+EN]` diventa `[IT]`), insieme alle miniature e ai sottotitoli con lo stesso nome; i nomi senza quell'etichetta restano come sono. **Cosa cambia per te:** niente da configurare; nelle prossime notti la pulizia passa anche sul resto della libreria, poco alla volta, e libera altro spazio.
+
 ## 2 dicembre 2026
 - **Corretta una lettura concorrente allo stato di completamento dei torrent (vale per Gextto e gx-torrent) e aggiornato il driver del database.** Mentre un torrent passava a completato dopo la verifica dei file, l'annuncio ai tracker poteva leggere lo stato nello stesso istante in modo non sincronizzato; inoltre i valori numerici ricevuti dai risultati di ricerca dei sottotitoli vengono ora controllati prima della conversione, ed è stato aggiornato il driver SQLite integrato. **Cosa cambia per te:** annunci ai tracker più affidabili al completamento del download e maggiore stabilità con database e ricerca sottotitoli.
 

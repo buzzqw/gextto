@@ -23,6 +23,9 @@ create, the app on the phone — apply **only to the standalone version** and do
 not change Gextto's interface, where those pages do not exist. Engine fixes, on
 the other hand, apply to both.
 
+## 3 December 2026
+- **The night audio cleanup also reaches the series and movies Gextto did not archive.** With *Clean the audio of files already in the library* on, only the files Gextto had imported were examined at night: a series copied by hand into the series folder, or the episodes that arrived before Gextto, kept their track in another language forever. The cleanup now examines every video in the *Archive folder* and in the folders that hold the series folders, still one at a time, in the night window and with the same checks; the trash, hidden folders and the NAS's own folders stay out. For a file Gextto does not know, only the language tag in the name changes (`[IT+EN]` becomes `[IT]`), together with the thumbnails and subtitles that share its name; names without that tag stay as they are. **What changes for you:** nothing to configure; over the next nights the cleanup works through the rest of the library, a little at a time, and frees more space.
+
 ## 2 December 2026
 - **Fixed a concurrent read of torrent completion state (applies to Gextto and gx-torrent) and updated the embedded database driver.** As a torrent transitioned to completed after file verification, tracker announces could read its completion flag unsynchronized; numeric fields from subtitle search results are also bounds-checked before conversion, and the bundled SQLite driver has been updated. **What changes for you:** more reliable tracker announces upon download completion and improved stability for database access and subtitle search.
 

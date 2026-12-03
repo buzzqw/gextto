@@ -6,7 +6,8 @@
 //     files. The periodic library check (rename repair) already renames, links
 //     and de-duplicates; its last result is shown next to the report;
 //   - the audio cleanup of the library runs the same cleanup as the import on
-//     the files already archived, one at a time, while the window is open and
+//     every video of the library (the archived files and the rest of the
+//     library folders), one at a time, while the window is open and
 //     Gextto idle. Every file is checked once (its size and modification time
 //     are remembered); a file still hardlinked to a seeding download waits for
 //     the end of the seed, so the cleaned copy never doubles the space.
@@ -270,7 +271,10 @@ type audioLibraryCandidate struct {
 }
 
 // audioLibraryCandidates lists the video files of the library: the archived
-// episodes (a stored folder is opened) and the movies.
+// episodes (a stored folder is opened), the movies, and then every other video
+// under the library folders — the movie root and the folders that hold the
+// series folders — so a series copied in by hand, or episodes older than
+// Gextto, are cleaned too.
 func audioLibraryCandidates(state *AppState) ([]audioLibraryCandidate, error) {
 	rows, err := state.db.ArchivedEpisodeRows()
 	if err != nil {
@@ -301,7 +305,142 @@ func audioLibraryCandidates(state *AppState) ([]audioLibraryCandidate, error) {
 			add(path, nil)
 		}
 	}
+	cfg := latestConfig(state)
+	folders := audioLibrarySeriesFolders(cfg)
+	for _, root := range audioLibraryRoots(cfg, folders) {
+		for _, file := range audioLibraryWalk(root, cfg) {
+			if seen[file] {
+				continue
+			}
+			seen[file] = true
+			candidates = append(candidates, audioLibraryCandidate{Path: file, Series: audioLibrarySeriesOf(file, folders)})
+		}
+	}
 	return candidates, nil
+}
+
+// audioLibrarySeriesFolders maps the archive folder of every configured series
+// to its name: a file found by the walk inside one of them is cleaned under
+// the guard of that series, so an import of the same series waits for it.
+func audioLibrarySeriesFolders(cfg *Config) map[string]string {
+	folders := map[string]string{}
+	if cfg == nil {
+		return folders
+	}
+	for position := range cfg.Series {
+		series := &cfg.Series[position]
+		if path := cfg.ResolveArchivePath(series); path != nil && strings.TrimSpace(*path) != "" {
+			folders[filepath.Clean(*path)] = series.Name
+		}
+	}
+	return folders
+}
+
+// audioLibrarySeriesOf is the configured series whose folder holds file, nil
+// when the file belongs to none.
+func audioLibrarySeriesOf(file string, folders map[string]string) *string {
+	for folder, name := range folders {
+		if pathStartsWith(file, folder) {
+			name := name
+			return &name
+		}
+	}
+	return nil
+}
+
+// audioLibraryRoots are the library folders the sweep walks: the movie root
+// and every folder that holds the folders of at least two configured series
+// (the series library). A single series folder elsewhere is already covered
+// by its archived episodes; the home folder and the filesystem root are never
+// walked whole.
+func audioLibraryRoots(cfg *Config, folders map[string]string) []string {
+	if cfg == nil {
+		return nil
+	}
+	home, _ := os.UserHomeDir()
+	if home != "" {
+		home = filepath.Clean(home)
+	}
+	roots := []string{}
+	added := map[string]bool{}
+	addRoot := func(path string) {
+		path = filepath.Clean(strings.TrimSpace(path))
+		if path == "" || path == "." || path == string(filepath.Separator) || path == home || added[path] {
+			return
+		}
+		if info, err := os.Stat(path); err != nil || !info.IsDir() {
+			return
+		}
+		added[path] = true
+		roots = append(roots, path)
+	}
+	if cfg.ArchiveRoot != nil {
+		addRoot(*cfg.ArchiveRoot)
+	}
+	parents := map[string]int{}
+	for folder := range folders {
+		parents[filepath.Dir(folder)]++
+	}
+	ordered := make([]string, 0, len(parents))
+	for parent, count := range parents {
+		if count >= 2 {
+			ordered = append(ordered, parent)
+		}
+	}
+	sort.Strings(ordered)
+	for _, parent := range ordered {
+		addRoot(parent)
+	}
+	return roots
+}
+
+// mustRel is path relative to base; path is always inside base here.
+func mustRel(base, path string) string {
+	relative, err := filepath.Rel(base, path)
+	if err != nil {
+		return path
+	}
+	return relative
+}
+
+// audioLibraryWalk lists the video files under root, leaving out the trash,
+// hidden folders and the NAS's own folders (@eaDir, #recycle, #snapshot).
+func audioLibraryWalk(root string, cfg *Config) []string {
+	trash := ""
+	if cfg != nil {
+		trash = filepath.Clean(cfg.ResolveTrashPath())
+	}
+	// A library folder is often a link to the NAS mount: the walk follows it
+	// but reports the paths under the name the rest of Gextto uses, so a file
+	// the database or the sweep already knows is recognised.
+	walked := root
+	if resolved, err := filepath.EvalSymlinks(root); err == nil {
+		walked = resolved
+	}
+	files := []string{}
+	_ = filepath.WalkDir(walked, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			if entry != nil && entry.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if entry.Type()&os.ModeSymlink != 0 {
+			return nil
+		}
+		name := entry.Name()
+		if entry.IsDir() {
+			if path != walked && (strings.HasPrefix(name, ".") || strings.HasPrefix(name, "@") || strings.HasPrefix(name, "#") || filepath.Clean(path) == trash || filepath.Join(root, mustRel(walked, path)) == trash) {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if entry.Type().IsRegular() && !strings.HasPrefix(name, ".") && isVideoExtension(name) {
+			files = append(files, filepath.Join(root, mustRel(walked, path)))
+		}
+		return nil
+	})
+	return files
 }
 
 // audioLibraryNeedsCheck decides from the remembered record whether the file
@@ -428,6 +567,19 @@ func runLibraryAudioCleanup(ctx context.Context, state *AppState, keepGoing func
 	maintenanceStatusUpdate(func(status *maintenanceStatus) { status.Night.AudioDone = true })
 }
 
+// audioLibraryKnowsFile reports whether the database holds file as an archived
+// episode or movie; when it cannot tell, it answers yes, so the rename that
+// rebuilds the whole name is the one tried.
+func audioLibraryKnowsFile(db *Database, path string) bool {
+	if _, _, _, _, _, ok, err := db.ArchivedEpisodeForPath(path); err != nil || ok {
+		return true
+	}
+	if _, _, _, ok, err := db.ArchivedMovieForPath(path); err != nil || ok {
+		return true
+	}
+	return false
+}
+
 // runLibraryAudioCleanupFile cleans one file holding the heavy slot and the
 // import guard of its series, like a cleanup after an import. It returns the
 // outcome, the path the file has now (the rename that follows a cleanup can
@@ -470,7 +622,15 @@ func runLibraryAudioCleanupFile(ctx context.Context, state *AppState, candidate 
 		return "failed: " + err.Error(), candidate.Path, report
 	case report.Applied:
 		cleanedPath := candidate.Path
-		if renamed, renameErr := renameAfterAudioCleanup(latestConfig(state), state.db, candidate.Path); renameErr != nil {
+		rename := func() (string, error) {
+			return renameAfterAudioCleanup(latestConfig(state), state.db, candidate.Path)
+		}
+		if !audioLibraryKnowsFile(state.db, candidate.Path) {
+			rename = func() (string, error) {
+				return renameUnknownAfterAudioCleanup(latestConfig(state), candidate.Path, candidate.Series, report)
+			}
+		}
+		if renamed, renameErr := rename(); renameErr != nil {
 			logging.Warn(fmt.Sprintf("🎧 «%s»: the file was cleaned but its name was not updated, it keeps the old language tag",
 				filepath.Base(candidate.Path)), "error", renameErr)
 		} else if renamed != "" {

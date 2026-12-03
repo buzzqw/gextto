@@ -11,7 +11,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
+	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -164,5 +167,94 @@ func withArchiveRename(series string, rename func() (string, error)) (string, er
 			return "", fmt.Errorf("the archive is busy: %s", archiveRenameBusyText(reason))
 		}
 		time.Sleep(audioCleanupRenameStep)
+	}
+}
+
+// renameUnknownAfterAudioCleanup fixes the language tag of a cleaned file the
+// library does not know (a series copied in by hand, an episode older than
+// Gextto). There is no release to rebuild the name from, so only the tag
+// Gextto's names carry is touched: «[IT+EN]» becomes «[IT]» when the English
+// track was removed. A name without that tag, or one whose new name is taken,
+// stays as it is. The companions that share the name (thumbnails, subtitles,
+// .nfo) follow the video. It returns the path the file has now.
+func renameUnknownAfterAudioCleanup(cfg *Config, path string, series *string, report AudioCleanupReport) (string, error) {
+	if cfg == nil || !cfg.RenameEpisodes || !report.Applied {
+		return path, nil
+	}
+	tracks := append(append([]AudioTrackInfo{}, report.Kept...), report.Dropped...)
+	sort.SliceStable(tracks, func(i, j int) bool { return tracks[i].Index < tracks[j].Index })
+	before := audioCleanupLanguageTag(tracks)
+	after := audioCleanupLanguageTag(report.Kept)
+	if before == "" || after == "" || before == after {
+		return path, nil
+	}
+	name := filepath.Base(path)
+	oldTag, newTag := "["+before+"]", "["+after+"]"
+	if strings.Count(name, oldTag) != 1 {
+		return path, nil
+	}
+	target := filepath.Join(filepath.Dir(path), strings.Replace(name, oldTag, newTag, 1))
+	rename := func() (string, error) {
+		if _, err := os.Lstat(target); err == nil {
+			return path, nil
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			return path, err
+		}
+		if err := os.Rename(path, target); err != nil {
+			return path, err
+		}
+		renameCompanions(path, target)
+		return target, nil
+	}
+	if series != nil && strings.TrimSpace(*series) != "" {
+		renamed, err := withArchiveRename(*series, rename)
+		if err != nil {
+			return path, err
+		}
+		return renamed, nil
+	}
+	return rename()
+}
+
+// audioCleanupLanguageTag is the language part of a Gextto name for tracks, in
+// their order: «IT+EN». Empty when a track declares no known language, since
+// the name could not have been written from it.
+func audioCleanupLanguageTag(tracks []AudioTrackInfo) string {
+	languages := []string{}
+	for _, track := range tracks {
+		mapped := mediaLanguage(track.Language)
+		if mapped == nil {
+			return ""
+		}
+		if !containsString(languages, *mapped) {
+			languages = append(languages, *mapped)
+		}
+	}
+	return strings.Join(languages, "+")
+}
+
+// renameCompanions gives the companions of source (same name, then a suffix:
+// «-thumb.jpg», «.it.srt») the name of target. One that cannot be moved, or
+// whose new name is taken, keeps its name.
+func renameCompanions(source, target string) {
+	sourceStem := strings.TrimSuffix(filepath.Base(source), filepath.Ext(source))
+	targetStem := strings.TrimSuffix(filepath.Base(target), filepath.Ext(target))
+	dir := filepath.Dir(source)
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	for _, entry := range entries {
+		remainder, ok := strings.CutPrefix(entry.Name(), sourceStem)
+		if !ok || !entry.Type().IsRegular() || !sidecarExtensions[strings.ToLower(filepath.Ext(entry.Name()))] {
+			continue
+		}
+		next := filepath.Join(dir, targetStem+remainder)
+		if _, err := os.Lstat(next); err == nil {
+			continue
+		}
+		if err := os.Rename(filepath.Join(dir, entry.Name()), next); err != nil {
+			logging.Debug("a companion file kept its old name after the audio cleanup", "file", entry.Name(), "error", err.Error())
+		}
 	}
 }
