@@ -36,6 +36,13 @@ type Verifier struct {
 	// a large library does not push everything else out of memory.
 	Gentle bool
 
+	// CheckpointC, when not nil, receives a copy of the bits proved so far, at
+	// most once a minute: a check interrupted by a crash or a power cut costs
+	// about a minute instead of starting over. A full channel drops the step,
+	// because the next one carries more. Close leaves the last copy to the
+	// caller, which snapshots the bitfield once the run has unwound.
+	CheckpointC chan<- []byte
+
 	// readBufWidth is the width of the two read buffers the last check
 	// allocated, 0 when it read nothing (every piece was skipped or outside
 	// Only). It exists for tests and diagnostics.
@@ -129,6 +136,7 @@ func (v *Verifier) check(pieces []piece.Piece, progressC chan Progress) {
 	}()
 
 	hash := sha1.New()
+	lastCheckpoint := time.Now()
 	for r := range readC {
 		if r.skip {
 			v.Bitfield.Set(r.piece.Index)
@@ -147,6 +155,27 @@ func (v *Verifier) check(pieces []piece.Piece, progressC chan Progress) {
 		if !v.report(progressC, r.piece.Index+1) {
 			return
 		}
+		if time.Since(lastCheckpoint) >= checkpointEvery {
+			lastCheckpoint = time.Now()
+			v.checkpoint()
+		}
+	}
+}
+
+// checkpointEvery is how often a running check hands out what it proved so
+// far. A crash or a power cut then costs at most about a minute of checking.
+const checkpointEvery = time.Minute
+
+// checkpoint sends the bits proved so far, unless the caller is not listening
+// or a step is already waiting: the next one carries more.
+func (v *Verifier) checkpoint() {
+	if v.CheckpointC == nil || v.Bitfield == nil {
+		return
+	}
+	bits := append([]byte(nil), v.Bitfield.Bytes()...)
+	select {
+	case v.CheckpointC <- bits:
+	default:
 	}
 }
 

@@ -229,10 +229,11 @@ func (t *torrent) stopVerifier() {
 	// bitfield or dropping the files before that join races with the verifier
 	// goroutine, so the snapshot must come after it.
 	v.Close()
-	// Keep what the interrupted check already proved: on the next start
-	// those pieces are skipped instead of being read and hashed again.
+	// Keep what the interrupted check already proved, in memory and in the
+	// resume database: on the next start those pieces are marked without being
+	// read and hashed again, also when the daemon restarted meanwhile.
 	if b := v.Bitfield; b != nil {
-		t.verifiedPrefix = append([]byte(nil), b.Bytes()...)
+		t.saveCheckPrefix(b.Bytes())
 	}
 	t.verifier = nil
 	t.mergeOut = nil

@@ -606,6 +606,15 @@ NAS it costs nothing (35 against 34 MiB/s alone) and a stream reading next to
 it keeps more of the line; a queue of one check per drive and read-ahead hints
 were measured and rejected.
 
+**A check continues where it stopped.** The check hands out the pieces it has
+proved at most once a minute (`Verifier.CheckpointC`), the torrent keeps them in
+memory and writes them to its resume record (`check_prefix`, `Resumer.
+WriteCheckPrefix`), and the next start marks those pieces without reading them
+and hashes only the rest: a restart, an update or a power cut costs at most
+about a minute of checking instead of starting over. The prefix is dropped when
+the check finishes and when a manual recheck is asked, which still reads every
+piece; the log says how many pieces were already verified when a check resumes.
+
 **In-app update** (`update.go`, standalone only). *Settings → Maintenance*
 shows the running version (build, commit, build date, release channel) and
 reads the `release.json` CI publishes beside the archives

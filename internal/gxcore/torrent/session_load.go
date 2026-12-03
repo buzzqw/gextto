@@ -150,12 +150,24 @@ func (s *Session) loadExistingTorrent(id string) (tt *Torrent, hasStarted bool, 
 	t.displayName = spec.DisplayName
 	t.contentLayout = spec.ContentLayout
 	t.seedMode = spec.SeedMode
+	// A check interrupted by a restart continues where it stopped.
+	t.verifiedPrefix = resumedCheckPrefix(spec)
 	t.applyPeerOptions(spec.BandwidthWeight, spec.NoDHT, spec.NoPEX)
 	go s.checkTorrent(t)
 	delete(s.availablePorts, spec.Port)
 
 	tt = s.insertTorrent(t)
 	return
+}
+
+// resumedCheckPrefix is the prefix a torrent loaded from the resume database
+// continues its file check from: the pieces an interrupted check already
+// proved (nil when no check was interrupted).
+func resumedCheckPrefix(spec *boltdbresumer.Spec) []byte {
+	if len(spec.CheckPrefix) == 0 {
+		return nil
+	}
+	return append([]byte(nil), spec.CheckPrefix...)
 }
 
 // CleanDatabase drops the records of torrents that failed to load.

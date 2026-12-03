@@ -19,8 +19,12 @@ type Spec struct {
 	Info       []byte
 	// PieceLayers holds the bencoded BEP 52 piece layers of a v2 torrent (nil
 	// for v1): the info dict alone cannot rebuild a v2 torrent.
-	PieceLayers       []byte
-	Bitfield          []byte
+	PieceLayers []byte
+	Bitfield    []byte
+	// CheckPrefix is the bitfield of the pieces a file check already proved
+	// when it was interrupted: the next check marks those without reading them
+	// and hashes only the rest. Nil when no check was interrupted.
+	CheckPrefix       []byte
 	AddedAt           time.Time
 	BytesDownloaded   int64
 	BytesUploaded     int64

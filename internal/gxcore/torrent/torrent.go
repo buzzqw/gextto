@@ -245,7 +245,11 @@ type torrent struct {
 	verifier           *verifier.Verifier
 	verifierProgressC  chan verifier.Progress
 	verifierResultC    chan *verifier.Verifier
-	checkedPieces      uint32
+	// checkPrefixC carries what a running file check has proved so far, at
+	// most once a minute (see verifier.CheckpointC): the run loop records it so
+	// an interrupted check continues where it stopped, also after a restart.
+	checkPrefixC  chan []byte
+	checkedPieces uint32
 	// verifiedPrefix is the bitfield of a check stopped before it finished:
 	// those pieces keep their verified bits when a later check resumes, so a
 	// recheck interrupted at 90% does not start again from zero.
@@ -530,6 +534,7 @@ func newTorrent(
 		allocatorResultC:          make(chan *allocator.Allocator),
 		verifierProgressC:         make(chan verifier.Progress),
 		verifierResultC:           make(chan *verifier.Verifier),
+		checkPrefixC:              make(chan []byte, 1),
 		connectedPeerIPs:          make(map[string]struct{}),
 		seedPeerIPs:               make(map[string]struct{}),
 		bannedPeerIPs:             make(map[string]struct{}),

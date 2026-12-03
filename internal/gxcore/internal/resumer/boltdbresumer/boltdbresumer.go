@@ -31,6 +31,7 @@ var Keys = struct {
 	Dest              []byte
 	Info              []byte
 	Bitfield          []byte
+	CheckPrefix       []byte
 	PieceLayers       []byte
 	AddedAt           []byte
 	BytesDownloaded   []byte
@@ -62,6 +63,7 @@ var Keys = struct {
 	Dest:              []byte("dest"),
 	Info:              []byte("info"),
 	Bitfield:          []byte("bitfield"),
+	CheckPrefix:       []byte("check_prefix"),
 	PieceLayers:       []byte("piece_layers"),
 	AddedAt:           []byte("added_at"),
 	BytesDownloaded:   []byte("bytes_downloaded"),
@@ -217,6 +219,18 @@ func (r *Resumer) WriteBitfield(torrentID string, value []byte) error {
 	})
 }
 
+// WriteCheckPrefix replaces the bitfield of a file check stopped before it
+// finished, so the next start resumes it instead of hashing from the first
+// piece again. A nil value clears it.
+func (r *Resumer) WriteCheckPrefix(torrentID string, value []byte) error {
+	return r.update(torrentID, func(b *bbolt.Bucket) error {
+		if value == nil {
+			return b.Delete(Keys.CheckPrefix)
+		}
+		return b.Put(Keys.CheckPrefix, value)
+	})
+}
+
 // WriteStarted replaces only the started flag.
 func (r *Resumer) WriteStarted(torrentID string, value bool) error {
 	return r.update(torrentID, func(b *bbolt.Bucket) error {
@@ -366,6 +380,7 @@ func (r *Resumer) Read(torrentID string) (spec *Spec, err error) {
 		spec.Info = copied(b, Keys.Info)
 		spec.PieceLayers = copied(b, Keys.PieceLayers)
 		spec.Bitfield = copied(b, Keys.Bitfield)
+		spec.CheckPrefix = copied(b, Keys.CheckPrefix)
 		if v := b.Get(Keys.FilePaths); v != nil {
 			if err := json.Unmarshal(v, &spec.FilePaths); err != nil {
 				return err

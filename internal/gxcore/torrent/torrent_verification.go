@@ -19,18 +19,35 @@ func (t *torrent) handleVerifyCommand() {
 	if t.seedMode {
 		t.setSeedMode(false)
 	}
+	// A manual recheck is meant to verify everything: a prefix from an earlier
+	// interrupted check must not be carried into it, in memory or on disk.
+	t.saveCheckPrefix(nil)
 	if t.status() == Stopped {
 		t.pendingVerify = false
 		t.mBitfield.Lock()
 		t.bitfield = nil
 		t.mBitfield.Unlock()
-		// A manual recheck is meant to verify everything: a prefix from an
-		// earlier interrupted check must not be carried into it.
-		t.verifiedPrefix = nil
 		t.start()
 	} else {
 		t.pendingVerify = true
 		t.stop(nil)
+	}
+}
+
+// saveCheckPrefix records what a file check has proved so far, in memory for a
+// pause and in the resume database for a restart or a crash. nil clears both.
+// Run loop only.
+func (t *torrent) saveCheckPrefix(bits []byte) {
+	if bits == nil {
+		t.verifiedPrefix = nil
+	} else {
+		t.verifiedPrefix = append([]byte(nil), bits...)
+	}
+	if t.session == nil || t.session.resumer == nil {
+		return
+	}
+	if err := t.session.resumer.WriteCheckPrefix(t.id, t.verifiedPrefix); err != nil {
+		t.log.Debugf("cannot save the progress of the file check: %s", err)
 	}
 }
 
@@ -45,7 +62,9 @@ func (t *torrent) handleVerificationDone(ve *verifier.Verifier) {
 		t.crash("invalid verifier")
 	}
 	t.verifier = nil
-	t.verifiedPrefix = nil
+	// The check is done: its prefix has no meaning any more, in memory or on
+	// disk (a stale one could only be used by a check that never ran).
+	t.saveCheckPrefix(nil)
 	if out := t.mergeOut; out != nil {
 		t.mergeOut = nil
 		t.partialBlocks = out.partial

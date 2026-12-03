@@ -72,6 +72,17 @@ func (t *torrent) start() {
 	t.startPieceDownloaders()
 }
 
+// countBits is how many of the first n bits of a bitfield are set.
+func countBits(bits []byte, n int) int {
+	count := 0
+	for i := 0; i < n; i++ {
+		if bitSet(bits, i) {
+			count++
+		}
+	}
+	return count
+}
+
 // verifiedPrefixSkip is the Skip predicate of a check resumed after a pause:
 // the bits proved before the pause are set without reading their pieces again,
 // and the rest of the torrent is still checked.
@@ -117,6 +128,10 @@ func (t *torrent) startMergeVerifier(candidates []*Torrent, onlyMerged bool, res
 		// The prefix of an interrupted check proves those pieces already: set
 		// their bits, but do not restrict the check — the rest still needs it.
 		v.Skip = verifiedPrefixSkip(prefix)
+		if t.log != nil {
+			t.log.Infof("The file check continues where it stopped: %d of %d pieces were already verified.",
+				countBits(prefix, len(t.pieces)), len(t.pieces))
+		}
 	}
 	if len(t.mergedPieces) > 0 {
 		merged := t.mergedPieces
@@ -162,6 +177,9 @@ func (t *torrent) startMergeVerifier(candidates []*Torrent, onlyMerged bool, res
 			}
 		}
 	}
+	// A running check hands out what it proved once a minute, so a restart or
+	// a power cut loses about that much of it.
+	t.verifier.CheckpointC = t.checkPrefixC
 	go t.verifier.Run(t.pieces, t.verifierProgressC, t.verifierResultC)
 }
 

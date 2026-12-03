@@ -38,6 +38,8 @@ func (t *torrent) run() {
 			t.handleAllocationDone(al)
 		case p := <-t.verifierProgressC:
 			t.checkedPieces = p.Checked
+		case bits := <-t.checkPrefixC:
+			t.saveCheckPrefix(bits)
 		case ve := <-t.verifierResultC:
 			t.handleVerificationDone(ve)
 		case data := <-t.ramNotifyC:
