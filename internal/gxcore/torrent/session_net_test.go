@@ -123,3 +123,22 @@ func TestListenUDPOnUnspecifiedIsDualStack(t *testing.T) {
 		t.Log("no IPv6 loopback: skipping IPv6 leg")
 	}
 }
+
+// TestDatagramBufferIsSaidInWords covers the sizes the socket-buffer log line
+// prints: the units a person says, with one decimal for megabytes.
+func TestDatagramBufferIsSaidInWords(t *testing.T) {
+	cases := []struct {
+		n    int
+		want string
+	}{
+		{4 << 20, "4.0 MiB"},
+		{208 << 10, "208 KiB"},
+		{64 << 10, "64 KiB"},
+		{900, "900 bytes"},
+	}
+	for _, c := range cases {
+		if got := datagramBuffer(c.n); got != c.want {
+			t.Errorf("datagramBuffer(%d) = %q, want %q", c.n, got, c.want)
+		}
+	}
+}

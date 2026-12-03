@@ -1839,8 +1839,9 @@ and *Incoming DHT queries* rows of the engine page (`dht_good_nodes`,
     A healthy connection never timeout-resends, so its RTO is
     unchanged.
   - **The receive window follows the datagram buffer.** The UDP socket asks
-    the system for 4 MiB (`SetSocketBuffers`, logged at start with what was
-    really granted) and each connection advertises a window of the same size,
+    the system for 4 MiB (`SetSocketBuffers`; what the kernel granted is read
+    back, shown with `-debug` and reported at WARNING when it is less than
+    asked) and each connection advertises a window of the same size,
     so a peer may keep 4 MiB in flight: with 1 MiB a 40 ms path cannot pass
     about 26 MB/s whatever the line, and with the system's default buffer
     (about 208 KiB on Linux, 64 KiB on Windows) the burst is dropped by the
