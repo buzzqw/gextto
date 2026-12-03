@@ -114,6 +114,11 @@ func (s *Socket) SetInitialLatencyEstimator(f func(addr string) (time.Duration, 
 	s.inner.SetInitialLatencyEstimator(f)
 }
 
+// SetReceiveWindow sets the receive window offered to peers, in bytes: pass
+// the datagram buffer the system granted (SetSocketBuffers says what that is),
+// so the window never exceeds the memory the socket really holds.
+func (s *Socket) SetReceiveWindow(n int) { s.inner.SetReceiveWindow(n) }
+
 // Stats returns the socket activity counters.
 func (s *Socket) Stats() Stats {
 	timeout, fast := s.inner.ResendStats()

@@ -89,6 +89,11 @@ type Socket struct {
 	// races) seeding the initial RTO of fresh connections. Nil uses the fixed
 	// initialLatency. Consulted with "ip:port".
 	initialLatencyEstimator func(addr string) (time.Duration, bool)
+
+	// recvWindow is the receive window offered to each connection, computed at
+	// creation from this (see NewSocketFromPacketConn). A connection copies it
+	// when it is created.
+	recvWindow int
 }
 
 func listenPacket(network, addr string) (net.PacketConn, error) {
@@ -116,6 +121,7 @@ func NewSocketFromPacketConn(pc net.PacketConn) (*Socket, error) {
 		backlog:     make(map[syn]struct{}, backlog),
 		pc:          pc,
 		unusedReads: make(chan read, 100),
+		recvWindow:  readBufferLen,
 	}
 	s.connDeadlines.setOwner(&socketMu)
 	socketMu.Lock()
@@ -129,6 +135,26 @@ func NewSocketFromPacketConn(pc net.PacketConn) (*Socket, error) {
 // that outlives the Socket.
 func NewSocketFromPacketConnNoClose(pc net.PacketConn) (*Socket, error) {
 	return NewSocketFromPacketConn(packetConnNopCloser{pc})
+}
+
+// SetReceiveWindow sets the receive window connections created from now on
+// offer the peer, in bytes: call it with the size of the datagram buffer the
+// system granted, so a peer never fills a window this side cannot hold (a
+// window larger than the buffer means mass loss and a slow transfer). The value
+// is clamped between minReceiveWindow and readBufferLen; a value of zero or less
+// means "not measured" and leaves the largest window.
+func (s *Socket) SetReceiveWindow(n int) {
+	switch {
+	case n <= 0:
+		n = readBufferLen
+	case n < minReceiveWindow:
+		n = minReceiveWindow
+	case n > readBufferLen:
+		n = readBufferLen
+	}
+	socketMu.Lock()
+	s.recvWindow = n
+	socketMu.Unlock()
 }
 
 // unusedRead hands a non-uTP datagram to ReadFrom, or drops it when nobody is
@@ -400,6 +426,7 @@ func (s *Socket) newConn(addr net.Addr) *Conn {
 		created:          time.Now(),
 		// GEXTTO: adaptive RTO starts at the measured-behaviour multiplier.
 		rtoBackoff: 1,
+		recvWindow: s.recvWindow,
 	}
 	c.connDeadlines.setOwner(&c.mu)
 	c.sendPendingSendSendStateTimer = stoppedFuncTimer(c.sendPendingSendStateTimerCallback)

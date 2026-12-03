@@ -1816,6 +1816,20 @@ and *Incoming DHT queries* rows of the engine page (`dht_good_nodes`,
     the measured RTT. On the silent-peer harness the backoff halves the resends.
     A healthy connection never timeout-resends, so its RTO is
     unchanged.
+  - **The receive window follows the datagram buffer.** The UDP socket asks
+    the system for 4 MiB (`SetSocketBuffers`, logged at start with what was
+    really granted) and each connection advertises a window of the same size,
+    so a peer may keep 4 MiB in flight: with 1 MiB a 40 ms path cannot pass
+    about 26 MB/s whatever the line, and with the system's default buffer
+    (about 208 KiB on Linux, 64 KiB on Windows) the burst is dropped by the
+    kernel and uTP reads every drop as congestion. The window is never below
+    1 MiB and never above 4 MiB, and on Linux `net.core.rmem_max` /
+    `net.core.wmem_max` cap what the kernel grants: the log says when the
+    buffer stayed small and names the two settings to raise. The packets in
+    flight follow the window the peer advertises (capped at 4096, about
+    4 MiB), so seeding is not limited by a count meant for a smaller window,
+    and a selective ACK is cut at 252 bytes so its one-byte length cannot
+    wrap.
   - Incoming, the handshake is routed as for TCP.
   - **One write is one syscall**: the packets a `Write` produces travel as one
     segmented datagram burst with UDP GSO (`sendmsg` with a `UDP_SEGMENT`

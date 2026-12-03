@@ -26,18 +26,40 @@ const (
 	// minMTU is the smallest datagram uTP will emit (IPv6 min MTU minus the
 	// IPv6 and fragment headers).
 	minMTU = 1438
+	// maxUnackedInbound bounds out-of-order packets buffered per connection.
+	maxUnackedInbound = 256
+	// maxSelectiveAckBytes caps the selective-ACK payload. BEP 29 carries its
+	// length in one byte, so a longer block would wrap and the peer would read
+	// it as data and drop the connection (the failure libtorrent's port met
+	// when it raised its window). 252 bytes leave room for the two header
+	// bytes of the extension and stay a multiple of four.
+	maxSelectiveAckBytes = 252
+	// maxSelectiveAck is the largest selective ACK this connection can build:
+	// one bit per out-of-order packet it may hold, never past the wire limit.
+	maxSelectiveAck = min(((maxUnackedInbound+7)/8+3)/4*4, maxSelectiveAckBytes)
 	// maxHeaderSize is the base header plus the largest selective-ACK block.
-	maxHeaderSize  = 20 + 2 + (((maxUnackedInbound+7)/8)+3)/4*4
+	maxHeaderSize  = 20 + 2 + maxSelectiveAck
 	maxPayloadSize = minMTU - maxHeaderSize
 	maxRecvSize    = 0x2000
 
-	// maxUnackedInbound bounds out-of-order packets buffered per connection;
-	// maxUnackedSends bounds unacknowledged packets in flight.
-	maxUnackedInbound = 256
-	maxUnackedSends   = 256
+	// maxUnackedSends caps the unacknowledged packets in flight, whatever
+	// window the peer claims: about 4 MiB in packets at maxPayloadSize, so an
+	// honest 4 MiB window can be filled and a peer claiming more cannot make
+	// this side hold more than that. The effective limit follows the peer's
+	// advertised window (Conn.maxInFlight); this is only the ceiling.
+	maxUnackedSends = 4096
 
-	// readBufferLen is the receive window each connection offers.
-	readBufferLen = 1 << 20 // ~1 MiB
+	// readBufferLen is the largest receive window each connection offers: 4 MiB,
+	// so a fast line is not capped by the window (1 MiB is about 28 MB/s on a
+	// 36 ms path). A connection uses what the socket computes from the datagram
+	// buffer the system granted (Socket.SetReceiveWindow); the memory is only
+	// used when the application reads slower than the peer sends, because the
+	// read queue takes its chunks from a pool on demand.
+	readBufferLen = 4 << 20 // ~4 MiB
+	// minReceiveWindow is the smallest receive window offered, and the window
+	// used when the datagram buffer cannot be measured: 1 MiB, what gx-torrent
+	// advertised before the window followed the buffer.
+	minReceiveWindow = 1 << 20
 
 	// pendingSendStateDelay batches state packets: a state packet is not sent
 	// for every inbound packet, and an outgoing data packet fills the role. 2 ms

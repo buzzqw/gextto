@@ -160,8 +160,8 @@ func TestHintReadStaysBelowTheWindow(t *testing.T) {
 	server.HintRead(10 * readBufferLen)
 	server.mu.Lock()
 	defer server.mu.Unlock()
-	if server.readWant != readBufferLen/2 {
-		t.Fatalf("readWant = %d, want %d", server.readWant, readBufferLen/2)
+	if server.readWant != server.recvWin()/2 {
+		t.Fatalf("readWant = %d, want %d", server.readWant, server.recvWin()/2)
 	}
 }
 

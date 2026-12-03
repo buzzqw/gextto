@@ -45,6 +45,12 @@ type Conn struct {
 	// readWant, when set, holds the next Read back until this many bytes are
 	// buffered (see HintRead). It is consumed by that Read.
 	readWant int
+	// recvWindow is the receive window this connection offers the peer: the
+	// size of the read buffers plus what the connection may hold out of order.
+	// It follows the datagram buffer the system granted (see
+	// Socket.SetReceiveWindow), so a small buffer never advertises a window it
+	// cannot hold.
+	recvWindow int
 
 	socket           *Socket
 	remoteSocketAddr net.Addr
@@ -131,22 +137,58 @@ func (c *Conn) bufferedInbound() int { return c.readBuf.Len() }
 // our advertised window.
 func (c *Conn) wndSize() uint32 {
 	buffered := c.bufferedInbound()
-	if buffered+c.inboundWnd > readBufferLen {
+	if buffered+c.inboundWnd > c.recvWin() {
 		return 0
 	}
-	return uint32(readBufferLen - buffered - c.inboundWnd)
+	return uint32(c.recvWin() - buffered - c.inboundWnd)
+}
+
+// recvWin is the receive window in bytes: what the socket computed from the
+// datagram buffer it was granted, or the default for a connection built
+// without one (tests).
+func (c *Conn) recvWin() int {
+	if c.recvWindow <= 0 {
+		return readBufferLen
+	}
+	return c.recvWindow
+}
+
+// maxInFlight is how many unacknowledged data packets may be outstanding:
+// enough to fill the window the peer advertises, so a fast line is not capped
+// by a packet count meant for a smaller window, and never more than
+// maxUnackedSends, so a peer claiming a huge window cannot make this side hold
+// more than that much data.
+func (c *Conn) maxInFlight() int {
+	n := int(c.peerWndSize/maxPayloadSize) + 8
+	if n > maxUnackedSends {
+		n = maxUnackedSends
+	}
+	return n
+}
+
+// selectiveAck builds the selective-ACK payload for the out-of-order packets
+// currently held: one bit per packet after the acknowledged one. The payload is
+// cut at maxSelectiveAck, the largest block the connection can hold and the
+// header buffer can carry; bits past that point are not reported and the peer
+// resends those packets.
+func (c *Conn) selectiveAck() []byte {
+	var selAck selectiveAckBitmask
+	for i := 1; i < len(c.inbound) && len(selAck.Bytes) < maxSelectiveAck; i++ {
+		if c.inbound[i].seen {
+			selAck.SetBit(i - 1)
+		}
+	}
+	if len(selAck.Bytes) > maxSelectiveAck {
+		selAck.Bytes = selAck.Bytes[:maxSelectiveAck]
+	}
+	return selAck.Bytes
 }
 
 // makePacket builds a packet of _type with an up-to-date header, including a
 // selective ACK for the out-of-order packets currently held. The buffer comes
 // from sendBufferPool and must be returned there once sent.
 func (c *Conn) makePacket(_type st, connID, seqNr uint16, payload []byte) (p []byte, buffer *sendBuffer) {
-	var selAck selectiveAckBitmask
-	for i := 1; i < len(c.inbound); i++ {
-		if c.inbound[i].seen {
-			selAck.SetBit(i - 1)
-		}
-	}
+	selAck := c.selectiveAck()
 	h := header{
 		Type:          _type,
 		Version:       1,
@@ -157,22 +199,23 @@ func (c *Conn) makePacket(_type st, connID, seqNr uint16, payload []byte) (p []b
 		Timestamp:     c.timestamp(),
 		TimestampDiff: c.lastTimeDiff,
 	}
-	if len(selAck.Bytes) != 0 {
+	if len(selAck) != 0 {
 		// BEP 29 requires the selective-ACK payload to be at least 4 bytes and
 		// a multiple of 4.
-		if len(selAck.Bytes)%4 != 0 {
-			panic(len(selAck.Bytes))
+		if len(selAck)%4 != 0 {
+			panic(len(selAck))
 		}
 		h.Extensions = append(h.Extensions, extensionField{
 			Type:  extensionTypeSelectiveAck,
-			Bytes: selAck.Bytes,
+			Bytes: selAck,
 		})
 	}
 	buffer = sendBufferPool.Get().(*sendBuffer)
 	p = buffer.bytes[:0:minMTU]
 	n := h.Marshal(p)
 	p = p[:n]
-	// Extension headers are currently fixed in size.
+	// The base header plus every extension must fit the buffer the codec was
+	// sized for; maxHeaderSize already includes the largest selective ACK.
 	if n > maxHeaderSize {
 		panic("header has unexpected size")
 	}
@@ -679,7 +722,7 @@ func (c *Conn) updateReadBufNotEmpty() {
 func (c *Conn) HintRead(n int) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.readWant = min(n, readBufferLen/2)
+	c.readWant = min(n, c.recvWin()/2)
 	c.updateReadBufNotEmpty()
 }
 
@@ -691,7 +734,7 @@ func (c *Conn) readHeldBack() bool {
 
 // processInbound moves consecutive buffered packets into the read buffer.
 func (c *Conn) processInbound() {
-	for !c.gotFin.IsSet() && len(c.inbound) > 0 && c.inbound[0].seen && c.bufferedInbound() < readBufferLen {
+	for !c.gotFin.IsSet() && len(c.inbound) > 0 && c.inbound[0].seen && c.bufferedInbound() < c.recvWin() {
 		c.ack_nr++
 		p := c.inbound[0]
 		// Clear the slot before reslicing: the backing array outlives the
@@ -858,7 +901,7 @@ func (c *Conn) String() string {
 // updateCanWrite recomputes whether a data packet may be sent now.
 func (c *Conn) updateCanWrite() {
 	c.canWrite.SetBool(c.synAcked &&
-		len(c.unackedSends) < maxUnackedSends &&
+		len(c.unackedSends) < c.maxInFlight() &&
 		c.cur_window <= c.peerWndSize)
 }
 

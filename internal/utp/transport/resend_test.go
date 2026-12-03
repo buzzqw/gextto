@@ -56,10 +56,9 @@ func TestTimeoutResendsAreCounted(t *testing.T) {
 		t.Fatal("accept timed out")
 	}
 
-	// Past the server's 1 MiB read buffer the ACKs stall and the RTO
-	// timers must fire.
-	_ = dialed.SetWriteDeadline(time.Now().Add(4 * time.Second))
-	_, _ = dialed.Write(make([]byte, 3<<20))
+	// Past the receive window the ACKs stall and the RTO timers must fire.
+	_ = dialed.SetWriteDeadline(time.Now().Add(2 * time.Second))
+	_, _ = dialed.Write(make([]byte, readBufferLen+2<<20))
 
 	if timeout, _ := client.ResendStats(); timeout == 0 {
 		t.Fatal("expected RTO resends on a stalled connection")

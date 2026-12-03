@@ -12,7 +12,44 @@ import (
 	"net"
 	"strconv"
 	"strings"
+
+	"github.com/buzzqw/gextto/internal/gxcore/internal/logger"
+	"github.com/buzzqw/gextto/internal/utp"
 )
+
+// logSocketBuffers asks the shared UDP socket for a large datagram buffer, says
+// what the system granted and reports the granted receive size in bytes (0 when
+// it cannot be measured). The buffer the system gives by default (about 208 KiB
+// on Linux, 64 KiB on Windows) holds a few dozen datagrams at a fast line,
+// overflows within milliseconds and makes uTP slow down at every lost packet.
+func logSocketBuffers(pc net.PacketConn, l logger.Logger) int {
+	rcv, snd, err := utp.SetSocketBuffers(pc, utp.SocketBufferSize)
+	requested := datagramBuffer(utp.SocketBufferSize)
+	switch {
+	case err != nil:
+		l.Debugf("The uTP socket keeps the datagram buffer the system gives it: %v", err)
+	case rcv == 0 && snd == 0:
+		l.Infof("The uTP socket asked for %s of datagram buffer for receiving and for sending.", requested)
+	case rcv < utp.SocketBufferSize/2 || snd < utp.SocketBufferSize/2:
+		l.Warningf("The system gave the uTP socket %s for receiving and %s for sending, though %s were asked for: a fast line loses datagrams and slows down. On Linux, raise net.core.rmem_max and net.core.wmem_max.",
+			datagramBuffer(rcv), datagramBuffer(snd), requested)
+	default:
+		l.Infof("The uTP socket holds %s of datagram buffer for receiving and %s for sending.", datagramBuffer(rcv), datagramBuffer(snd))
+	}
+	return rcv
+}
+
+// datagramBuffer writes a byte count as the person reading the log says it.
+func datagramBuffer(n int) string {
+	switch {
+	case n >= 1<<20:
+		return strconv.FormatFloat(float64(n)/(1<<20), 'f', 1, 64) + " MiB"
+	case n >= 1<<10:
+		return strconv.Itoa(n>>10) + " KiB"
+	default:
+		return strconv.Itoa(n) + " bytes"
+	}
+}
 
 // listenTCPOn binds a TCP listener for the given host and port.
 func listenTCPOn(host string, port int) (*net.TCPListener, error) {

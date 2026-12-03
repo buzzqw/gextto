@@ -459,6 +459,7 @@ than the code.
 | uTP download on a 100 Mbit/s line, gx-torrent 1.1.398 (27/11) | 11.2 MB/s, 36.7 s of CPU per GiB | state packets batched over 2 ms; the line, not the client, is the limit |
 | Piece check, v1 / v2, 4 MiB | 2.6 / 2.1 GB/s | one hash per piece |
 | uTP over loopback (`BenchmarkTransferLoopback`) | 178–188 MB/s | single connection |
+| uTP on an emulated path, one connection (`BenchmarkTransferRTT`, 3/12 on this N97, three runs) | 236 MB/s at 0 ms, 168 at 20 ms, 94.5 at 40 ms, 49.0 at 80 ms round trip | window 4 MiB with a 4 MiB datagram buffer; the same code with the window pinned at 1 MiB gives 206 / 44.4 / 23.8 / 12.4 MB/s, and the code before the window and the buffer followed the socket gave 61 / 8.1 / 5.4 / 1.9 at the same delays |
 | uTP over loopback, 1 / 4 / 16 connections (`BenchmarkTransferManyConnections`, 27/11 on this N97) | 133 / 480 MB/s / 2–5 MB/s | one socket per side, after per-connection locking; the shaped line stays at 11.2 MB/s because the line, not the lock, is the limit |
 | uTP over loopback, 16 KiB writes | 11.2 µs of CPU per MB (3.7 s of system time for ~730 MB); throughput 126 MB/s | one segmented `sendmsg` per write (UDP GSO); the wall time is round-trip bound |
 | Picker, rarest pick with 150 peers | 8.6 µs | one pick in a dense swarm |

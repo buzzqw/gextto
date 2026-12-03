@@ -192,7 +192,7 @@ func NewSession(cfg Config) (*Session, error) {
 	if err != nil {
 		return nil, err
 	}
-	utpSocket, err := openSharedSocket(cfg)
+	utpSocket, err := openSharedSocket(cfg, l)
 	if err != nil {
 		return nil, err
 	}
@@ -300,7 +300,7 @@ func listStoredTorrents(db *bbolt.DB) ([]string, error) {
 // openSharedSocket opens the single UDP socket for uTP and the DHT (like
 // libtorrent), wiring the uTP dialer to it. Without UTP (or with a proxy,
 // which cannot speak UDP) there is no socket and the dialer stays direct.
-func openSharedSocket(cfg Config) (*utp.Socket, error) {
+func openSharedSocket(cfg Config, l logger.Logger) (*utp.Socket, error) {
 	netx.SetUTPDialer(nil, false)
 	if !(cfg.UTP && cfg.ListenPort > 0 && strings.TrimSpace(cfg.Proxy) == "") {
 		return nil, nil
@@ -313,11 +313,16 @@ func openSharedSocket(cfg Config) (*utp.Socket, error) {
 	if err != nil {
 		return nil, err
 	}
+	granted := logSocketBuffers(pc, l)
 	utpSocket, err := utp.NewSocketFromPacketConn(pc)
 	if err != nil {
 		pc.Close()
 		return nil, err
 	}
+	// The window a peer may fill follows the buffer the socket really holds:
+	// advertising more means datagrams dropped by the kernel, and uTP reads
+	// every drop as congestion.
+	utpSocket.SetReceiveWindow(granted)
 	// Seed fresh connections' initial RTO from the measured per-host dial
 	// latency instead of the fixed 400 ms assumption (clamped upstream).
 	utpSocket.SetInitialLatencyEstimator(netx.DialLatencyEMA)
