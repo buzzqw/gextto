@@ -15,6 +15,10 @@ var errClosed = errors.New("torrent is closed")
 // announce where Session.Close can still wait for it (cancelling it would
 // hide our final upload totals from the trackers), then stop the meters.
 func (t *torrent) close() {
+	if t.storageRetryTimer != nil {
+		t.storageRetryTimer.Stop()
+		t.storageRetryTimer = nil
+	}
 	t.stop(errClosed)
 	// The "stopped" announce goes out first, or the goodbye would travel on a
 	// socket already closed: these trackers are released once it is done, and a

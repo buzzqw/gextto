@@ -250,6 +250,14 @@ type torrent struct {
 	// an interrupted check continues where it stopped, also after a restart.
 	checkPrefixC  chan []byte
 	checkedPieces uint32
+	// storageHeld is set while a torrent waits for its storage to come back
+	// (the drive is gone, the share is not mounted): the run loop looks again
+	// every storageRetryDelay. stopQuietly suppresses the error line and the
+	// error event of the next stop, so a retry that fails again stays quiet.
+	storageHeld       bool
+	stopQuietly       bool
+	storageRetryC     chan struct{}
+	storageRetryTimer *time.Timer
 	// verifiedPrefix is the bitfield of a check stopped before it finished:
 	// those pieces keep their verified bits when a later check resumes, so a
 	// recheck interrupted at 90% does not start again from zero.
@@ -535,6 +543,7 @@ func newTorrent(
 		verifierProgressC:         make(chan verifier.Progress),
 		verifierResultC:           make(chan *verifier.Verifier),
 		checkPrefixC:              make(chan []byte, 1),
+		storageRetryC:             make(chan struct{}, 1),
 		connectedPeerIPs:          make(map[string]struct{}),
 		seedPeerIPs:               make(map[string]struct{}),
 		bannedPeerIPs:             make(map[string]struct{}),

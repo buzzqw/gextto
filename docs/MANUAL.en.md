@@ -1769,6 +1769,13 @@ the download wait: failed moves are retried after 1, 2, 4, 8, 16 and 32
 minutes. An unmounted NAS deletes nothing: an empty mount point is treated as a
 missing volume and the episodes stay registered.
 
+The same happens to a torrent still downloading or seeding: if the disk holding
+its files goes away (a USB drive pulled, a share unmounted, a drive letter not
+ready yet), the torrent waits with the notice «files missing» instead of
+creating the files empty at the mount point, keeps the pieces it already has and
+tries again every 30 seconds; when the files come back it starts again by itself
+without rechecking the data. A torrent you stopped yourself is not restarted.
+
 ### Trash
 
 The **trash** (*Archive and space → Trash*) receives the files replaced by an

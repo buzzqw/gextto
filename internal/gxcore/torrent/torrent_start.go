@@ -30,6 +30,9 @@ func (t *torrent) start() {
 		t.stoppedEventAnnouncer.Close()
 		t.stoppedEventAnnouncer = nil
 	}
+	// Whoever starts the torrent ends a wait for a storage that had gone; if
+	// the files are still not there the hold below takes it up again.
+	t.clearStorageHold()
 
 	t.log.Info("starting torrent")
 	t.markRunning()
@@ -59,6 +62,13 @@ func (t *torrent) start() {
 		return
 	}
 	if t.pieces == nil {
+		// The data this torrent claims is not on disk at all (a pulled drive, a
+		// share that is not mounted): hold it instead of allocating, or the
+		// folders would be created on whatever filesystem sits at the mount
+		// point and the download would start again from zero.
+		if t.holdForStorage(nil) {
+			return
+		}
 		t.startAllocator()
 		return
 	}

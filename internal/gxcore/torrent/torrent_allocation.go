@@ -23,9 +23,15 @@ func (t *torrent) handleAllocationDone(al *allocator.Allocator) {
 	t.allocator = nil
 
 	if al.Error != nil {
+		// A storage that has gone is held and looked for again; anything else
+		// (an unwritable folder, a broken mapping) stops the torrent as before.
+		if t.holdForStorage(al.Error) {
+			return
+		}
 		t.stop(fmt.Errorf("file allocation error: %w", al.Error))
 		return
 	}
+	t.clearStorageHold()
 	if t.files != nil {
 		t.crash("files exist")
 	}

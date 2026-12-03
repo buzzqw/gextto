@@ -89,6 +89,9 @@ func (t *torrent) Stop() {
 	t.sendCommand(func() {
 		t.pendingVerify = false
 		t.stopAfterVerify = false
+		// An explicit stop also ends a wait for the storage: the person does
+		// not want the torrent restarted when the drive comes back.
+		t.clearStorageHold()
 		t.stop(nil)
 	})
 }

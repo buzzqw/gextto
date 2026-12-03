@@ -615,6 +615,19 @@ about a minute of checking instead of starting over. The prefix is dropped when
 the check finishes and when a manual recheck is asked, which still reads every
 piece; the log says how many pieces were already verified when a check resumes.
 
+**A torrent whose disk has gone waits for it.** A start first asks whether the
+data the torrent claims is still on disk (`torrent_storage.go`,
+`storageGone`): when no file of the torrent is there — a USB disk pulled, a
+share not mounted, a drive letter not ready — the torrent is held as
+`files missing` instead of allocating, because allocating would create the
+folders on whatever filesystem sits at the mount point and download everything
+again. The pieces it has stay in the resume data, the UI shows the error, and
+the run loop looks again every 30 seconds: when the files are back the torrent
+starts and finds them without hashing them again (the resume path). The person
+is told once, not at every attempt; a stop asked by hand ends the wait. An
+allocation that fails with the data still on disk (an unwritable folder, a
+broken mapping) stops the torrent with the error as before.
+
 **In-app update** (`update.go`, standalone only). *Settings → Maintenance*
 shows the running version (build, commit, build date, release channel) and
 reads the `release.json` CI publishes beside the archives

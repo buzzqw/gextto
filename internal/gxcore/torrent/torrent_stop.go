@@ -35,9 +35,13 @@ func (t *torrent) handleStopped() {
 		t.start()
 	} else {
 		t.log.Info("torrent has stopped")
-		if t.lastError != nil {
+		switch {
+		case t.stopQuietly:
+			// A retry that failed the same way: the person was told once.
+			t.stopQuietly = false
+		case t.lastError != nil:
 			t.emit(EventTorrentError, t.lastError)
-		} else {
+		default:
 			t.emit(EventTorrentStopped, nil)
 		}
 	}
@@ -75,7 +79,7 @@ func (t *torrent) stop(err error) {
 	}
 	t.log.Info("stopping torrent")
 	t.lastError = err
-	if err != nil && err != errClosed {
+	if err != nil && err != errClosed && !t.stopQuietly {
 		t.log.Error(err)
 	}
 

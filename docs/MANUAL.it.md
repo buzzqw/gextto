@@ -1797,6 +1797,13 @@ e lascia aspettare il download: gli spostamenti falliti vengono ritentati dopo
 1, 2, 4, 8, 16 e 32 minuti. Un NAS smontato non cancella nulla: un mount point
 vuoto viene trattato come volume assente e gli episodi restano registrati.
 
+Lo stesso vale per un torrent ancora in corso o in seed: se il disco che contiene
+i suoi file sparisce (un USB tolto, una condivisione smontata, una lettera di
+unità non ancora pronta), il torrent si mette in attesa con l'avviso «files
+missing» invece di ricreare i file vuoti nel punto di mount, conserva i pezzi che
+ha già e riprova ogni 30 secondi; quando i file tornano riparte da solo, senza
+ricontrollare i dati. Un torrent fermato da te non viene invece ripreso da solo.
+
 ### Cestino
 
 Il **cestino** (*Archivio e spazio → Cestino*) riceve i file sostituiti da un

@@ -40,6 +40,8 @@ func (t *torrent) run() {
 			t.checkedPieces = p.Checked
 		case bits := <-t.checkPrefixC:
 			t.saveCheckPrefix(bits)
+		case <-t.storageRetryC:
+			t.retryStorage()
 		case ve := <-t.verifierResultC:
 			t.handleVerificationDone(ve)
 		case data := <-t.ramNotifyC:
