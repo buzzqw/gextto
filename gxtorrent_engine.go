@@ -1643,6 +1643,8 @@ func (e *gxTorrentEngine) Peers(hash string) ([]models.PeerView, bool, error) {
 		Progress     float64 `json:"progress"`
 		Seed         bool    `json:"seed"`
 		Country      string  `json:"country"`
+		Downloaded   int64   `json:"downloaded"`
+		Uploaded     int64   `json:"uploaded"`
 	}
 	if err := e.do(http.MethodGet, "/api/v1/torrents/"+url.PathEscape(strings.ToLower(hash))+"/peers", nil, "", &peers); err != nil {
 		return nil, false, err
@@ -1650,16 +1652,18 @@ func (e *gxTorrentEngine) Peers(hash string) ([]models.PeerView, bool, error) {
 	out := make([]models.PeerView, 0, len(peers))
 	for _, peer := range peers {
 		out = append(out, models.PeerView{
-			Address:      peer.Address,
-			Client:       peer.Client,
-			DownloadRate: uint64(maxInt64(0, peer.DownloadRate)),
-			UploadRate:   uint64(maxInt64(0, peer.UploadRate)),
-			Incoming:     peer.Incoming,
-			Encrypted:    peer.Encrypted,
-			Utp:          peer.UTP,
-			Progress:     peer.Progress,
-			Seed:         peer.Seed,
-			Country:      peer.Country,
+			Address:       peer.Address,
+			Client:        peer.Client,
+			DownloadRate:  uint64(maxInt64(0, peer.DownloadRate)),
+			UploadRate:    uint64(maxInt64(0, peer.UploadRate)),
+			Incoming:      peer.Incoming,
+			Encrypted:     peer.Encrypted,
+			Utp:           peer.UTP,
+			Progress:      peer.Progress,
+			Seed:          peer.Seed,
+			Country:       peer.Country,
+			TotalDownload: peer.Downloaded,
+			TotalUpload:   peer.Uploaded,
 		})
 	}
 	return out, true, nil

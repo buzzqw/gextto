@@ -824,6 +824,28 @@ type peerInfo struct {
 	UTP          bool    `json:"utp"`
 	Progress     float64 `json:"progress"`
 	Seed         bool    `json:"seed"`
+	// Downloaded and Uploaded are the bytes exchanged on this connection;
+	// Contribution is the share of the peer's progress that came from us,
+	// in percent (see peerContribution).
+	Downloaded   int64   `json:"downloaded"`
+	Uploaded     int64   `json:"uploaded"`
+	Contribution float64 `json:"contribution"`
+}
+
+// peerContribution is how much of a peer's progress came from us, in
+// percent, as qBittorrent's Contribution column: the bytes we sent divided by
+// the bytes the peer reports to have (the whole torrent while it reports
+// none). Near 100% the peer depends on us; well above it, much of what we
+// send is wasted.
+func peerContribution(uploaded int64, progress float64, total int64) float64 {
+	if uploaded <= 0 || total <= 0 {
+		return 0
+	}
+	base := progress * float64(total)
+	if base <= 0 {
+		base = float64(total)
+	}
+	return 100 * float64(uploaded) / base
 }
 
 type trackerInfo struct {
@@ -911,6 +933,7 @@ func (d *Daemon) handleInspect(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, out)
 	case "peers":
 		out := []peerInfo{}
+		total := t.Stats().Bytes.Total
 		for _, peer := range t.Peers() {
 			out = append(out, peerInfo{
 				Address:      peer.Addr.String(),
@@ -924,6 +947,9 @@ func (d *Daemon) handleInspect(w http.ResponseWriter, r *http.Request) {
 				UTP:          peer.UTP,
 				Progress:     peer.Progress * 100,
 				Seed:         peer.Seed,
+				Downloaded:   peer.Downloaded,
+				Uploaded:     peer.Uploaded,
+				Contribution: peerContribution(peer.Uploaded, peer.Progress, total),
 			})
 		}
 		writeJSON(w, http.StatusOK, out)

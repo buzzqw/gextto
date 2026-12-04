@@ -243,24 +243,28 @@ type uiPeerRow struct {
 	Address string
 	Client  string
 	// Country is the two-letter country code from the offline database.
-	Country     string
-	Down        int64
-	Up          int64
-	Progress    float64
-	Seed        bool
-	Incoming    bool
-	Encrypted   bool
-	UTP         bool
-	Source      string
-	Downloading bool
-	ClientInt   bool
-	ClientChoke bool
-	PeerInt     bool
-	PeerChoke   bool
-	Optimistic  bool
-	Snubbed     bool
-	Handshake   bool
-	Connected   int64
+	Country  string
+	Down     int64
+	Up       int64
+	Progress float64
+	// Received, Sent and Contribution: see peerInfo.
+	Received     int64
+	Sent         int64
+	Contribution float64
+	Seed         bool
+	Incoming     bool
+	Encrypted    bool
+	UTP          bool
+	Source       string
+	Downloading  bool
+	ClientInt    bool
+	ClientChoke  bool
+	PeerInt      bool
+	PeerChoke    bool
+	Optimistic   bool
+	Snubbed      bool
+	Handshake    bool
+	Connected    int64
 }
 
 type uiTrackerRow struct {
@@ -2174,9 +2178,12 @@ func (d *Daemon) uiDetailData(hash, tab, lang string) (uiDetailData, error) {
 			})
 		}
 	case "peers":
+		total := t.Stats().Bytes.Total
 		for _, peer := range t.Peers() {
 			data.Peers = append(data.Peers, uiPeerRow{
-				Address: peer.Addr.String(), Client: peer.Client,
+				Received: peer.Downloaded, Sent: peer.Uploaded,
+				Contribution: peerContribution(peer.Uploaded, peer.Progress, total),
+				Address:      peer.Addr.String(), Client: peer.Client,
 				Country: d.peerCountry(peer.Addr.String()),
 				Down:    int64(peer.DownloadSpeed), Up: int64(peer.UploadSpeed), Progress: peer.Progress * 100,
 				Seed: peer.Seed, Incoming: peer.Source == torrent.SourceIncoming,

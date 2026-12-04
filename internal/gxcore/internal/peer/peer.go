@@ -282,6 +282,16 @@ func (p *Peer) UploadSpeed() int {
 	return int(p.uploadSpeed.Rate1())
 }
 
+// Downloaded is the piece data received from the peer on this connection.
+func (p *Peer) Downloaded() int64 {
+	return p.downloadSpeed.Count()
+}
+
+// Uploaded is the piece data sent to the peer on this connection.
+func (p *Peer) Uploaded() int64 {
+	return p.uploadSpeed.Count()
+}
+
 // Choke chokes the peer.
 func (p *Peer) Choke() {
 	p.ClientChoking = true

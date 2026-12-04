@@ -2574,11 +2574,11 @@ func v2DetailViewFrom(s *AppState, hash, tab string) v2DetailView {
 		}
 	case "peers":
 		view.Peers, _, tabErr = s.activeEngine().Peers(hash)
-		for _, peer := range view.Peers {
-			if peer.Country != "" {
+		for i := range view.Peers {
+			if view.Peers[i].Country != "" {
 				view.PeerCountries = true
-				break
 			}
+			view.Peers[i].Contribution = v2PeerContribution(view.Peers[i], view.Torrent.TotalSize)
 		}
 	case "history":
 		var historyErr error
@@ -3879,4 +3879,20 @@ func v2SettingsModifiedNote(s *AppState, count int) string {
 		return uiText(s, "1 impostazione è diversa dal valore predefinito.")
 	}
 	return uiTextf(s, "%d impostazioni sono diverse dal valore predefinito.", count)
+}
+
+// v2PeerContribution is how much of a peer's progress came from us, in
+// percent, as qBittorrent's Contribution column: the bytes sent to it over the
+// bytes it reports to have (the whole torrent while it reports none). Near
+// 100% the peer depends on us to finish; well above it, much of what we send
+// is wasted. Progress is in percent, as the engines report it.
+func v2PeerContribution(peer models.PeerView, total int64) float64 {
+	if peer.TotalUpload <= 0 || total <= 0 {
+		return 0
+	}
+	base := peer.Progress / 100 * float64(total)
+	if base <= 0 {
+		base = float64(total)
+	}
+	return 100 * float64(peer.TotalUpload) / base
 }

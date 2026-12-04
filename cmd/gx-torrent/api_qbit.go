@@ -889,6 +889,8 @@ func (d *Daemon) handleQbitTorrentPeers(w http.ResponseWriter, r *http.Request) 
 				"port":       port,
 				"client":     peer.Client,
 				"progress":   peer.Progress,
+				"downloaded": peer.Downloaded,
+				"uploaded":   peer.Uploaded,
 				"dl_speed":   peer.DownloadSpeed,
 				"up_speed":   peer.UploadSpeed,
 				"connection": connection,

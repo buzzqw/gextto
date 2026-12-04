@@ -977,6 +977,9 @@ type PeerView struct {
 	// Country is the two-letter country code from the engine's offline
 	// database (empty without one).
 	Country string `json:"country,omitempty"`
+	// Contribution is how much of the peer's progress came from us, in
+	// percent (TotalUpload over the bytes the peer has); filled by the UI.
+	Contribution float64 `json:"contribution,omitempty"`
 }
 
 // TrackerView is one tracker of a torrent.

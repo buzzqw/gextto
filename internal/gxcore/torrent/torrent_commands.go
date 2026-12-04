@@ -355,6 +355,10 @@ type Peer struct {
 	EncryptedStream    bool
 	DownloadSpeed      int
 	UploadSpeed        int
+	// Downloaded and Uploaded are the piece bytes exchanged with the peer on
+	// this connection.
+	Downloaded int64
+	Uploaded   int64
 	// UTP marks uTP connections.
 	UTP bool
 	// Progress (0-1) and Seed derive from the peer's bitfield.

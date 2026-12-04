@@ -367,6 +367,8 @@ func (t *torrent) getPeers() []Peer {
 			Source:             source,
 			DownloadSpeed:      pe.DownloadSpeed(),
 			UploadSpeed:        pe.UploadSpeed(),
+			Downloaded:         pe.Downloaded(),
+			Uploaded:           pe.Uploaded(),
 			UTP:                netx.IsUTPAddr(pe.Addr().String()),
 		}
 		if pe.Bitfield != nil && t.info() != nil && t.info().NumPieces > 0 {
