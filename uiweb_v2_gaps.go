@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/buzzqw/gextto/internal/logging"
@@ -140,6 +141,10 @@ type v2GapSearchResult struct {
 	Filter   string
 	Slot     string
 	Progress v2GapSearchProgress
+	// Season is the season of a search for better versions (zero for the
+	// missing-episode search): the result and the bulk button speak of
+	// better versions instead of missing episodes.
+	Season int64
 	// picks are the releases «Aggiungi le migliori puntate mancanti» queues:
 	// the best copy for each missing episode, one per release. They are not
 	// rendered.
@@ -167,6 +172,7 @@ func v2GapSearchResultFromOutcome(outcome missingSearchOutcome, redirect, series
 		Episodes: outcome.Searched,
 		Total:    outcome.TotalMissing,
 		Series:   series,
+		Season:   outcome.UpgradeSeason,
 		Sources:  v2SourcesView{Redirect: redirect, ShowEpisode: true},
 	}
 	for _, result := range outcome.Results {
@@ -382,9 +388,16 @@ func V2SeriesGapsSearch(w http.ResponseWriter, r *http.Request, s *AppState) {
 	filter := strings.TrimSpace(r.FormValue("filter"))
 	slot := strings.TrimSpace(r.FormValue("slot"))
 	redirect := v2GapSearchRedirect(filter)
+	// A season asks for its better versions: every episode of it, the ones in
+	// the library too. Without it the search covers the missing episodes.
+	upgradeSeason, _ := strconv.ParseInt(strings.TrimSpace(r.FormValue("season")), 10, 64)
+	if upgradeSeason < 0 {
+		upgradeSeason = 0
+	}
 	view := v2GapSearchResult{
 		Filter:  filter,
 		Slot:    slot,
+		Season:  upgradeSeason,
 		Sources: v2SourcesView{Redirect: redirect, ShowEpisode: true},
 	}
 	if name == "" {
@@ -394,20 +407,24 @@ func V2SeriesGapsSearch(w http.ResponseWriter, r *http.Request, s *AppState) {
 	} else if series := findSeries(cfg, name); series == nil {
 		view.Error = "Serie non trovata."
 	} else {
-		if slot == "series" {
+		if slot == "series" || strings.HasPrefix(slot, "series-") {
 			// Started from the series page: the Download buttons of the results
 			// must come back there, not to the Missing tab.
 			redirect = "/?view=series&series=" + url.QueryEscape(series.Name)
 			view.Sources.Redirect = redirect
 		}
-		job, created := s.jobs.Create("missing-search", "missing-search:"+strings.ToLower(series.Name))
+		kind, key := "missing-search", "missing-search:"+strings.ToLower(series.Name)
+		if upgradeSeason > 0 {
+			kind, key = "upgrade-search", fmt.Sprintf("upgrade-search:%s:%d", strings.ToLower(series.Name), upgradeSeason)
+		}
+		job, created := s.jobs.Create(kind, key)
 		if job == nil {
 			// The manager is closed (the daemon is shutting down): there is no
 			// job to show, and a nil dereference would take the page with it.
 			view.Error = "Ricerca non avviata."
 		} else if created {
 			if err := s.jobs.Start(job.ID, func(ctx context.Context, jobID string) {
-				outcome := searchMissingEpisodes(ctx, s, cfg, series, func(done, total int, phase string) {
+				outcome := searchSeriesEpisodes(ctx, s, cfg, series, upgradeSeason, func(done, total int, phase string) {
 					progress := 0.0
 					if phase == "ed2k" {
 						progress = 0.99
@@ -507,7 +524,9 @@ func V2SeriesGapsSearchCancel(w http.ResponseWriter, r *http.Request, s *AppStat
 // v2GapDownloadBestResult is the answer of the bulk action: a toast, because
 // the search results must stay on the page.
 type v2GapDownloadBestResult struct {
-	Added int
+	// Upgrade is the bulk action of a search for better versions.
+	Upgrade bool
+	Added   int
 	// Episodes names the episodes the queued releases fill, because a pack is
 	// one download for several episodes.
 	Episodes string
@@ -550,6 +569,8 @@ func V2SeriesGapsDownloadBest(w http.ResponseWriter, r *http.Request, s *AppStat
 		default:
 			picks := result.picks
 			series := result.Series
+			upgrade := result.Season > 0
+			view.Upgrade = upgrade
 			if err := s.jobs.Start(bulk.ID, func(ctx context.Context, id string) {
 				added, rejected := 0, 0
 				queued := make([]v2GapPick, 0, len(picks))
@@ -570,6 +591,10 @@ func V2SeriesGapsDownloadBest(w http.ResponseWriter, r *http.Request, s *AppStat
 				}
 				message := fmt.Sprintf("📥 Added %s of «%s» to the downloads",
 					countLabel(int64(added), "best missing episode", "best missing episodes"), series)
+				if upgrade {
+					message = fmt.Sprintf("📥 Added %s of «%s» to the downloads",
+						countLabel(int64(added), "better version", "better versions"), series)
+				}
 				if episodes := v2GapAddedEpisodesText(queued); episodes != "" {
 					message += ": " + episodes
 				}

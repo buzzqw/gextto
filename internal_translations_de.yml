@@ -2271,6 +2271,7 @@ deu:
   Porn / adult (ampio): Porno / Erwachsene (breit)
   Porn essenziale: Unverzichtbarer Porno
   Porno / contenuti per adulti: Porno-/Erwachseneninhalte
+  Musica (mp3, flac, wav…): Musik (mp3, flac, wav…)
   Porta: Port
   Porta EC: EC-Port
   Porta TCP: TCP-Port
@@ -6173,6 +6174,14 @@ deu:
   "Nessun download automatico: scegli un risultato e premi «Scarica», oppure aggiungi in un colpo solo le copie migliori.": "Nichts wird automatisch heruntergeladen: Wähle ein Ergebnis und drücke «Herunterladen», oder füge die besten Kopien auf einmal hinzu."
   "Aggiunta delle migliori puntate mancanti avviata: %d download.": "Hinzufügen der besten fehlenden Folgen gestartet: %d Downloads."
   "Aggiunta delle migliori puntate mancanti avviata: %d download per %s.": "Hinzufügen der besten fehlenden Folgen gestartet: %d Downloads für %s."
+  "Cerca versioni migliori": "Bessere Versionen suchen"
+  "Cerca in background tutte le puntate di questa stagione, anche quelle che hai già: per quelle in archivio mostra solo le copie che la sostituirebbero (risoluzione, sorgente, HDR, audio o punteggio migliori). Non scarica nulla da solo.": "Sucht im Hintergrund jede Folge dieser Staffel, auch die, die du schon hast: für die im Archiv zeigt sie nur die Kopien, die sie ersetzen würden (bessere Auflösung, Quelle, HDR, Audio oder Punktzahl). Es wird nichts von selbst heruntergeladen."
+  "Aggiungi le versioni migliori": "Bessere Versionen hinzufügen"
+  "Aggiunge ai download la copia migliore trovata per ogni puntata: quando arriva prende il posto di quella in archivio. Una release che copre più puntate viene aggiunta una volta sola.": "Fügt den Downloads die beste gefundene Kopie jeder Folge hinzu: wenn sie ankommt, ersetzt sie die im Archiv. Eine Veröffentlichung, die mehrere Folgen abdeckt, wird nur einmal hinzugefügt."
+  "Nessuna puntata da cercare in questa stagione.": "Keine Folge in dieser Staffel zu suchen."
+  "Nessuna versione migliore di quelle che hai.": "Keine bessere Version als die, die du hast."
+  "Aggiunta delle versioni migliori avviata: %d download.": "Hinzufügen der besseren Versionen gestartet: %d Downloads."
+  "Aggiunta delle versioni migliori avviata: %d download per %s.": "Hinzufügen der besseren Versionen gestartet: %d Downloads für %s."
   "Nessuna puntata da aggiungere: la ricerca non ha risultati scaricabili.": "Nichts hinzuzufügen: die Suche hat keine herunterladbaren Ergebnisse gefunden."
   "Ricerca non trovata o scaduta: rilancia «Cerca mancanti».": "Suche nicht gefunden oder abgelaufen: starte «Fehlende suchen» erneut."
   "La ricerca non è ancora finita: aspetta i risultati.": "Die Suche ist noch nicht beendet: warte auf die Ergebnisse."

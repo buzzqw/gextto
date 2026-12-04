@@ -1929,3 +1929,31 @@ func TestRetiredWebEnginesAreDroppedFromTheSavedList(t *testing.T) {
 		})
 	}
 }
+
+// `[musica]` takes out music releases, never a film or an episode whose name
+// lists its audio track.
+func TestMusicContentFilter(t *testing.T) {
+	filters := []string{"[musica]"}
+	music := []string{
+		"Artist - Album (2020) [FLAC 24bit]",
+		"Artist.Name-Greatest.Hits-2019-MP3-320kbps",
+		"Some Band Discography 1990-2010",
+		"Artist - Live Concert WAV",
+	}
+	for _, title := range music {
+		if !titleIsContentFiltered(title, filters) {
+			t.Errorf("%q is music and should be filtered", title)
+		}
+	}
+	video := []string{
+		"Example.Movie.1999.1080p.BluRay.FLAC.2.0.x264-GROUP",
+		"Series.A.S01E02.WEB-DL.AAC.ITA.mkv",
+		"Example Movie 2001 DVDRip MP3 ITA",
+		"Series A 1x05 ITA MP3",
+	}
+	for _, title := range video {
+		if titleIsContentFiltered(title, filters) {
+			t.Errorf("%q is a video and must not be filtered as music", title)
+		}
+	}
+}

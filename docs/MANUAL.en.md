@@ -516,6 +516,15 @@ not in the library, grouped by series and season:
   many episodes and which ones, season by season. Episodes with no result that
   no release covers stay out. It keeps working in the background, so you do not
   wait for every link;
+- **Search for better versions**, on the series page, sits at the top of every
+  season that already has episodes in the library. It searches every episode
+  of the season, the ones you have too, and for each one in the library it
+  shows only the copies that would replace it, by the same rules as the
+  automatic cycle (resolution, source, HDR, audio, minimum score gap): useful,
+  for example, for a season taken entirely at 480p. The results appear inside
+  the season; **Add the better versions** queues the best copy of every
+  episode, which takes the place of the library copy when it arrives. The
+  missing episodes of the season are searched as with **Search missing**;
 - **Filter by series** narrows the list while you type, without reloading the
   page.
 
@@ -2584,7 +2593,7 @@ them.
 |---|---|
 | RSS feeds | List of RSS feeds read on every cycle (one URL per line). Put `#` at the start of a line to exclude it without deleting it: `# https://…` or `#https://…`. |
 | Web engines | Web search engines used by gap-filling when feeds and indexers find nothing. When an engine gives only the infohash of a release, the magnet Gextto builds carries the hash and the name, with no public tracker: a tracker written in a magnet is contacted at once, while only the metadata says whether the torrent is private (the `private` flag, BEP 27), and a private one must stay on its own trackers. The «best» public list of the *trackerslist* project is added by gx-torrent itself, downloaded once a day, to public torrents only, when their metadata arrives. **Test engines** probes the boxes currently ticked: the result lists every engine with its outcome and reason, but changes nothing — press **Save** to apply the selection. |
-| Excluded content filters | Releases containing these words or scripts (e.g. [porno]) are excluded. |
+| Excluded content filters | Releases containing these words or scripts (e.g. [porno]) are excluded. *Music (mp3, flac, wav…)* takes out music albums and discographies; a film or an episode whose name gives its audio track (FLAC, AAC, MP3) stays. |
 | Source filters | Keywords to accept or reject for a single source, enabled per row. |
 | Watched folders | The .torrent and .magnet files found in the given folders are **downloaded** and added to the session automatically (recursive, delete after). |
 

@@ -523,6 +523,15 @@ onda che non sono in libreria, raggruppate per serie e per stagione:
   stagione. Le puntate per cui non c'è nessun risultato e che nessuna release
   copre restano fuori. Il lavoro prosegue in background, così non devi aspettare
   ogni collegamento.
+- **Cerca versioni migliori**, nella pagina della serie, sta in cima a ogni
+  stagione che ha già puntate in archivio. Cerca tutte le puntate della
+  stagione, anche quelle che hai, e per ognuna in archivio mostra solo le copie
+  che la sostituirebbero, con le stesse regole del ciclo automatico (risoluzione,
+  sorgente, HDR, audio, scarto minimo di punteggio): serve, per esempio, per una
+  stagione presa tutta a 480p. I risultati compaiono dentro la stagione;
+  **Aggiungi le versioni migliori** mette in scarico la copia migliore di ogni
+  puntata, che all'arrivo prende il posto di quella in archivio. Le puntate
+  mancanti della stagione vengono cercate come con **Cerca mancanti**.
 - **Filtra per serie** restringe l'elenco mentre scrivi, senza ricaricare la
   pagina.
 
@@ -2626,7 +2635,7 @@ salvata** finché non li salvi.
 |---|---|
 | Feed RSS | Lista dei feed RSS da leggere a ogni ciclo (una riga per URL). Metti `#` all'inizio di una riga per escluderla senza cancellarla: `# https://…` o `#https://…`. |
 | Motori web | Motori di ricerca web usati dal gap-filling quando feed e indexer non trovano nulla. Quando un motore dà solo l'hash di una release, il magnet costruito da Gextto porta l'hash e il nome, senza tracker pubblici: un tracker scritto nel magnet viene contattato subito, mentre solo i metadati dicono se il torrent è privato (flag `private`, BEP 27) e in quel caso deve restare sui suoi tracker. La lista pubblica «best» del progetto *trackerslist* la aggiunge gx-torrent da sé, scaricata una volta al giorno, ai soli torrent pubblici quando arrivano i metadati. **Testa motori** verifica le scelte spuntate in quel momento: il risultato elenca ogni motore con esito e motivo, ma non cambia le impostazioni — per renderle effettive premi **Salva**. |
-| Filtri contenuto esclusi | Le release che contengono queste parole o script (es. [porno]) vengono escluse. |
+| Filtri contenuto esclusi | Le release che contengono queste parole o script (es. [porno]) vengono escluse. *Musica (mp3, flac, wav…)* toglie album e discografie musicali; un film o una puntata che nel nome indica la traccia audio (FLAC, AAC, MP3) resta. |
 | Filtri per sorgente | Parole chiave da accettare o scartare per una singola sorgente, con attivazione per riga. |
 | Cartelle osservate | I .torrent e i .magnet trovati nelle cartelle indicate vengono **scaricati** e aggiunti automaticamente alla sessione (ricorsiva, elimina dopo). |
 

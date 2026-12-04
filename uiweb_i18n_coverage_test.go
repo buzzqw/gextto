@@ -37,7 +37,7 @@ var i18nAllowlist = map[string]bool{
 	"Gextto (JSON firmato)": true,
 	// Prometheus-style name filters: bracketed language/kind tags.
 	"[arabo]": true, "[cirillico]": true, "[cjk]": true, "[ebraico]": true,
-	"[non-latino]": true, "[porno]": true, "[thai]": true,
+	"[non-latino]": true, "[porno]": true, "[thai]": true, "[musica]": true,
 	// BCP-47 language codes (values of the interface-language selector).
 	"de-DE": true, "en-GB": true, "en-US": true, "es-ES": true, "fr-FR": true,
 	"ja-JP": true, "ko-KR": true, "pt-BR": true, "pt-PT": true, "ru-RU": true,

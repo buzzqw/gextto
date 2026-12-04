@@ -345,6 +345,9 @@ func trashRoot(cfg *Config) string {
 // at its deadline and gets the partial answer, while the background job goes on
 // to the end.
 type missingSearchOutcome struct {
+	// UpgradeSeason is the season of a search for better versions; zero for
+	// the missing-episode search.
+	UpgradeSeason int64
 	Results       []gh2EpisodeResult
 	Gaps          [][2]int64
 	TotalMissing  int
@@ -363,7 +366,17 @@ type missingSearchOutcome struct {
 // cancel button. Only the gaps whose search actually ran are marked as
 // searched, so an interrupted pass does not push them behind the deep interval.
 func searchMissingEpisodes(ctx context.Context, s *AppState, cfg *Config, series *SeriesConfig, progress missingSearchProgress) missingSearchOutcome {
-	outcome := missingSearchOutcome{}
+	return searchSeriesEpisodes(ctx, s, cfg, series, 0, progress)
+}
+
+// searchSeriesEpisodes is searchMissingEpisodes and, with upgradeSeason above
+// zero, the search for better versions of one season: every episode of it,
+// the ones already in the library too. An episode in hand only lists the
+// copies that would replace it by the same upgrade rules the cycle applies
+// (resolution, source, HDR, audio, the minimum score gap); a missing one of
+// that season lists what it would list in the missing search.
+func searchSeriesEpisodes(ctx context.Context, s *AppState, cfg *Config, series *SeriesConfig, upgradeSeason int64, progress missingSearchProgress) missingSearchOutcome {
+	outcome := missingSearchOutcome{UpgradeSeason: upgradeSeason}
 	// A newly added series may not have season counts yet. Populate them before
 	// calculating gaps so the first manual search does not misleadingly report
 	// zero episodes just because the background refresh has not run.
@@ -390,7 +403,20 @@ func searchMissingEpisodes(ctx context.Context, s *AppState, cfg *Config, series
 		if !SeasonAllowedForScan(series.Seasons, gap[0]) {
 			continue
 		}
+		if upgradeSeason > 0 && gap[0] != upgradeSeason {
+			continue
+		}
 		gaps = append(gaps, gap)
+	}
+	// The episodes already in the library: in the search for better versions
+	// they are searched too, and each keeps only what beats its copy.
+	owned := map[[2]int64]models.ArchiveQuality{}
+	if upgradeSeason > 0 {
+		for key, held := range s.db.SeriesQualityIndex(series.Name, upgradeSeason, cfg).Best {
+			owned[key] = held
+			gaps = append(gaps, key)
+		}
+		sort.Slice(gaps, func(i, j int) bool { return gaps[i][1] < gaps[j][1] })
 	}
 	outcome.Gaps = gaps
 	outcome.TotalMissing = len(gaps)
@@ -452,6 +478,9 @@ func searchMissingEpisodes(ctx context.Context, s *AppState, cfg *Config, series
 	accepted := make([][]episodeSource, len(gaps))
 	for index := range gaps {
 		accepted[index] = finalizeEpisodeSearchResults(perGap[index], cfg, series)
+		if held, ok := owned[gaps[index]]; ok {
+			accepted[index] = betterThanOwned(accepted[index], held, cfg)
+		}
 	}
 	// Nothing usable from the torrent plane for some gaps: ask eD2k/Kad too, on
 	// the same explicit switch as the automatic fallback. The check uses the
@@ -473,7 +502,7 @@ func searchMissingEpisodes(ctx context.Context, s *AppState, cfg *Config, series
 			}
 			needsFallback := false
 			for index := range gaps {
-				if gaps[index][0] == season && len(accepted[index]) == 0 {
+				if _, inHand := owned[gaps[index]]; !inHand && gaps[index][0] == season && len(accepted[index]) == 0 {
 					needsFallback = true
 					break
 				}
@@ -490,7 +519,7 @@ func searchMissingEpisodes(ctx context.Context, s *AppState, cfg *Config, series
 				continue
 			}
 			for index, candidateGap := range gaps {
-				if candidateGap[0] != season || len(accepted[index]) != 0 {
+				if _, inHand := owned[candidateGap]; inHand || candidateGap[0] != season || len(accepted[index]) != 0 {
 					continue
 				}
 				for _, release := range candidates {
@@ -505,7 +534,8 @@ func searchMissingEpisodes(ctx context.Context, s *AppState, cfg *Config, series
 	for index, gap := range gaps {
 		season, episode := gap[0], gap[1]
 		listed := accepted[index]
-		if len(listed) == 0 {
+		_, inHand := owned[gap]
+		if len(listed) == 0 && !inHand {
 			// Nothing within the profile: show the copies in the right language
 			// that miss only the resolution, marked, exactly as the cycle would
 			// take them for this episode.
@@ -562,7 +592,7 @@ func searchMissingEpisodes(ctx context.Context, s *AppState, cfg *Config, series
 		}
 	}
 	for index, gap := range gaps {
-		if !searchedGaps[index] {
+		if _, inHand := owned[gap]; inHand || !searchedGaps[index] {
 			continue
 		}
 		_ = s.db.MarkGapSearched(series.Name, gap[0], gap[1])
@@ -575,7 +605,16 @@ func searchMissingEpisodes(ctx context.Context, s *AppState, cfg *Config, series
 		}
 	}
 	outcome.Complete = !cancelled && outcome.Searched == len(gaps)
-	if cancelled {
+	if upgradeSeason > 0 {
+		what := fmt.Sprintf("better versions of %s season %d", series.Name, upgradeSeason)
+		if cancelled {
+			logging.Info(fmt.Sprintf("🔎 Search for %s stopped early: %s for %d of %d episodes",
+				what, countLabel(len(results), "result", "results"), outcome.Searched, len(gaps)))
+		} else {
+			logging.Info(fmt.Sprintf("🔎 Search for %s: %s for %s",
+				what, countLabel(len(results), "result", "results"), countLabel(len(gaps), "episode", "episodes")))
+		}
+	} else if cancelled {
 		logging.Info(fmt.Sprintf("🔎 Search for the missing episodes of %s stopped early: %s for %d of %d episodes",
 			series.Name, countLabel(len(results), "result", "results"), outcome.Searched, len(gaps)))
 	} else {
@@ -629,4 +668,19 @@ func withSearchStages(ctx context.Context, report func(string)) context.Context 
 		return ctx
 	}
 	return context.WithValue(ctx, searchStageContextKey{}, report)
+}
+
+// betterThanOwned keeps the sources that would replace the copy in the
+// library: the upgrade rules of the acquisition cycle, with its minimum score
+// gap. A copy of the same quality, or a worse one, is not a better version.
+func betterThanOwned(sources []episodeSource, owned models.ArchiveQuality, cfg *Config) []episodeSource {
+	kept := sources[:0:0]
+	for _, source := range sources {
+		release := source.Release
+		quality := release.Quality
+		if upgradeReasonWith(&quality, &owned.Quality, cfg.ReleaseScore(&release), owned.Score, cfg.UpgradeMinScoreDiff, cfg.Settings) != "" {
+			kept = append(kept, source)
+		}
+	}
+	return kept
 }

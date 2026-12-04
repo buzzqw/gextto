@@ -637,6 +637,20 @@ var adultFilterKeywords = []string{
 
 var adultFilterRe = utils.MustCachedRegex(`\b(` + strings.Join(adultFilterKeywords, "|") + `)\b`)
 
+// musicFilterRe recognises a music release for the `[musica]` content filter:
+// an audio format or bitrate, a sample depth, a discography.
+var musicFilterRe = utils.MustCachedRegex(`\b(mp3|flac|wav|wave|ogg|m4a|alac|ape|aiff|wma|dsd|dsf|(?:128|192|256|320) ?kbps|(?:16|24) ?bits?|discography|discografia|discographie)\b`)
+
+// musicFilterVideoRe marks a video release. Video names carry their audio
+// track (`BluRay 1080p FLAC 5.1`, `WEB-DL AAC`): with one of these words the
+// release is a film or an episode, never music, and `[musica]` lets it pass.
+var musicFilterVideoRe = utils.MustCachedRegex(`\b(\d{3,4}p|4k|uhd|x26[45]|h ?26[45]|hevc|avc|xvid|divx|av1|bluray|bdrip|brrip|web ?dl|webrip|web|hdtv|dvdrip|dvd|remux|mkv|mp4|avi|s\d{1,2}e\d{1,3}|s\d{1,2}|\d{1,2}x\d{2})\b`)
+
+// isMusicRelease is the `[musica]` content filter on a normalised title.
+func isMusicRelease(normalized string) bool {
+	return musicFilterRe.MatchString(normalized) && !musicFilterVideoRe.MatchString(normalized)
+}
+
 var titleIsBlacklistedReplacer = strings.NewReplacer(".", " ", "_", " ", "-", " ")
 
 // legacy blacklist semantics: exclude when a pattern matches the title as a word.
@@ -676,6 +690,12 @@ func titleIsContentFiltered(title string, filters []string) bool {
 				if unicode.IsLetter(character) && int64(character) > 0x024F {
 					return true
 				}
+			}
+			continue
+		}
+		if filter == "[musica]" || filter == "[music]" {
+			if isMusicRelease(normalized) {
+				return true
 			}
 			continue
 		}

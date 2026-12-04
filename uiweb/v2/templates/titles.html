@@ -72,6 +72,15 @@
         {{range .SeasonGroups}}
         <details class="season-block" open>
           <summary><strong><span>{{tr "Stagione"}}</span> {{tr .Season}}</strong> <small class="muted">{{.Owned}}/{{.Total}} <span>{{tr "archiviati"}}</span></small> {{if .Total}}{{template "v2_pbar" (dict "Done" .Owned "Total" .Total "Percent" .Percent)}}{{end}}</summary>
+          {{if .Owned}}
+          <form class="toolbar v2-season-upgrade" hx-post="/series/gaps/search" hx-target="#v2-gap-result-series-s{{.Season}}" hx-swap="innerHTML" hx-disabled-elt="find button[type=submit]">
+            <input type="hidden" name="series" value="{{$.Name}}" />
+            <input type="hidden" name="slot" value="series-s{{.Season}}" />
+            <input type="hidden" name="season" value="{{.Season}}" />
+            <button class="btn sm" type="submit" {{trTitle "Cerca in background tutte le puntate di questa stagione, anche quelle che hai già: per quelle in archivio mostra solo le copie che la sostituirebbero (risoluzione, sorgente, HDR, audio o punteggio migliori). Non scarica nulla da solo."}}>{{tr "Cerca versioni migliori"}}</button>
+          </form>
+          <div id="v2-gap-result-series-s{{.Season}}" class="v2-gap-result" role="status" aria-live="polite"></div>
+          {{end}}
           <div class="table-wrap"><table class="data-table series-episodes">
             <caption class="sr-only"><span>{{tr "Episodi della stagione"}}</span> {{tr .Season}}</caption>
             <thead><tr><th scope="col">{{tr "S"}}</th><th scope="col">{{tr "E"}}</th><th scope="col">{{tr "Titolo"}}</th><th scope="col">{{tr "Stato"}}</th><th scope="col">{{tr "Qualità"}}</th><th scope="col">{{tr "Dimensione"}}</th><th scope="col">{{tr "Azioni"}}</th></tr></thead>

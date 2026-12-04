@@ -329,6 +329,7 @@ var uiContentFilterOptions = []uiCheckboxOption{
 	{Value: "[ebraico]", Label: "Ebraico"},
 	{Value: "[thai]", Label: "Thai"},
 	{Value: "[porno]", Label: "Porno / contenuti per adulti"},
+	{Value: "[musica]", Label: "Musica (mp3, flac, wav…)"},
 }
 
 // uiListField describes one column of a structured list editor.

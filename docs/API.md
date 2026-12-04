@@ -124,7 +124,7 @@ change. `/ui` is not served. For operational checks use
 | POST | `/subtitles/apply` | SSR/HTMX confirmed subtitle apply; with torrent_hash and file_index it answers with the active-torrent result fragment instead of the modal |
 | POST | `/subtitles/test` | SSR/HTMX provider check using the values currently in the settings form, without saving |
 | POST | `/subtitles/test` | SSR/HTMX provider connection check using the values in the settings form, without saving them |
-| POST | `/series/gaps/search` | Series → Missing tab: start the background search of every missing episode of one series (form field series) |
+| POST | `/series/gaps/search` | Series → Missing tab: start the background search of every missing episode of one series (form field series); with the form field season, the search for better versions of that season from the series page: every episode, the archived ones keeping only the copies that would replace them |
 | GET | `/series/gaps/search/status` | Series → Missing tab: progress or result of that search (form field job) |
 | POST | `/series/gaps/search/cancel` | Series → Missing tab: cancel that search (form field job) |
 | POST | `/series/gaps/download-best` | Series → Missing tab: queue the best copy of every missing episode the search found, as a background job (form field job) |

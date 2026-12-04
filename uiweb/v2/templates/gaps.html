@@ -79,25 +79,25 @@
     <button class="btn sm" type="submit" {{trTitle "Ferma la ricerca in corso"}}>{{tr "Annulla"}}</button>
   </form>
 </div>
-{{else if .Error}}<p class="err">{{tr .Error}}</p>{{else if not .Episodes}}<p class="ok">{{tr "Nessuna puntata mancante da cercare."}}</p>{{else}}
+{{else if .Error}}<p class="err">{{tr .Error}}</p>{{else if not .Episodes}}<p class="ok">{{if .Season}}{{tr "Nessuna puntata da cercare in questa stagione."}}{{else}}{{tr "Nessuna puntata mancante da cercare."}}{{end}}</p>{{else}}
 <p class="ok"><span>{{tr "Risultati:"}}</span> {{.Results}} · <span>{{tr "Puntate cercate:"}}</span> {{.Episodes}}.</p>
 {{if .Sources.Results}}
 <div class="toolbar v2-gap-best">
   <form method="post" action="/series/gaps/download-best" hx-post="/series/gaps/download-best" hx-swap="none" hx-disabled-elt="find button[type=submit]">
     <input type="hidden" name="job" value="{{.JobID}}" />
-    <button class="btn sm primary" type="submit" {{trTitle "Aggiunge ai download la copia migliore di ogni puntata trovata: prima il punteggio più alto, poi più seed. Una release che copre più puntate viene aggiunta una volta sola."}}>{{tr "Aggiungi le migliori puntate mancanti"}}</button>
+    {{if .Season}}<button class="btn sm primary" type="submit" {{trTitle "Aggiunge ai download la copia migliore trovata per ogni puntata: quando arriva prende il posto di quella in archivio. Una release che copre più puntate viene aggiunta una volta sola."}}>{{tr "Aggiungi le versioni migliori"}}</button>{{else}}<button class="btn sm primary" type="submit" {{trTitle "Aggiunge ai download la copia migliore di ogni puntata trovata: prima il punteggio più alto, poi più seed. Una release che copre più puntate viene aggiunta una volta sola."}}>{{tr "Aggiungi le migliori puntate mancanti"}}</button>{{end}}
   </form>
 </div>
 {{template "v2_sources_rows" .Sources}}
 <p class="hint"><span>{{tr "Nessun download automatico: scegli un risultato e premi «Scarica», oppure aggiungi in un colpo solo le copie migliori."}}</span></p>
-{{else}}<p class="muted">{{tr "Nessun risultato trovato."}}</p>{{end}}
+{{else if .Season}}<p class="muted">{{tr "Nessuna versione migliore di quelle che hai."}}</p>{{else}}<p class="muted">{{tr "Nessun risultato trovato."}}</p>{{end}}
 {{end}}
 {{end}}
 
 {{define "v2_gap_download_best_result"}}
 <div id="v2-toast-region" hx-swap-oob="innerHTML">
   <div class="v2-toast{{if .Error}} error{{end}}" role="status">
-    <strong>{{tr "Download"}}</strong><span>{{if .Error}}{{tr .Message}}{{else if .Episodes}}{{tr "Aggiunta delle migliori puntate mancanti avviata: %d download per %s." .Added .Episodes}}{{else}}{{tr "Aggiunta delle migliori puntate mancanti avviata: %d download." .Added}}{{end}}</span>
+    <strong>{{tr "Download"}}</strong><span>{{if .Error}}{{tr .Message}}{{else if .Upgrade}}{{if .Episodes}}{{tr "Aggiunta delle versioni migliori avviata: %d download per %s." .Added .Episodes}}{{else}}{{tr "Aggiunta delle versioni migliori avviata: %d download." .Added}}{{end}}{{else if .Episodes}}{{tr "Aggiunta delle migliori puntate mancanti avviata: %d download per %s." .Added .Episodes}}{{else}}{{tr "Aggiunta delle migliori puntate mancanti avviata: %d download." .Added}}{{end}}</span>
   </div>
 </div>
 {{end}}
