@@ -4,6 +4,7 @@ package torrent
 
 import (
 	"path/filepath"
+	"slices"
 
 	"github.com/buzzqw/gextto/internal/gxcore/internal/bitfield"
 	"github.com/buzzqw/gextto/internal/gxcore/internal/metainfo"
@@ -379,10 +380,43 @@ func (t *torrent) resetCompletionIfWantedMissing() {
 	if t.completed && !t.wantedComplete() {
 		t.setCompleted(false)
 		t.completeC = make(chan struct{})
+		// The peers that had nothing for us were remembered as "both seeds"
+		// and skipped as dial candidates: now that pieces are wanted again
+		// they are exactly who we are looking for, so the memory goes with
+		// the completion it was built on. It is keyed by address, and a whole
+		// address is too broad a sacrifice for a judgement made while the
+		// torrent was a seed.
+		clear(t.seedPeerIPs)
 		// Interest was frozen while complete: rebuild it now that we need
 		// pieces again (for example after the selection grew).
 		t.refreshInterest()
 	}
+}
+
+// reopenForGrownSelection re-evaluates completion when the selection changed
+// while the torrent was stopped. The skip mask and the wanted-piece counter
+// are cached from the previous selection: a selection that grew changes both,
+// and trusting the cache would keep the torrent reading as a seed until
+// allocation rebuilds it. In that window the peers that connect are told we
+// are a seed, they are closed as "both seeds" and their addresses are
+// remembered as such, so the download that is about to start has nobody left
+// to ask (a file reselected after a completed subset stayed stuck at the
+// percentage it had). Called from start, before any peer can join, and only
+// for a completed torrent: a download in progress has nothing to reopen, and a
+// restart with the same selection, a recheck included, keeps reading as it
+// did.
+func (t *torrent) reopenForGrownSelection() {
+	if !t.completed {
+		return
+	}
+	fresh := t.skippedPieces(t.skippedInfoFiles())
+	if t.selectionMaskSet && slices.Equal(fresh, t.selectionMask) {
+		t.resetCompletionIfWantedMissing()
+		return
+	}
+	t.selectionMask, t.selectionMaskSet = fresh, true
+	t.wantedMissing, t.wantedCountValid = 0, false
+	t.resetCompletionIfWantedMissing()
 }
 
 // selectedBytes returns the size of the wanted pieces and how much of it is

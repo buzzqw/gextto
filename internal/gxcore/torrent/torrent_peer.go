@@ -213,8 +213,9 @@ func (t *torrent) dialAddresses() {
 }
 
 // nextDialAddress pops the next candidate worth a dial: the ones we are
-// already connected to and the seeds that already answered "both seeds" are
-// skipped without consuming budget. nil when the pool has nothing left.
+// already connected to are skipped without consuming budget, and so are the
+// seeds that already answered "both seeds" while we are one — the memory goes
+// with the seeding, and a torrent that needs pieces again must knock on them.
 func (t *torrent) nextDialAddress() (*net.TCPAddr, peersource.Source) {
 	for {
 		addr, src := t.addrList.Pop()
@@ -225,7 +226,7 @@ func (t *torrent) nextDialAddress() (*net.TCPAddr, peersource.Source) {
 		if _, ok := t.connectedPeerIPs[ip]; ok {
 			continue
 		}
-		if _, ok := t.seedPeerIPs[ip]; ok {
+		if _, ok := t.seedPeerIPs[ip]; ok && t.completed {
 			continue
 		}
 		return addr, src

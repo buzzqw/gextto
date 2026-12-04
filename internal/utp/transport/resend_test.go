@@ -170,6 +170,9 @@ func TestAdaptiveRTOBacksOffOnTimeouts(t *testing.T) {
 	}
 	defer s.CloseNow()
 	c := s.newConn(&net.UDPAddr{IP: net.ParseIP("203.0.113.9"), Port: 51413})
+	// The backoff is about an established connection losing packets: before the
+	// handshake the RTO stays put (see TestAnUnansweredSynKeepsTheInitialRTO).
+	c.synAcked = true
 	// A 50 ms sample pins the base RTO to [100, 200] ms, so each backoff step
 	// has a disjoint range to assert on.
 	c.addLatency(50 * time.Millisecond)

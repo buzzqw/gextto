@@ -85,7 +85,8 @@ func TestSeedingTorrentQueuesTrackerPeers(t *testing.T) {
 }
 
 // TestNextDialAddressSkipsKnownSeeds: the peers that already answered "both
-// seeds" are not knocked on again, and a connected IP is not dialed twice.
+// seeds" are not knocked on again while we are one, and a connected IP is not
+// dialed twice.
 func TestNextDialAddressSkipsKnownSeeds(t *testing.T) {
 	tr := dialTestTorrent(true, 0)
 	tr.addrList.Push(testAddrs("10.2.0.1", "10.2.0.2", "10.2.0.3"), peersource.Tracker)
@@ -98,5 +99,19 @@ func TestNextDialAddressSkipsKnownSeeds(t *testing.T) {
 	}
 	if addr, _ := tr.nextDialAddress(); addr != nil {
 		t.Fatalf("next dial after the pool = %v, want nil", addr)
+	}
+}
+
+// TestNextDialAddressKnocksOnAFormerSeedWhenPiecesAreWanted: the "both seeds"
+// memory is about seeding. A peer that had nothing for us then is a full seed
+// now, which is exactly who a torrent that needs pieces must dial.
+func TestNextDialAddressKnocksOnAFormerSeedWhenPiecesAreWanted(t *testing.T) {
+	tr := dialTestTorrent(false, 0)
+	tr.addrList.Push(testAddrs("10.2.0.9"), peersource.Tracker)
+	tr.seedPeerIPs["10.2.0.9"] = struct{}{}
+
+	addr, _ := tr.nextDialAddress()
+	if addr == nil || addr.IP.String() != "10.2.0.9" {
+		t.Fatalf("next dial = %v, want the address the torrent needs pieces from", addr)
 	}
 }

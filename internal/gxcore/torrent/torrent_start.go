@@ -42,8 +42,9 @@ func (t *torrent) start() {
 	t.downloadSpeed = metrics.NewMeter()
 	t.uploadSpeed = metrics.NewMeter()
 	// A grown selection reopens a completed torrent before peers arrive
-	// (they are ignored while it reads as completed).
-	t.resetCompletionIfWantedMissing()
+	// (they are ignored while it reads as completed). The selection caches
+	// describe the files of the previous run, so they go first.
+	t.reopenForGrownSelection()
 
 	if t.info() == nil {
 		t.addFixedPeers()

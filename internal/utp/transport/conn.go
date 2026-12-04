@@ -460,8 +460,16 @@ func (c *Conn) resendTimeout() time.Duration {
 
 // noteRTOTimeout is the feedback for the adaptive RTO: it doubles the backoff,
 // capped at maxRTOBackoff. Called from send.timeoutResend under c.mu.
+//
+// Before the handshake completes there is nothing to be patient with: no
+// sample, no established peer, no congestion to relieve. A SYN lost on the
+// way — a dial over a lossy path, or a socket that dropped the datagram —
+// must be retried at the RTO the connection started with. Applying the
+// backoff to it made one lost packet a nine-second dial and four a dial that
+// never finished, which is how a healthy loopback handshake ended up timing
+// out under load.
 func (c *Conn) noteRTOTimeout() {
-	if !adaptiveRTO.Load() {
+	if !adaptiveRTO.Load() || !c.synAcked {
 		return
 	}
 	switch {

@@ -1909,7 +1909,11 @@ and *Incoming DHT queries* rows of the engine page (`dht_good_nodes`,
     retried with growing patience while a link that delivers again returns to
     the measured RTT. On the silent-peer harness the backoff halves the resends.
     A healthy connection never timeout-resends, so its RTO is
-    unchanged.
+    unchanged. The backoff starts with the handshake: before it an unanswered
+    SYN is retried at the initial RTO, because there is no congestion to relieve
+    yet and a dial over a lossy path must cost one interval per lost packet, not
+    a growing one (four lost SYN used to take the dial past ten seconds and the
+    peer was lost until the next announce).
   - **The receive window follows the datagram buffer.** The UDP socket asks
     the system for 4 MiB (`SetSocketBuffers`; what the kernel granted is read
     back, shown with `-debug` and reported at WARNING when it is less than
@@ -2066,6 +2070,12 @@ qBittorrent-compatible API uses its 0/1/6/7 scale.
   partfile.
 - Progress, size and completion refer only to the chosen files:
   gextto receives "complete" when those are ready.
+- Completion is re-evaluated against the selection the torrent has when it
+  starts: a file selected again on a completed torrent is not read as a seed
+  while the allocation rebuilds the mask, and the addresses remembered as
+  "both seeds" are forgotten, because those peers are who the download needs.
+  A restart with the same selection, a recheck included, keeps reading as it
+  did.
 - Changing **which** files are excluded stops the torrent for a moment, moves the
   affected files between `parts` and the destination and starts it again; changing **only
   the priority levels** (in the same downloaded files) is instead applied to the
@@ -2805,8 +2815,10 @@ to knock: a completed torrent keeps the peers a tracker returns and dials up to
 instead of zero, and an emptied candidate pool does not switch the announce to
 its eager interval. A peer that answers with a full bitfield is closed at once
 (`closeIfBothSeeds`) and remembered in `seedPeerIPs`, so the same seed is not
-dialed twice; a peer that shows interest stays and is served. A downloading
-torrent keeps the session's `MaxPeerDial`.
+dialed twice; a peer that shows interest stays and is served. The memory is
+about seeding: it is cleared when a grown selection wants pieces again (see
+*File selection and priorities*), so a former seed is dialed like any other
+candidate. A downloading torrent keeps the session's `MaxPeerDial`.
 
 ## Magnets and the metadata budget
 A magnet has no file list until a peer answers it, and while it waits it is a
