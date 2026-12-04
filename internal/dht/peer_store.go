@@ -87,6 +87,41 @@ func (p *peerContactsSet) putSeed(peerContact string, seed bool) bool {
 
 // removeAt deletes a contact by slice position, moving the last one into its
 // place and fixing both the index and the rotation point.
+// maxPeersPerV6Prefix bounds how many contacts of one info hash may share an
+// IPv6 /56. A write token only proves that the announcer receives at its
+// address, and one host receives on every address of its prefix: without the
+// bound a single network fills the whole list (MaxInfoHashPeers) and pushes
+// every real peer out. The same rule and value as libtorrent.
+const maxPeersPerV6Prefix = 16
+
+// v6PrefixLen is a /56 in bytes of a compact IPv6 contact (16 + 2 bytes).
+const v6PrefixLen = 7
+
+// makeRoomInV6Prefix drops one contact of peerContact's /56 when that
+// prefix already holds maxPeersPerV6Prefix contacts, so a new announce from it
+// replaces one of its own instead of growing the list.
+func (p *peerContactsSet) makeRoomInV6Prefix(peerContact string) {
+	if len(peerContact) != 18 {
+		return
+	}
+	if _, ok := p.index[peerContact]; ok {
+		return
+	}
+	prefix := peerContact[:v6PrefixLen]
+	oldest, n := -1, 0
+	for i, c := range p.contacts {
+		if len(c.addr) == 18 && c.addr[:v6PrefixLen] == prefix {
+			if oldest < 0 {
+				oldest = i
+			}
+			n++
+		}
+	}
+	if n >= maxPeersPerV6Prefix {
+		p.removeAt(oldest)
+	}
+}
+
 func (p *peerContactsSet) removeAt(i int) string {
 	last := len(p.contacts) - 1
 	removed := p.contacts[i].addr
@@ -285,6 +320,7 @@ func (h *peerStore) addContact(ih InfoHash, peerContact string, seed bool) bool 
 		var okType bool
 		peers, okType = p.(*peerContactsSet)
 		if okType && peers != nil {
+			peers.makeRoomInV6Prefix(peerContact)
 			if peers.Size() >= h.maxInfoHashPeers {
 				if _, ok := peers.index[peerContact]; ok {
 					return false
