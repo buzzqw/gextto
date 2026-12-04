@@ -1697,6 +1697,13 @@ separato; non c'è nulla da installare.
   UDP è forse chiusa sul router). La pagina **Statistiche** del demone mostra
   anche la tabella dei nodi per distanza, i client rifiutati e lo stato della
   lista di tracker.
+- **Richieste e annunci** (riga delle statistiche del motore, e due righe
+  della pagina **Statistiche** del demone): la **latenza delle richieste** è
+  il tempo medio recente che una richiesta di un blocco aspetta i suoi dati;
+  un valore alto (secondi) indica peer lenti o carichi, non la tua linea. Gli
+  **annunci in coda** sono gli annunci ai tracker che aspettano il loro turno:
+  gx-torrent distanzia quelli verso uno stesso tracker, e il numero resta
+  vicino a zero salvo quando molti torrent annunciano insieme.
 
 Se il motore non riesce a restare in piedi (6 avvii anomali in 10 minuti),
 Gextto passa da solo a qBittorrent-nox e, come ultima risorsa, a uno stato di

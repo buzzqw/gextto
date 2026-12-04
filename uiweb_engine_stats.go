@@ -243,6 +243,10 @@ func uiGxEngineStats(engine TorrentEngine) uiEngineStats {
 		logging.HumanRate(engineNum(session, "disk_read_rate")), logging.HumanRate(engineNum(session, "disk_write_rate")),
 		logging.HumanBytesI64(engineNum(session, "read_cache_bytes")), engineNum(session, "read_cache_hit_percent"),
 		logging.HumanBytesI64(engineNum(session, "write_cache_bytes"))), false)
+	if _, ok := session["request_latency_ms"]; ok {
+		add("Richieste e annunci", engineParts("latenza delle richieste %s · annunci in coda %d",
+			fmt.Sprintf("%d ms", engineNum(session, "request_latency_ms")), engineNum(session, "queued_announces")), false)
+	}
 	add("Totali sessione", engineParts("scaricati %s · inviati %s · overhead protocollo %s · peer connessi %d",
 		logging.HumanBytesI64(engineNum(session, "bytes_downloaded")), logging.HumanBytesI64(engineNum(session, "bytes_uploaded")),
 		logging.HumanBytesI64(engineNum(session, "protocol_overhead_bytes")), engineNum(stats, "peers")), false)

@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -29,6 +30,9 @@ const (
 
 // Pacer is a token bucket per tracker host, safe for concurrent use.
 type Pacer struct {
+	// queued counts the announces waiting for their host's next token.
+	queued atomic.Int64
+
 	mu    sync.Mutex
 	gates map[string]*pacerGate
 	rate  float64 // tokens per second
@@ -56,6 +60,12 @@ func (p *Pacer) Wait(ctx context.Context, host string) error {
 	if p == nil {
 		return nil
 	}
+	queued := false
+	defer func() {
+		if queued {
+			p.queued.Add(-1)
+		}
+	}()
 	for {
 		p.mu.Lock()
 		gate := p.gates[host]
@@ -73,6 +83,10 @@ func (p *Pacer) Wait(ctx context.Context, host string) error {
 		}
 		wait := time.Duration((1 - gate.tokens) / p.rate * float64(time.Second))
 		p.mu.Unlock()
+		if !queued {
+			queued = true
+			p.queued.Add(1)
+		}
 		if wait < time.Millisecond {
 			wait = time.Millisecond
 		}
@@ -84,6 +98,16 @@ func (p *Pacer) Wait(ctx context.Context, host string) error {
 			return ctx.Err()
 		}
 	}
+}
+
+// Queued is how many announces are waiting for their tracker host's next
+// turn: qBittorrent's "queued tracker announces". It stays near zero unless
+// many torrents announce to one tracker at once.
+func (p *Pacer) Queued() int {
+	if p == nil {
+		return 0
+	}
+	return int(p.queued.Load())
 }
 
 // AnnounceHost is the pacing key of an announce URL: the host and port,

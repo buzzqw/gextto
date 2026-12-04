@@ -85,6 +85,9 @@ func (t *torrent) absorbBlock(pe *peer.Peer, pd *piecedownloader.PieceDownloader
 		t.logDuplicateBlock(pe, msg, "received not requested block index: %d begin: %d length: %d")
 		return false
 	case nil:
+		if t.session != nil {
+			t.session.noteRequestLatency(pd.Latency())
+		}
 		return false
 	default:
 		pe.Logger().Error(err)

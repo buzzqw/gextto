@@ -1,6 +1,8 @@
 package piecedownloader
 
 import (
+	"time"
+
 	"errors"
 
 	"github.com/buzzqw/gextto/internal/gxcore/internal/bufferpool"
@@ -40,6 +42,15 @@ type PieceDownloader struct {
 	remaining []uint32            // unrequested begins, in piece order
 	pending   map[uint32]struct{} // in-flight begins
 	done      map[uint32]struct{} // received begins
+
+	// One block at a time is timed from request to arrival: probeBegin is
+	// its offset (valid while probing), probeAt when it was requested.
+	// Timing every block cost a clock read per request and per arrival on
+	// the hottest path; a sample per round trip tells the same story.
+	probing    bool
+	probeBegin uint32
+	probeAt    time.Time
+	latency    time.Duration
 }
 
 // Peer abstracts the connection a piece is fetched from.
@@ -106,6 +117,7 @@ func (d *PieceDownloader) Choked() {
 		delete(d.pending, begin)
 		d.remaining = append(d.remaining, begin)
 	}
+	d.probing = false
 }
 
 // GotBlock stores one received block, validating map membership, size,
@@ -124,7 +136,20 @@ func (d *PieceDownloader) GotBlock(begin uint32, data []byte) error {
 		return ErrBlockNotRequested
 	}
 	delete(d.pending, begin)
+	if d.probing && begin == d.probeBegin {
+		d.latency = time.Since(d.probeAt)
+		d.probing = false
+	}
 	return nil
+}
+
+// Latency is the request-to-arrival time of the last timed block, or zero
+// when the block GotBlock just stored was not the timed one. The caller reads
+// it right after GotBlock; it is reset on read.
+func (d *PieceDownloader) Latency() time.Duration {
+	l := d.latency
+	d.latency = 0
+	return l
 }
 
 // Prefill marks the block at begin as already present, copying data into the
@@ -160,6 +185,9 @@ func (d *PieceDownloader) Rejected(begin, length uint32) bool {
 	}
 	delete(d.pending, begin)
 	d.remaining = append(d.remaining, begin)
+	if d.probing && begin == d.probeBegin {
+		d.probing = false
+	}
 	return true
 }
 
@@ -193,6 +221,9 @@ func (d *PieceDownloader) RequestBlocks(queueLength int) int {
 		}
 		d.remaining = d.remaining[1:]
 		d.pending[begin] = struct{}{}
+		if !d.probing {
+			d.probing, d.probeBegin, d.probeAt = true, begin, time.Now()
+		}
 		requested++
 	}
 	return requested

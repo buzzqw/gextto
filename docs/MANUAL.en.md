@@ -1671,6 +1671,13 @@ process; there is nothing to install.
   port may be closed on the router). The daemon's **Statistics** page also
   shows the node table by distance, the clients refused and the state of the
   tracker list.
+- **Requests and announces** (a row of the engine statistics, and two rows of
+  the daemon's **Statistics** page): the **request latency** is the recent
+  average time a block request waits for its data; a high figure (seconds)
+  points to slow or busy peers, not to your line. The **queued announces** are
+  the tracker announces waiting for their turn: gx-torrent spaces out the ones
+  to the same tracker, and the number stays near zero unless many torrents
+  announce together.
 
 If the engine cannot stay up (6 abnormal starts in 10 minutes), Gextto switches
 by itself to qBittorrent-nox and, as a last resort, to a recovery state with

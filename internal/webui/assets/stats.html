@@ -128,6 +128,8 @@ main.page{max-width:1080px}
         <div class="row"><span>{{tr "Proxy"}}</span><strong id="v-proxy">—</strong></div>
         <div class="row"><span>{{tr "IP filter rules"}}</span><strong id="v-ipfilter">—</strong></div>
         <div class="row"><span>{{tr "Connections the filter refused"}}</span><strong id="v-ipfilter-blocked">—</strong></div>
+        <div class="row" title="{{tr "Recent average time a block request waits for its data: a high figure points to slow or busy peers, not to your line"}}"><span>{{tr "Request latency"}}</span><strong id="v-req-latency">—</strong></div>
+        <div class="row" title="{{tr "Tracker announces waiting for their turn: gx-torrent spaces out the announces to one tracker so it is not flooded"}}"><span>{{tr "Queued tracker announces"}}</span><strong id="v-queued-announces">—</strong></div>
       </div>
     </section>
 
@@ -243,6 +245,9 @@ main.page{max-width:1080px}
     $('v-proxy').textContent = onoff(s.proxy);
     $('v-ipfilter').textContent = (s.ip_filter_rules || 0).toLocaleString();
     $('v-ipfilter-blocked').textContent = ((s.session || {}).blocked_connections || 0).toLocaleString();
+    var lat = (s.session || {}).request_latency_ms || 0;
+    $('v-req-latency').textContent = lat > 0 ? lat.toLocaleString() + ' ms' : '—';
+    $('v-queued-announces').textContent = ((s.session || {}).queued_announces || 0).toLocaleString();
 
     $('v-adl').textContent = (s.active_downloads || 0) + ' / ' + (s.active_limit || 0);
     $('v-aseed').textContent = (s.active_seeds || 0) + ' / ' + (s.active_limit || 0);

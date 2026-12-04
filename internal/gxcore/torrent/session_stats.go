@@ -58,6 +58,13 @@ type SessionStats struct {
 	// BlockListRecency is the time since the last filter update.
 	BlockListRecency time.Duration
 
+	// QueuedAnnounces counts the tracker announces waiting for their host's
+	// turn (qBittorrent's "queued tracker announces").
+	QueuedAnnounces int
+	// RequestLatency is the recent average time a block request waits for its
+	// data: high values point to slow or overloaded peers, not to the line.
+	RequestLatency time.Duration
+
 	// ReadCacheObjects counts the cached blocks (sized by ReadCacheBlockSize).
 	ReadCacheObjects int
 	// ReadCacheSize is the cached bytes.
@@ -143,6 +150,8 @@ func (s *Session) Stats() SessionStats {
 	out.ExternalPieces = externalPiecesTotal.Load()
 	out.MergedBytes = mergedBytesTotal.Load()
 	out.MergedPartialPieces = partialSourcePieces.Load()
+	out.QueuedAnnounces = s.trackerPacer.Queued()
+	out.RequestLatency = time.Duration(s.requestLatency.Load())
 	out.UTP = s.utpSocket != nil
 	if s.utpSocket != nil {
 		ust := s.utpSocket.Stats()
@@ -306,4 +315,25 @@ func (s *Session) DHTView() *dht.TableView {
 		return nil
 	}
 	return dht.View()
+}
+
+// noteRequestLatency folds one block's request-to-arrival time into the
+// session average: an exponential average with weight 1/64, so one slow block
+// moves it little and a change of peers shows within seconds at full speed.
+// Run loops of different torrents call it at once: compare-and-swap keeps it
+// lock-free.
+func (s *Session) noteRequestLatency(d time.Duration) {
+	if d <= 0 {
+		return
+	}
+	for {
+		old := s.requestLatency.Load()
+		next := int64(d)
+		if old > 0 {
+			next = old + (int64(d)-old)/64
+		}
+		if s.requestLatency.CompareAndSwap(old, next) {
+			return
+		}
+	}
 }

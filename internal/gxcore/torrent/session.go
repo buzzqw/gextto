@@ -104,6 +104,9 @@ type Session struct {
 	// start. blockedSince and lastBlockLog pace the line that reports them, so
 	// a busy swarm cannot write one line per blocked peer.
 	blockedConnections atomic.Int64
+	// requestLatency is the moving average of block request latency, in
+	// nanoseconds (noteRequestLatency).
+	requestLatency atomic.Int64
 	blockedSince       atomic.Int64
 	mBlockedLog        sync.Mutex
 	lastBlockLog       time.Time
