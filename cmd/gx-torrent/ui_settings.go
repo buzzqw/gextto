@@ -227,6 +227,13 @@ func (d *Daemon) handleUISettings(w http.ResponseWriter, r *http.Request) {
 	store.Set(recheckOnCompleteKey, strconv.FormatBool(formBool(r, "recheck-on-complete")))
 	if r.FormValue("metadata-form") == "1" {
 		store.Set(metadataEpisodesKey, strconv.FormatBool(formBool(r, "metadata-episodes")))
+		store.Set(wantedExcludeCinemaKey, strconv.FormatBool(formBool(r, wantedExcludeCinemaKey)))
+		if hours := formInt(r, wantedDeadHoursKey, wantedDeadHoursDefault); hours >= 0 && hours <= 720 {
+			store.Set(wantedDeadHoursKey, strconv.FormatInt(hours, 10))
+		}
+		if days := formInt(r, wantedMissingDaysKey, wantedMissingDaysDefault); days >= 0 && days <= 365 {
+			store.Set(wantedMissingDaysKey, strconv.FormatInt(days, 10))
+		}
 	}
 	if layout, ok := torrent.ParseContentLayout(r.FormValue("content-layout")); ok {
 		store.Set(contentLayoutKey, layout)
@@ -300,7 +307,8 @@ func (d *Daemon) handleUISettings(w http.ResponseWriter, r *http.Request) {
 		format = "json"
 	}
 	store.Set(notifyFormatKey, format)
-	for _, key := range []string{notifyOnCompleteKey, notifyOnFeedMatchKey, notifyOnFeedErrorKey} {
+	for _, key := range []string{notifyOnCompleteKey, notifyOnFeedMatchKey, notifyOnFeedErrorKey,
+		notifyOnWantedAddedKey, notifyOnWantedUpgradedKey, notifyOnWantedDeadKey, notifyOnWantedMissingKey} {
 		store.Set(key, strconv.FormatBool(formBool(r, key)))
 	}
 	store.Set("ipfilter-trackers", strconv.FormatBool(formBool(r, "ipfilter-trackers")))
@@ -638,6 +646,9 @@ func (d *Daemon) renderSettings(w http.ResponseWriter, r *http.Request, errKey s
 	repl("EXPORT_DIR", get("export-dir"))
 	repl("EXPORT_FIN_DIR", get("export-dir-fin"))
 	repl("METADATA_EPISODES_ON", checkedIf(d.metadataEpisodesEnabled()))
+	repl("WANTED_EXCLUDE_CINEMA_ON", checkedIf(d.wantedExcludeCinema()))
+	repl("WANTED_DEAD_HOURS", strconv.Itoa(d.wantedDeadHours()))
+	repl("WANTED_MISSING_DAYS", strconv.Itoa(d.wantedMissingDays()))
 	repl("POSTPROCESS_MOVE", get(postProcessMoveKey))
 	repl("POSTPROCESS_MOVE_CATEGORY", checkedIf(boolSetting(postProcessMoveCategoryKey)))
 	repl("POSTPROCESS_RUN", get(postProcessRunKey))
@@ -754,6 +765,10 @@ func (d *Daemon) renderSettings(w http.ResponseWriter, r *http.Request, errKey s
 	repl("NOTIFY_ON_COMPLETE", checkedIf(d.notifyEventOn("download_complete")))
 	repl("NOTIFY_ON_MATCH", checkedIf(d.notifyEventOn("feed_match")))
 	repl("NOTIFY_ON_ERROR", checkedIf(d.notifyEventOn("feed_error")))
+	repl("NOTIFY_ON_WANTED_ADDED", checkedIf(d.notifyEventOn("wanted_added")))
+	repl("NOTIFY_ON_WANTED_UPGRADED", checkedIf(d.notifyEventOn("wanted_upgraded")))
+	repl("NOTIFY_ON_WANTED_DEAD", checkedIf(d.notifyEventOn("wanted_dead")))
+	repl("NOTIFY_ON_WANTED_MISSING", checkedIf(d.notifyEventOn("wanted_missing")))
 	formatLabels := map[string]string{"json": uiTr(lang, "Generic JSON"), "discord": "Discord", "slack": "Slack", "gotify": "Gotify", "ntfy": "ntfy", "pushover": "Pushover"}
 	var formats strings.Builder
 	selectedFormat := store.Get(notifyFormatKey, "json")

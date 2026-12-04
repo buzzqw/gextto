@@ -315,7 +315,9 @@ un'alternativa in Go puro a `qbittorrent-nox` o `transmission-daemon`:
   di Gextto resta il sottoinsieme più piccolo per le estensioni del browser.
 - **Web UI completa**: temi chiaro e scuro, 24 colonne personalizzabili, gestione categorie,
   filtri tag, cassetto dei dettagli (peer, mappa pezzi, file), anteprima magnet, drag-and-drop e schede per mobile.
-- **Automazione e RSS**: pagina dedicata *Serie e film*, motore di regole RSS con filtri PASS/FAIL
+- **Automazione e RSS**: pagina dedicata *Serie e film* che prende la release migliore e più sana,
+  sostituisce i download che non partono, salta le registrazioni in sala, elenca le prossime uscite
+  con un calendario da abbonare e notifica ogni presa; motore di regole RSS con filtri PASS/FAIL
   ordinati e archivio locale dei feed.
 - **Prometheus ed eventi**: espone `/api/v1/metrics` per Grafana/Home Assistant e `/api/v1/events`
   per integrazioni Node-RED o script da shell.

@@ -37,6 +37,9 @@ const (
 	verdictQuality  = "Quality does not match"
 	verdictExcluded = "Excluded term"
 	verdictOther    = "Another title"
+	verdictCinema   = "Cinema recording"
+	verdictDead     = "Refused: it did not download"
+	verdictNotAired = "Episode not aired yet"
 )
 
 // wantedVerdict is the first reason a release is not taken for w, or one of
@@ -126,10 +129,12 @@ func (d *Daemon) handleUIWantedPreview(w http.ResponseWriter, r *http.Request) {
 		Language: q.Get("language"), Subtitles: q.Get("subtitles"), Quality: q.Get("quality"), Exclude: q.Get("exclude"),
 		EpisodeFilter: q.Get("episode_filter"), Category: q.Get("category"), SavePath: q.Get("savepath"),
 	}
+	savedIndex := -1
 	if raw := strings.TrimSpace(q.Get("index")); raw != "" {
 		list := d.wantedList()
 		if index, err := parseFormIndex(raw); err == nil && index >= 0 && index < len(list) {
 			entry = list[index]
+			savedIndex = index
 		}
 	}
 	// The dialog has one quality control, the profile: resolve it here, or the
@@ -165,10 +170,13 @@ func (d *Daemon) handleUIWantedPreview(w http.ResponseWriter, r *http.Request) {
 		Title   string `json:"title"`
 		Size    int64  `json:"size,omitempty"`
 		Seeders int    `json:"seeders,omitempty"`
+		Quality string `json:"quality,omitempty"`
+		Source  string `json:"source,omitempty"`
 		Episode string `json:"episode,omitempty"`
 		Verdict string `json:"verdict"`
 		Take    bool   `json:"take,omitempty"`
 		Magnet  string `json:"download,omitempty"`
+		rank    releaseRank
 	}
 	out := map[string]any{"releases": []release{}, "total": 0}
 	text := titleSearchText(entry.Name)
@@ -230,12 +238,25 @@ func (d *Daemon) handleUIWantedPreview(w http.ResponseWriter, r *http.Request) {
 		if verdict == verdictOther {
 			continue
 		}
+		// The checks the automatic take makes beyond the title's own filters.
+		if verdict == verdictTake {
+			switch {
+			case d.wantedNotAiredYet(entry, ep.season, ep.episode, now):
+				verdict = verdictNotAired
+			case d.wantedReleaseBlocked(entry.Name, item):
+				verdict = verdictDead
+			case d.wantedRefusesCinema(entry, item.Title):
+				verdict = verdictCinema
+			}
+		}
 		counts[verdict]++
 		take := verdict == verdictTake
 		if take {
 			willTake[ep] = true
 		}
-		rel := release{Title: item.Title, Size: item.Size, Seeders: item.Seeders, Verdict: verdict, Take: take, Magnet: item.Download()}
+		quality, _ := rss.QualityRank(item.Title)
+		rel := release{Title: item.Title, Size: item.Size, Seeders: item.Seeders, Quality: quality, Source: item.Source,
+			Verdict: verdict, Take: take, Magnet: item.Download(), rank: wantedReleaseRank(item)}
 		if ep.season >= 0 {
 			if ep.episode == 0 {
 				rel.Episode = fmt.Sprintf("S%02d pack", ep.season)
@@ -245,7 +266,8 @@ func (d *Daemon) handleUIWantedPreview(w http.ResponseWriter, r *http.Request) {
 		}
 		releases = append(releases, rel)
 	}
-	// What would be taken first, then the rest by verdict and title.
+	// What would be taken first, then the rest; inside each group the best
+	// release first, in the order the automatic take would pick them.
 	rank := func(v string) int {
 		switch v {
 		case verdictTake:
@@ -258,6 +280,9 @@ func (d *Daemon) handleUIWantedPreview(w http.ResponseWriter, r *http.Request) {
 	sort.SliceStable(releases, func(i, j int) bool {
 		if a, b := rank(releases[i].Verdict), rank(releases[j].Verdict); a != b {
 			return a < b
+		}
+		if releases[i].rank != releases[j].rank {
+			return releases[i].rank.better(releases[j].rank)
 		}
 		return releases[i].Title < releases[j].Title
 	})
@@ -313,6 +338,9 @@ func (d *Daemon) handleUIWantedPreview(w http.ResponseWriter, r *http.Request) {
 		"category": entry.Category, "savepath": entry.SavePath,
 		"live": live, "indexers": indexers, "indexer_error": indexerError,
 		"season": season, "episode": episode,
+		// index is set for a saved title: its releases are taken through
+		// /ui/wanted-grab, which books them in the title's episode list.
+		"index": savedIndex,
 	})
 }
 
@@ -361,4 +389,70 @@ func (d *Daemon) wantedLedgerEpisodes(w wantedEntry) []wantedEpisode {
 		}
 	}
 	return out
+}
+
+// handleUIWantedGrab takes one release of a saved wanted title by hand, from
+// the release list: it is added with the title's category and folder and
+// booked in the title's episode list like an automatic take, so the episode
+// counts as downloaded and the notification goes out. A release the filters
+// turn away can be taken too: the operator chose it. Taking a release of an
+// episode already taken replaces the previous download (its files are kept).
+func (d *Daemon) handleUIWantedGrab(w http.ResponseWriter, r *http.Request) {
+	if d.opts.Mode != ModeStandalone || d.opts.Settings == nil {
+		http.NotFound(w, r)
+		return
+	}
+	if !d.uiAuthorized(w, r) || !d.uiSameOrigin(w, r) {
+		return
+	}
+	_ = r.ParseForm()
+	lang := d.uiLang(r)
+	reply := func(ok bool, msg string) {
+		writeJSON(w, http.StatusOK, map[string]any{"ok": ok, "msg": uiTr(lang, msg)})
+	}
+	list := d.wantedList()
+	index, err := parseFormIndex(r.FormValue("index"))
+	if err != nil || index < 0 || index >= len(list) {
+		reply(false, "The wanted title does not exist anymore.")
+		return
+	}
+	entry := list[index]
+	title := strings.TrimSpace(r.FormValue("title"))
+	source := strings.TrimSpace(r.FormValue("source"))
+	if title == "" || source == "" {
+		reply(false, "The release has nothing to download.")
+		return
+	}
+	item := rss.Item{Title: title}
+	if strings.HasPrefix(strings.ToLower(source), "magnet:") {
+		item.Magnet = source
+	} else {
+		item.Link = source
+	}
+	season, episode := wantedItemEpisode(entry, title)
+	if entry.kind() != "movie" && season < 0 {
+		reply(false, "The release has no episode number, so it cannot be booked for this series.")
+		return
+	}
+	replace := d.wantedTaken(entry.Name, season, episode)
+	action := rss.Action{SavePath: strings.TrimSpace(entry.SavePath), Category: strings.TrimSpace(entry.Category)}
+	newly, hash, err := d.addFeedItemHash(item, action)
+	if err != nil {
+		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "msg": uiTr(lang, "Cannot add the release:") + " " + err.Error()})
+		return
+	}
+	if !newly {
+		reply(false, "This release is already in the client.")
+		return
+	}
+	if replace {
+		d.dropUpgradedTorrent(entry, season, episode, hash)
+	}
+	d.recordWantedGot(entry, season, episode, item, hash, replace, "manual")
+	d.mu.Lock()
+	if d.dirty {
+		d.saveLocked()
+	}
+	d.mu.Unlock()
+	reply(true, "Release added and booked for the title.")
 }

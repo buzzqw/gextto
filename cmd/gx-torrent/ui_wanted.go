@@ -150,6 +150,8 @@ type wantedEpisodeView struct {
 	Hash     string  `json:"hash,omitempty"`
 	Name     string  `json:"name,omitempty"`
 	Progress float64 `json:"progress,omitempty"`
+	// Air is the air date from the real episode list (YYYY-MM-DD).
+	Air string `json:"air,omitempty"`
 }
 
 // wantedEpisodeViews lists the known episodes of a wanted title, ordered by
@@ -219,6 +221,14 @@ func (d *Daemon) wantedEpisodeViews(w wantedEntry) []wantedEpisodeView {
 		}
 		return keys[i][1] < keys[j][1]
 	})
+	airs := map[[2]int]string{}
+	if d.metadataEpisodesEnabled() && w.kind() != "movie" {
+		for _, e := range d.wantedMetadataFor(w.Name).Episodes {
+			if at, ok := episodeAirTime(e); ok {
+				airs[[2]int{e.Season, e.Number}] = at.Local().Format("2006-01-02")
+			}
+		}
+	}
 	out := make([]wantedEpisodeView, 0, len(keys))
 	for _, k := range keys {
 		state := states[k]
@@ -227,6 +237,7 @@ func (d *Daemon) wantedEpisodeViews(w wantedEntry) []wantedEpisodeView {
 			Episode: k[1],
 			Have:    state == wantedEpisodeDownloaded,
 			State:   state,
+			Air:     airs[k],
 		}
 		if media, ok := mediaByKey[k]; ok {
 			view.Hash = media.Hash
@@ -391,6 +402,7 @@ func (d *Daemon) renderWanted(w http.ResponseWriter, r *http.Request, errKey str
 		"WANTEDPAUSED":      strconv.Itoa(pausedCount),
 		"PROFILE_OPTIONS":   template.HTML(d.wantedProfileOptions(lang, "")),
 		"WANTEDROWS":        template.HTML(d.uiWantedRowsHTML(lang)),
+		"WANTEDUPCOMING":    template.HTML(d.uiWantedUpcomingHTML(lang)),
 		"ERROR":             errorHTML,
 	})
 }

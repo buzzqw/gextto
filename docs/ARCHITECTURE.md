@@ -324,6 +324,7 @@ one.
 | `optimize.go` | one-click optimisation (queue, cache, bandwidth) and measured peak status. |
 | `ui_browse.go` | server-side folder picker. |
 | `ui_wanted.go` | Wanted page: item cards, status badges and episode manager modal. |
+| `wanted_pick.go`, `wanted_dead.go`, `wanted_calendar.go` | Series & movies: which release is taken (swarm, quality, proper, seeders), cinema recordings refused, dead downloads replaced and their releases refused, long-missing episodes notified, air dates, coming episodes and the iCalendar feed. |
 | `diskguard.go` | free space guard: unfinished downloads pause before the disk fills up. |
 | `autospeed.go` | standalone ping/latency auto-speed (anti-bufferbloat) upload bandwidth regulation. |
 | `latency_guard.go`, `line_usage.go`, `autotune_peaks.go` | managed Auto speed: Google/Cloudflare RTT probes, ramp/cut controller, optional user line maxima, router counters as diagnostics, peak recording for the tuning. |

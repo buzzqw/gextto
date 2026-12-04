@@ -1209,8 +1209,8 @@ feeds alone.
 (*Settings → Library → Quality profiles*): a named set of accepted resolutions
 (360p … 2160p) and an optional **cutoff**. It is the only quality control — the
 dialog has no plain quality field — and a title without a profile accepts any
-quality. The profile decides the match; when a batch of releases carries several accepted
-qualities the best one is taken. With a cutoff, an episode already downloaded at
+quality. The profile decides the match; when several accepted releases of the same
+episode are available the best one is taken (see *Which release is taken*). With a cutoff, an episode already downloaded at
 a lower quality is upgraded when a better release appears, until the cutoff is
 reached. The upgrade is **non-destructive**: the new torrent is added and the
 old one leaves the session, but its files stay on disk. A title without a
@@ -1267,7 +1267,57 @@ The episode manager searches **one episode**: with a season and an episode typed
 *Search this episode* opens the same list scoped to it (`GET
 /ui/wanted-preview?index=N&season=S&episode=E&live=1`), which queries the
 indexers for `Title SxxEyy` and keeps only that episode, so the release of a
-single missing episode is picked without wading through the series.
+single missing episode is picked without wading through the series. The same
+search opens from the episode grid: every missing episode carries a **⌕**
+button. Each release shows its quality, size, seeders and source, ordered as
+the automatic take would pick them. For a saved title the release taken by hand
+goes through `POST /ui/wanted-grab` (`index`, `title`, `source`): it is added
+with the title's category and folder and **booked in the title's episode
+list** like an automatic take, so the episode counts as downloaded and the
+notification goes out. A release the filters turn away carries **Add anyway**:
+the operator chose it. Taking a release of an episode already taken replaces
+the previous download (its files stay on disk).
+
+**Which release is taken.** When several releases of the same episode (or of a
+movie) match, the feeds, the gap search and the release list rank them the same
+way: first a **healthy swarm** (at least 3 seeders), then the **quality**, then
+a **PROPER/REPACK** over the original, then more seeders. Seeders 0 means *not
+reported* as often as *none* (an RSS feed carries no swarm data), so it is not
+treated as dead. Before, the first release the indexer listed was taken, even a
+720p with two seeders next to a 1080p with hundreds.
+
+**Dead downloads are replaced.** A download a title took that receives nothing
+for **12 hours** (*Settings → Series and movies*, `wanted-dead-hours`, 0 =
+never; time spent paused, queued, checking or moving does not count) is removed
+**with its partial data**, its release is **refused** for the title (by name
+and info-hash, for 30 days, verdict *Refused: it did not download* in the
+release list), the episode goes back to missing and the searches run at the
+next cycle instead of waiting their interval, so another release is taken.
+
+**Cinema recordings.** A movie is never taken from a copy filmed or captured in
+a cinema (`CAM`, `HDCAM`, `TS`, `HDTS`, `TELESYNC`, `TC`, `HDTC`, `TELECINE`,
+`PDVD`): the tags are looked for after the year of the release name, so a
+title that contains one of those words is not mistaken for one. *Skip cinema
+recordings of movies* (`wanted-exclude-cinema`, on by default) turns it off;
+the release list shows the verdict *Cinema recording*.
+
+**Air dates and the calendar.** With the real episode list on, a release of an
+episode that airs more than a day from now is a fake and is not taken (verdict
+*Episode not aired yet*); the episode grid shows each air date. **Coming
+episodes**, under the titles, lists the episodes of the wanted series airing in
+the next two weeks, and links an **iCalendar feed**
+(`GET /ui/wanted-calendar.ics?key=…`: the last 30 days and the next 90, one
+all-day event per episode) for a calendar app. The `key` opens it without a
+login, because a calendar app cannot log in: **New calendar address**
+(`POST /ui/wanted-calendar-key`) replaces it, and the old link stops working.
+
+**Notifications.** On the channels of the settings page, each one with its own
+switch: *Series and movies: added* (an episode or movie taken, with the
+release), *quality upgrade*, *dead download replaced* and *episodes still
+missing* (one notification per title, once per episode, after
+`wanted-missing-notify-days`, 7 by default, 0 = never). *Feed added torrents*
+now lists only what the rules added, so a take is not notified twice. Event
+names: `wanted_added`, `wanted_upgraded`, `wanted_dead`, `wanted_missing`.
 
 The daemon, at every cycle, reads the **archive** for every title and turns the
 matching material into downloads. The **indexers** are queried only for the

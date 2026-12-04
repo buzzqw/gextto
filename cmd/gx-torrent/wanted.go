@@ -385,6 +385,12 @@ func (d *Daemon) pollWantedLocked(ctx context.Context, onlyName string) wantedPo
 		return wantedPollResult{OK: true}
 	}
 	now := time.Now()
+	if onlyName == "" {
+		// Dead downloads go first: the episode is missing again in time for
+		// this same cycle's searches to take another release.
+		d.replaceDeadWanted(wanteds, now)
+		d.pruneWantedBlocked(wanteds, now)
+	}
 	var (
 		checked       int
 		addedCount    int
@@ -442,6 +448,9 @@ func (d *Daemon) pollWantedLocked(ctx context.Context, onlyName string) wantedPo
 				d.markWantedGap(w.Name, now)
 			}
 		}
+	}
+	if onlyName == "" {
+		d.notifyWantedMissing(wanteds, now)
 	}
 	d.mu.Lock()
 	if d.dirty {
@@ -1063,13 +1072,10 @@ func (d *Daemon) applyWanted(now time.Time, feedName string, items []rss.Item) (
 	}
 	added := 0
 	var addedTitles []string
-	// Best quality first: a profile with several accepted qualities takes the
-	// best release in the batch, not whichever appeared first.
-	sort.SliceStable(items, func(i, j int) bool {
-		_, ri := rss.QualityRank(items[i].Title)
-		_, rj := rss.QualityRank(items[j].Title)
-		return ri > rj
-	})
+	// Best release first (healthy swarm, quality, proper, seeders): when a
+	// batch holds several copies of an episode, the first one taken is the
+	// best one, not whichever the feed listed first.
+	sortWantedItems(items)
 	// What is already in the session, per title, read once for this batch.
 	inSession := map[string]map[wantedEpisode]bool{}
 	for _, item := range items {
@@ -1093,8 +1099,15 @@ func (d *Daemon) applyWanted(now time.Time, feedName string, items []rss.Item) (
 			if episode > 0 && d.wantedPackTaken(w, season, inSession[w.Name]) {
 				continue
 			}
+			// A release of an episode that has not aired yet is a fake.
+			if d.wantedNotAiredYet(w, season, episode, now) {
+				continue
+			}
 			d.recordWantedSeen(w, season, episode)
 			if d.feedSeen(feedName, item.GUID) || d.archive().alreadyAdded(feedName, item) {
+				continue
+			}
+			if d.wantedReleaseBlocked(w.Name, item) || d.wantedRefusesCinema(w, item.Title) {
 				continue
 			}
 			taken := d.wantedTaken(w.Name, season, episode)
@@ -1126,18 +1139,9 @@ func (d *Daemon) applyWanted(now time.Time, feedName string, items []rss.Item) (
 					d.dropUpgradedTorrent(w, season, episode, hash)
 				}
 				d.markFeedSeen(feedName, item.GUID)
-				d.recordWantedTaken(w, season, episode)
-				d.recordWantedTakenQuality(w, season, episode, item.Title)
-				d.recordWantedTakenTorrent(w, season, episode, hash)
+				d.recordWantedGot(w, season, episode, item, hash, upgrade, "feed")
 				added++
 				addedTitles = append(addedTitles, item.Title)
-				if upgrade {
-					logf("wanted %q: upgraded %s S%02dE%02d to a better release", w.Name, item.Title, season, episode)
-				} else if episode == 0 && season > 0 {
-					logf("wanted %q: added %s S%02d pack", w.Name, item.Title, season)
-				} else {
-					logf("wanted %q: added %s S%02dE%02d", w.Name, item.Title, season, episode)
-				}
 			}
 		}
 	}
@@ -1163,6 +1167,9 @@ func (d *Daemon) wantedGapSearch(ctx context.Context, now time.Time, w wantedEnt
 			d.recordWantedTaken(w, ep.season, ep.episode)
 			continue
 		}
+		if d.wantedNotAiredYet(w, ep.season, ep.episode, now) {
+			continue
+		}
 		if ctx.Err() != nil {
 			return total, addedTitles
 		}
@@ -1182,8 +1189,13 @@ func (d *Daemon) wantedGapSearch(ctx context.Context, now time.Time, w wantedEnt
 		}
 		crit := w.criteria()
 		crit.EpisodeFilter = fmt.Sprintf("%dx%02d", ep.season, ep.episode)
+		// The best release first, not the first one the indexer listed.
+		sortWantedItems(items)
 		for _, item := range items {
 			if !wantedIncludeMatch(w, item.Title) || !crit.Match(rss.Item{Title: item.Title, Freeleech: item.Freeleech, FreeleechKnown: item.FreeleechKnown}, now) {
+				continue
+			}
+			if d.wantedReleaseBlocked(w.Name, item) {
 				continue
 			}
 			if d.wantedTaken(w.Name, ep.season, ep.episode) {
@@ -1191,9 +1203,7 @@ func (d *Daemon) wantedGapSearch(ctx context.Context, now time.Time, w wantedEnt
 			}
 			action := rss.Action{SavePath: strings.TrimSpace(w.SavePath), Category: strings.TrimSpace(w.Category)}
 			if newly, hash, err := d.addFeedItemHash(item, action); err == nil && newly {
-				d.recordWantedTaken(w, ep.season, ep.episode)
-				d.recordWantedTakenQuality(w, ep.season, ep.episode, item.Title)
-				d.recordWantedTakenTorrent(w, ep.season, ep.episode, hash)
+				d.recordWantedGot(w, ep.season, ep.episode, item, hash, false, "search")
 				total++
 				addedTitles = append(addedTitles, item.Title)
 				break
@@ -1286,4 +1296,56 @@ func (d *Daemon) markWantedIndexer(name string, now time.Time) {
 	}
 	d.state.WantedSearchLast[strings.TrimSpace(name)] = now.Unix()
 	d.dirty = true
+}
+
+// wantedEpisodeLabel names an episode as the page and the notifications do:
+// S01E05, S01 for a season pack, nothing for a movie.
+func wantedEpisodeLabel(w wantedEntry, season, episode int) string {
+	switch {
+	case w.kind() == "movie" || season < 0:
+		return ""
+	case episode == 0:
+		return fmt.Sprintf("S%02d", season)
+	}
+	return fmt.Sprintf("S%02dE%02d", season, episode)
+}
+
+// recordWantedGot books a release a wanted title just took, whatever took it
+// (a feed, the gap search, the operator from the release list): the ledger,
+// its quality and torrent, the release name (for the dead-download check), a
+// log line and the notification. how is "feed", "search" or "manual".
+func (d *Daemon) recordWantedGot(w wantedEntry, season, episode int, item rss.Item, hash string, upgrade bool, how string) {
+	d.recordWantedTaken(w, season, episode)
+	d.recordWantedTakenQuality(w, season, episode, item.Title)
+	d.recordWantedTakenTorrent(w, season, episode, hash)
+	if hash = strings.ToLower(strings.TrimSpace(hash)); hash != "" {
+		d.mu.Lock()
+		if d.state.WantedRelease == nil {
+			d.state.WantedRelease = map[string]string{}
+		}
+		d.state.WantedRelease[hash] = item.Title
+		d.dirty = true
+		d.mu.Unlock()
+	}
+	label := wantedEpisodeLabel(w, season, episode)
+	where := strings.TrimSpace(w.Name)
+	if label != "" {
+		where += " " + label
+	}
+	event := "wanted_added"
+	switch {
+	case upgrade:
+		event = "wanted_upgraded"
+		logf("wanted %q: %s upgraded to a better release, %s", w.Name, where, item.Title)
+	case how == "manual":
+		logf("wanted %q: %s added by hand from %s", w.Name, where, item.Title)
+	case how == "search":
+		logf("wanted %q: %s found by the missing-episode search, %s", w.Name, where, item.Title)
+	default:
+		logf("wanted %q: %s added from %s", w.Name, where, item.Title)
+	}
+	d.notify(event, map[string]any{
+		"title": strings.TrimSpace(w.Name), "episode": label, "release": item.Title,
+		"kind": w.kind(), "how": how, "hash": hash,
+	})
 }

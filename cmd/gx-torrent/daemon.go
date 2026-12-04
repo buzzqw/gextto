@@ -223,6 +223,21 @@ type persistedState struct {
 	// by the feeds, so a monitored title is searched on the indexers every so
 	// often, not at every cycle.
 	WantedSearchLast map[string]int64 `json:"wanted_search_last,omitempty"`
+	// WantedBlocked holds, per wanted title, the releases found dead (by
+	// folded name and "btih:"+hash) with the Unix time they were refused, so
+	// the next search takes another one (wanted_dead.go).
+	WantedBlocked map[string]map[string]int64 `json:"wanted_blocked,omitempty"`
+	// WantedRelease is the release name each wanted download was taken from,
+	// by info-hash, so a dead one can be refused by the name the indexers use.
+	WantedRelease map[string]string `json:"wanted_release,omitempty"`
+	// WantedStall tracks the wanted downloads that have not moved: the bytes
+	// done and since when, by info-hash.
+	WantedStall map[string]wantedStall `json:"wanted_stall,omitempty"`
+	// WantedMissingSince is when each missing episode was first found missing
+	// ("name\x00season-episode"), and WantedMissingNotified the ones already
+	// notified, for the "missing for N days" notification.
+	WantedMissingSince    map[string]int64 `json:"wanted_missing_since,omitempty"`
+	WantedMissingNotified map[string]int64 `json:"wanted_missing_notified,omitempty"`
 }
 
 // smartEpisodes is the set of episodes already taken for one series+season, each

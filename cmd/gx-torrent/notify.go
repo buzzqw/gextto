@@ -4,7 +4,9 @@ package main
 // offer (internal/notify): Telegram, a webhook (generic JSON, Discord, Slack,
 // Gotify, ntfy, Pushover), the dedicated Discord, Slack, Gotify, ntfy and
 // Pushover channels, Apprise, e-mail and a custom script. The daemon notifies
-// completed downloads, feed matches and feed errors. The webhook URL also
+// completed downloads, feed matches and feed errors, and in standalone what
+// the Series & movies page does: an episode or movie added or upgraded, a dead
+// download replaced, episodes missing for days. The webhook URL also
 // comes from the -notify-url flag or GX_TORRENT_NOTIFY_URL; in standalone the
 // rest lives in settings.json and is edited on the settings page.
 
@@ -48,6 +50,11 @@ const (
 	notifyOnCompleteKey    = "notify-on-complete"
 	notifyOnFeedMatchKey   = "notify-on-feed-match"
 	notifyOnFeedErrorKey   = "notify-on-feed-error"
+	// The Series & movies events.
+	notifyOnWantedAddedKey    = "notify-on-wanted-added"
+	notifyOnWantedUpgradedKey = "notify-on-wanted-upgraded"
+	notifyOnWantedDeadKey     = "notify-on-wanted-dead"
+	notifyOnWantedMissingKey  = "notify-on-wanted-missing"
 )
 
 // notifyURL returns the configured webhook, or "" when it is off. The flag
@@ -102,6 +109,14 @@ func (d *Daemon) notifyEventOn(event string) bool {
 		key = notifyOnFeedMatchKey
 	case "feed_error":
 		key = notifyOnFeedErrorKey
+	case "wanted_added":
+		key = notifyOnWantedAddedKey
+	case "wanted_upgraded":
+		key = notifyOnWantedUpgradedKey
+	case "wanted_dead":
+		key = notifyOnWantedDeadKey
+	case "wanted_missing":
+		key = notifyOnWantedMissingKey
 	}
 	if key == "" || d.opts.Settings == nil {
 		return true
@@ -128,10 +143,27 @@ func notifyText(event string, fields map[string]any) string {
 			text += fmt.Sprintf(" (%v)", title)
 		}
 		return text
+	case "wanted_added":
+		return fmt.Sprintf("🎬 %s: %v", wantedNotifyWhere(fields), fields["release"])
+	case "wanted_upgraded":
+		return fmt.Sprintf("⬆️ %s upgraded: %v", wantedNotifyWhere(fields), fields["release"])
+	case "wanted_dead":
+		return fmt.Sprintf("♻️ %s: %v received nothing for %v hours; removed, another release will be looked for", wantedNotifyWhere(fields), fields["release"], fields["hours"])
+	case "wanted_missing":
+		return fmt.Sprintf("🔎 %v: %v still missing after %v days", fields["title"], fields["episodes"], fields["days"])
 	case "test":
 		return "🔔 gx-torrent: test notification"
 	}
 	return event
+}
+
+// wantedNotifyWhere is "Title S01E02" (or the title alone for a movie).
+func wantedNotifyWhere(fields map[string]any) string {
+	where := fmt.Sprint(fields["title"])
+	if ep, _ := fields["episode"].(string); ep != "" {
+		where += " " + ep
+	}
+	return where
 }
 
 // notifyTitle is the short subject some channels show on their own (the
@@ -144,6 +176,14 @@ func notifyTitle(event string, fields map[string]any) string {
 		return fmt.Sprintf("Feed %v: %v torrent(s) added", fields["feed"], fields["added"])
 	case "feed_error":
 		return fmt.Sprintf("Feed %v: error", fields["feed"])
+	case "wanted_added":
+		return "Added: " + wantedNotifyWhere(fields)
+	case "wanted_upgraded":
+		return "Upgraded: " + wantedNotifyWhere(fields)
+	case "wanted_dead":
+		return "Replaced a dead download: " + wantedNotifyWhere(fields)
+	case "wanted_missing":
+		return fmt.Sprintf("Still missing: %v", fields["title"])
 	case "test":
 		return "gx-torrent: test notification"
 	}

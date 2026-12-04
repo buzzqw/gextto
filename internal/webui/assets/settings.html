@@ -180,6 +180,9 @@ h3.sub{margin:14px 0 2px;font-size:13px;color:var(--subtle);text-transform:upper
   <legend>{{tr "Series and movies"}}</legend>
   <input type="hidden" name="metadata-form" value="1">
   <label class="chk"><input type="checkbox" name="metadata-episodes" value="1"{{.METADATA_EPISODES_ON}} title="{{tr "Ask TVmaze for the complete episode list of each series, so missing episodes are known even if no release ever appeared in the feeds. The series title is sent to api.tvmaze.com."}}"> {{tr "Use TVmaze for the real episode list"}}</label>
+  <label class="chk"><input type="checkbox" name="wanted-exclude-cinema" value="1"{{.WANTED_EXCLUDE_CINEMA_ON}} title="{{tr "Movies are never taken from a copy filmed or captured in a cinema (CAM, TS, TC and their variants), whose picture and sound are poor; the better copy is waited for"}}"> {{tr "Skip cinema recordings of movies"}}</label>
+  <label>{{tr "Replace a download that does not move after (hours, 0 = never)"}}<input type="number" min="0" max="720" name="wanted-dead-hours" value="{{.WANTED_DEAD_HOURS}}" title="{{tr "A download taken by Series and movies that receives nothing for this many hours (paused and queued time excluded) is removed with its partial data, its release is refused and another one is looked for"}}"></label>
+  <label>{{tr "Notify an episode still missing after (days, 0 = never)"}}<input type="number" min="0" max="365" name="wanted-missing-notify-days" value="{{.WANTED_MISSING_DAYS}}" title="{{tr "When an episode of a wanted series stays missing this many days, one notification lists it, once; useful to notice a release that never comes"}}"></label>
   <p class="muted">{{tr "The public TVmaze API needs no key. It tells gx-torrent which episodes exist and when they aired, so a series is not limited to what the feeds happened to show. Turn it off to keep the title on this machine only."}}</p>
 </fieldset>
 <fieldset>
@@ -282,7 +285,11 @@ h3.sub{margin:14px 0 2px;font-size:13px;color:var(--subtle);text-transform:upper
   <div class="days" role="group" aria-labelledby="notify-events-label">
     <span id="notify-events-label" class="days-label">{{tr "Events"}}</span>
     <label class="chk"><input type="checkbox" name="notify-on-complete" value="1"{{.NOTIFY_ON_COMPLETE}} title="{{tr "Notify when a download finishes"}}"> {{tr "Download complete"}}</label>
-    <label class="chk"><input type="checkbox" name="notify-on-feed-match" value="1"{{.NOTIFY_ON_MATCH}} title="{{tr "Notify when a feed rule or a wanted title adds torrents"}}"> {{tr "Feed added torrents"}}</label>
+    <label class="chk"><input type="checkbox" name="notify-on-feed-match" value="1"{{.NOTIFY_ON_MATCH}} title="{{tr "Notify when a feed rule adds torrents; what Series and movies takes has its own notifications"}}"> {{tr "Feed added torrents"}}</label>
+    <label class="chk"><input type="checkbox" name="notify-on-wanted-added" value="1"{{.NOTIFY_ON_WANTED_ADDED}} title="{{tr "Notify each episode or movie Series and movies adds, with the release it chose"}}"> {{tr "Series and movies: added"}}</label>
+    <label class="chk"><input type="checkbox" name="notify-on-wanted-upgraded" value="1"{{.NOTIFY_ON_WANTED_UPGRADED}} title="{{tr "Notify when a better release replaces an episode already taken, up to the cutoff of the quality profile"}}"> {{tr "Series and movies: quality upgrade"}}</label>
+    <label class="chk"><input type="checkbox" name="notify-on-wanted-dead" value="1"{{.NOTIFY_ON_WANTED_DEAD}} title="{{tr "Notify when a download that never moved is removed and another release is looked for"}}"> {{tr "Series and movies: dead download replaced"}}</label>
+    <label class="chk"><input type="checkbox" name="notify-on-wanted-missing" value="1"{{.NOTIFY_ON_WANTED_MISSING}} title="{{tr "Notify the episodes still missing after the days set in Series and movies"}}"> {{tr "Series and movies: episodes still missing"}}</label>
     <label class="chk"><input type="checkbox" name="notify-on-feed-error" value="1"{{.NOTIFY_ON_ERROR}} title="{{tr "Notify when a feed cannot be read"}}"> {{tr "Feed error"}}</label>
   </div>
   <h3 class="sub">{{tr "Telegram"}}</h3>

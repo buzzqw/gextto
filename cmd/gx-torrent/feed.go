@@ -307,9 +307,11 @@ func (d *Daemon) pollFeedsOnlyDetailed(only string) feedPollResult {
 		// so the rules below only see what no title claimed: one release, one
 		// decision, with the title's quality profile and episode list in charge.
 		now := time.Now()
-		wantedAdded, wantedTitles := d.applyWanted(now, name, items)
+		// Each take of a title is notified on its own (wanted_added), so the
+		// feed notification lists only what the rules added.
+		wantedAdded, _ := d.applyWanted(now, name, items)
 		added := wantedAdded
-		addedTitles := append([]string(nil), wantedTitles...)
+		var addedTitles []string
 		rules := d.rules()
 		if feedTakesEverything(rules, feed, name) {
 			archiveOnly = append(archiveOnly, name)
@@ -375,7 +377,9 @@ func (d *Daemon) pollFeedsOnlyDetailed(only string) feedPollResult {
 		status.Added = added
 		if added > 0 {
 			logf("feed %s: added %d torrent(s)", name, added)
-			d.notify("feed_match", map[string]any{"feed": name, "added": added, "titles": addedTitles})
+			if len(addedTitles) > 0 {
+				d.notify("feed_match", map[string]any{"feed": name, "added": len(addedTitles), "titles": addedTitles})
+			}
 		}
 		d.setFeedStatus(status)
 	}

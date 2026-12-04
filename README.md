@@ -315,8 +315,10 @@ serving as a pure-Go alternative to `qbittorrent-nox` or `transmission-daemon`:
   own `/api/v2` remains the smaller browser-extension subset.
 - **Rich Web UI**: Dark and light themes, 24 customizable columns, category manager, tag filters,
   detail drawer (peers, piece map, files), magnet preview, drag-and-drop, and mobile-friendly cards.
-- **Automation & RSS**: Dedicated *Series & movies* status page, rule-based RSS engine with PASS/FAIL
-  filters, and local feed archive.
+- **Automation & RSS**: Dedicated *Series & movies* page that takes the healthiest best release,
+  replaces downloads that never start, skips cinema recordings, lists the coming episodes with a
+  calendar feed and notifies every take; rule-based RSS engine with PASS/FAIL filters, and local
+  feed archive.
 - **Prometheus & Events**: Exposes `/api/v1/metrics` for Grafana/Home Assistant and `/api/v1/events`
   for Node-RED or shell integrations.
 - **Platforms**: Linux x86_64/aarch64 (systemd unit, Dockerfile) and a native Windows service (amd64/arm64).
