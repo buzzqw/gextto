@@ -1560,7 +1560,11 @@ RPC server is disabled.
   page (and `-client-identity` in managed mode) can announce a preset instead:
   qBittorrent, Transmission, Rain or anacrolix/torrent, with an optional
   version override. Only the announced strings change, not the protocol
-  behaviour. Some private trackers whitelist clients and versions; check their
+  behaviour. The 20-byte peer id is the same for peers, HTTP and UDP
+  trackers; after the prefix gx-core writes letters and digits, the
+  qBittorrent preset libtorrent's printable set, the Transmission preset
+  base-36 characters with its final check character, and the Rain and
+  anacrolix presets random bytes, as those clients do. Some private trackers whitelist clients and versions; check their
   rules, because a preset is not a guarantee of acceptance. The identity was
   checked with real Dockerized clients: qBittorrent 5.3.0 and Transmission
   4.1.3 see `gx-core 1.1.252` by default and `qBittorrent 5.2.3` with the

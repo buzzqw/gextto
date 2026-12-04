@@ -1,7 +1,6 @@
 package torrent
 
 import (
-	"crypto/rand"
 	"encoding/hex"
 	"errors"
 	"net"
@@ -575,7 +574,7 @@ func newTorrent(
 	t.setPort(port)
 	t.finishConstruction(s, cfg, info, stats)
 	n := t.copyPeerIDPrefix()
-	if _, err := rand.Read(t.peerID[n:]); err != nil {
+	if err := fillPeerIDSuffix(t.peerID[:], n); err != nil {
 		return nil, err
 	}
 	t.unchoker = unchoker.New(cfg.UnchokedPeers, cfg.OptimisticUnchokedPeers)

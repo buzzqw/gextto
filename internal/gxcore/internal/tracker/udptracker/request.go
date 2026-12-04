@@ -15,9 +15,12 @@ type transportRequest struct {
 
 var _ udpRequest = (*transportRequest)(nil)
 
-// newTransportRequest builds the announce packet for req. The key echoes in
-// the peer id tail (bytes 16:20), a convention some trackers use to match
-// replies to senders behind NAT.
+// newTransportRequest builds the announce packet for req. The key is the peer
+// id tail (bytes 16:20), the same value the HTTP announce sends as key=, so
+// every tracker sees one peer id and one key for the torrent. The tail used
+// to be overwritten with a key that was never set: UDP trackers saw a peer id
+// ending in four zero bytes, different from the one peers and HTTP trackers
+// saw, and a key of 0.
 func newTransportRequest(ctx context.Context, req tracker.AnnounceRequest, dest string, urlData string) *transportRequest {
 	request := &announceRequest{
 		InfoHash:   req.Torrent.InfoHash,
@@ -29,7 +32,7 @@ func newTransportRequest(ctx context.Context, req tracker.AnnounceRequest, dest 
 		NumWant:    int32(req.NumWant),
 		Port:       uint16(req.Torrent.Port),
 	}
-	binary.BigEndian.PutUint32(request.PeerID[16:20], request.Key)
+	request.Key = binary.BigEndian.Uint32(request.PeerID[16:20])
 	request.Action = actionAnnounce
 
 	return &transportRequest{
