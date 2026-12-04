@@ -616,6 +616,37 @@ func (d *Daemon) wantedPackTaken(w wantedEntry, season int, inSession map[wanted
 	return inSession[wantedEpisode{season: season, episode: 0}]
 }
 
+// wantedSeasonCovered reports whether a season already holds single episodes,
+// taken or in the session. A season pack covers its episodes one by one: taken
+// after them it would download those episodes a second time, so it is left out
+// and the episodes stay what the title gets. The operator can still add the
+// pack by hand from the release list.
+func (d *Daemon) wantedSeasonCovered(w wantedEntry, season int, inSession map[wantedEpisode]bool) bool {
+	d.mu.Lock()
+	eps := d.state.WantedTaken[wantedKey(w.Name, season)]
+	taken := make(map[wantedEpisode]bool, len(eps))
+	for token := range eps {
+		if episode, err := strconv.Atoi(strings.SplitN(token, "-", 2)[0]); err == nil && episode > 0 {
+			taken[wantedEpisode{season: season, episode: episode}] = true
+		}
+	}
+	d.mu.Unlock()
+	return seasonHasEpisodes(season, taken, inSession)
+}
+
+// seasonHasEpisodes reports whether the episode sets hold a single episode of
+// the season (episode 0 is the pack itself, not an episode).
+func seasonHasEpisodes(season int, sets ...map[wantedEpisode]bool) bool {
+	for _, set := range sets {
+		for ep := range set {
+			if ep.season == season && ep.episode > 0 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // setWantedTaken marks an episode as downloaded (have) or not (missing), from
 // the episode manager of the wanted page.
 func (d *Daemon) setWantedTaken(name string, season, episode int, have bool) {
@@ -1097,6 +1128,12 @@ func (d *Daemon) applyWanted(now time.Time, feedName string, items []rss.Item) (
 			// must not be downloaded as well. The set also sees a pack added
 			// earlier in this same batch, because it is updated below.
 			if episode > 0 && d.wantedPackTaken(w, season, inSession[w.Name]) {
+				continue
+			}
+			// The other direction: a pack offered for a season whose episodes
+			// were already taken (or are in the session) would download them
+			// again. Individual episodes win, the pack is left out.
+			if episode == 0 && season >= 0 && d.wantedSeasonCovered(w, season, inSession[w.Name]) {
 				continue
 			}
 			// A release of an episode that has not aired yet is a fake.

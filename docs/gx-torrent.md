@@ -1339,7 +1339,11 @@ pack** (a season marker without an episode number: `S04`, `Season 4`,
 `Stagione 4`, `COMPLETE`) belongs to its season: when the season is wanted
 it is downloaded as the whole season (episode 0 in the ledger, `S04 pack` in
 the preview), and a taken pack covers the season, so no episode of it stays
-missing. The list does
+missing. The rule holds in both directions: a pack that arrives **after**
+episodes of its season were already taken (or are in the client) is **not**
+taken, because it would download those episodes a second time — the preview
+says *The season already has episodes*, and the pack can still be added by hand
+from the release list. The list does
 not create feeds or rules: the feeds grow the archive, the wanted titles turn it
 into downloads, so language and quality apply in AND and feeds remain free for
 advanced rules.

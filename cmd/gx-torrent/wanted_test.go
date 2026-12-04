@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -623,5 +624,52 @@ func TestWantedMultiSeasonPackCoversEveryWantedSeason(t *testing.T) {
 	// A pack that covers none of the wanted seasons is still refused.
 	if w.matches("Series A S04-S06 COMPLETE 1080p", now) {
 		t.Fatal("a pack for seasons 4-6 was taken for a season 2 entry")
+	}
+}
+
+// TestWantedPackSkippedWhenEpisodesAlreadyTaken is the mirror of
+// TestWantedPackSuppressesIndividualEpisodes: a pack offered after episodes of
+// its season were taken covers what is already there, so it is not taken and
+// those episodes are not downloaded a second time.
+func TestWantedPackSkippedWhenEpisodesAlreadyTaken(t *testing.T) {
+	d := feedDaemon(t, "")
+	archiveItems(t, d, "feedA", "Show Name S01E01 1080p ITA WEB", "Show Name S01 COMPLETE 1080p ITA WEB")
+	w := wantedEntry{Name: "Show Name", Kind: "series", Seasons: "1", Quality: "1080p"}
+	if err := d.saveWanted([]wantedEntry{w}); err != nil {
+		t.Fatal(err)
+	}
+	d.recordWantedTaken(w, 1, 1)
+	d.pollWanted(context.Background())
+	time.Sleep(200 * time.Millisecond)
+	if _, ok := d.state.WantedTaken[wantedKey(w.Name, 1)]["0"]; ok {
+		t.Fatal("a season pack was taken although S01E01 was already taken")
+	}
+	if n := len(d.snapshotViews()); n != 0 {
+		t.Fatalf("session has %d torrents, want none: the pack duplicates the taken episode", n)
+	}
+}
+
+// TestWantedPackSkippedWhenSeasonIsInTheSession: an episode already in the
+// client covers its season exactly like one the title took.
+func TestWantedPackSkippedWhenSeasonIsInTheSession(t *testing.T) {
+	d := feedDaemon(t, "")
+	src := filepath.Join(t.TempDir(), "src")
+	hash, _, err := d.add(addRequest{TorrentData: makeTorrent(t, src, "Show.Name.S01E02.720p.mkv", 40_000), Destination: src, SeedRatio: -1, SeedDays: -1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitListed(t, d, hash)
+	archiveItems(t, d, "feedA", "Show Name S01 COMPLETE 1080p ITA WEB")
+	w := wantedEntry{Name: "Show Name", Kind: "series", Seasons: "1", Quality: "1080p"}
+	if err := d.saveWanted([]wantedEntry{w}); err != nil {
+		t.Fatal(err)
+	}
+	d.pollWanted(context.Background())
+	time.Sleep(200 * time.Millisecond)
+	if _, ok := d.state.WantedTaken[wantedKey(w.Name, 1)]["0"]; ok {
+		t.Fatal("a season pack was taken although S01E02 is already in the session")
+	}
+	if n := len(d.snapshotViews()); n != 1 {
+		t.Fatalf("session has %d torrents, want only the episode already there", n)
 	}
 }

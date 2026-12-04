@@ -330,3 +330,49 @@ func TestRulePreviewWarnsAboutSeveralTitles(t *testing.T) {
 		t.Fatalf("all of: total=%d titles=%v, want the two Office episodes", total, titles)
 	}
 }
+
+// TestWantedPreviewRefusesAPackOverTakenEpisodes: the preview must not promise
+// a download the automatic take refuses. A pack whose season already has an
+// episode is reported as such, not as "would be taken".
+func TestWantedPreviewRefusesAPackOverTakenEpisodes(t *testing.T) {
+	d := feedDaemon(t, "")
+	srv := httptest.NewServer(d.routes())
+	defer srv.Close()
+	archiveItems(t, d, "feedA",
+		"Show Name S01E01 1080p ITA WEB",
+		"Show Name S01 COMPLETE 1080p ITA WEB",
+	)
+	w := wantedEntry{Name: "Show Name", Kind: "series", Seasons: "1", Language: "ita", Quality: "1080p"}
+	if err := d.saveWanted([]wantedEntry{w}); err != nil {
+		t.Fatal(err)
+	}
+	d.recordWantedTaken(w, 1, 1)
+	q := url.Values{"name": {"Show Name"}, "kind": {"series"}, "seasons": {"1"}, "language": {"ita"}, "quality": {"1080p"}}
+	resp, err := http.Get(srv.URL + "/ui/wanted-preview?" + q.Encode())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var out struct {
+		Take     int `json:"take"`
+		Releases []struct {
+			Title   string `json:"title"`
+			Verdict string `json:"verdict"`
+		} `json:"releases"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{
+		"Show Name S01E01 1080p ITA WEB":       verdictTaken,
+		"Show Name S01 COMPLETE 1080p ITA WEB": verdictSeasonTaken,
+	}
+	if out.Take != 0 {
+		t.Fatalf("take=%d, want 0: the episode is taken and the pack would download it again", out.Take)
+	}
+	for _, r := range out.Releases {
+		if want[r.Title] != r.Verdict {
+			t.Errorf("%s: verdict %q, want %q", r.Title, r.Verdict, want[r.Title])
+		}
+	}
+}

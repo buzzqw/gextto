@@ -40,6 +40,9 @@ const (
 	verdictCinema   = "Cinema recording"
 	verdictDead     = "Refused: it did not download"
 	verdictNotAired = "Episode not aired yet"
+	// verdictSeasonTaken marks a season pack refused because episodes of that
+	// season were already taken: taking it would download them again.
+	verdictSeasonTaken = "The season already has episodes"
 )
 
 // wantedVerdict is the first reason a release is not taken for w, or one of
@@ -109,6 +112,11 @@ func wantedVerdict(w wantedEntry, re *regexp.Regexp, title string, now time.Time
 		return verdictTaken, ep
 	case inSession[ep]:
 		return verdictHad, ep
+	}
+	// A pack is refused when its season already holds episodes: taking it would
+	// download them a second time. The automatic take refuses it too.
+	if ep.season >= 0 && ep.episode == 0 && seasonHasEpisodes(ep.season, taken, inSession) {
+		return verdictSeasonTaken, ep
 	}
 	return verdictTake, ep
 }
