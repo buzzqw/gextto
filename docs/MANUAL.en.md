@@ -509,8 +509,12 @@ not in the library, grouped by series and season:
   list stays open after each download: you can take more than one without
   running the search again;
 - **Add the best missing episodes** appears above the results and queues the
-  best copy of every episode found: the highest score first, then the most
-  seeders. A release covering several episodes (a double file or a pack) is
+  best copy of every episode found: first the copies someone is sharing, then
+  the highest score, then the most seeders. A copy the indexer reports with
+  nobody sharing it (0 seeders and 0 peers) is not added, because it would sit
+  waiting for its file list: a line under the button says how many were left
+  out, and they stay in the results for anyone who wants to try one with
+  **Download**. A release covering several episodes (a double file or a pack) is
   added once and fills **every** missing episode it covers, including the ones
   the search found no individual result for: the message and the log say how
   many episodes and which ones, season by season. Episodes with no result that
@@ -523,7 +527,9 @@ not in the library, grouped by series and season:
   automatic cycle (resolution, source, HDR, audio, minimum score gap): useful,
   for example, for a season taken entirely at 480p. The results appear inside
   the season; **Add the better versions** queues the best copy of every
-  episode, which takes the place of the library copy when it arrives. The
+  episode, which takes the place of the library copy when it arrives; here the
+  copies with 0 seeders are left out too, because the library copy is already
+  complete. The
   missing episodes of the season are searched as with **Search missing**;
 - **Filter by series** narrows the list while you type, without reloading the
   page.

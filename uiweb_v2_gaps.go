@@ -149,6 +149,12 @@ type v2GapSearchResult struct {
 	// the best copy for each missing episode, one per release. They are not
 	// rendered.
 	picks []v2GapPick
+	// Picks counts them: the bulk button is shown only when there is
+	// something to queue.
+	Picks int
+	// Unshared counts the releases the bulk action leaves out because the
+	// indexer says nobody shares them.
+	Unshared int
 }
 
 // v2GapPick is one release the bulk action queues and the missing episodes it
@@ -180,25 +186,42 @@ func v2GapSearchResultFromOutcome(outcome missingSearchOutcome, redirect, series
 			v2SourceRowFromRelease(&result.Release, result.Origin, result.Season, result.Episode))
 	}
 	view.Results = len(view.Sources.Results)
-	view.picks = v2BestGapPicks(outcome.Results, outcome.Gaps)
+	view.picks, view.Unshared = v2BestGapPicks(outcome.Results, outcome.Gaps, outcome.UpgradeSeason > 0)
+	view.Picks = len(view.picks)
 	return view
 }
 
 // v2BestGapPicks chooses, for every missing episode the search found, the copy
-// to queue: within the profile before a last-resort copy, then the highest
-// score, then the most seeders. A release that covers several episodes (a
-// multi-episode file or a pack) is queued once: the episodes it covers are not
-// downloaded again on their own.
+// to queue: a copy someone shares before one only leechers have, then within
+// the profile before a last-resort copy, then the highest score, then the most
+// seeders. A release that covers several episodes (a multi-episode file or a
+// pack) is queued once: the episodes it covers are not downloaded again on
+// their own.
+//
+// A release the indexer reports with nobody sharing it is left out, as the
+// cycle does (swarmBlockReason): it would wait for a file list that never
+// comes. For better versions (upgrade) a copy with no seeders is left out even
+// when it has leechers, because the copy in the library is already complete.
+// The second value counts the distinct releases left out.
 //
 // The coverage is read against every gap of the series, not only the results:
 // the search asks each episode on its own, so a pack can answer for one of them
 // and hold the others. Those episodes are filled by the pack all the same, and
 // the bulk action has to count and name them.
-func v2BestGapPicks(results []gh2EpisodeResult, gaps [][2]int64) []v2GapPick {
+func v2BestGapPicks(results []gh2EpisodeResult, gaps [][2]int64, upgrade bool) ([]v2GapPick, int) {
 	type episodeKey struct{ season, episode int64 }
+	approval := ""
+	if upgrade {
+		approval = "upgrade"
+	}
 	best := map[episodeKey]gh2EpisodeResult{}
+	unshared := map[string]bool{}
 	for _, result := range results {
 		if result.Season < 1 || result.Episode < 1 || !v2GapReleaseDownloadable(&result.Release) {
+			continue
+		}
+		if swarmBlockReason(&result.Release, approval) != "" {
+			unshared[v2GapReleaseIdentity(&result.Release)] = true
 			continue
 		}
 		key := episodeKey{season: result.Season, episode: result.Episode}
@@ -262,7 +285,7 @@ func v2BestGapPicks(results []gh2EpisodeResult, gaps [][2]int64) []v2GapPick {
 			}
 		}
 	}
-	return picks
+	return picks, len(unshared)
 }
 
 // v2GapAddedEpisodesText names the episodes the bulk action queued, season by
@@ -290,9 +313,13 @@ func v2GapAddedEpisodesText(picks []v2GapPick) string {
 }
 
 // v2GapPickPreferred reports whether candidate is the copy to queue over
-// current: the profile beats a last resort, then the score, then the seeders,
-// then the origin (a live indexer result over a stored one).
+// current: a swarm someone seeds (or one the indexer does not count) beats a
+// leechers-only one, then the profile beats a last resort, then the score,
+// then the seeders, then the origin (a live indexer result over a stored one).
 func v2GapPickPreferred(candidate, current gh2EpisodeResult) bool {
+	if candidateTier, currentTier := swarmTier(&candidate.Release), swarmTier(&current.Release); candidateTier != currentTier {
+		return candidateTier > currentTier
+	}
 	if candidate.Release.LastResort != current.Release.LastResort {
 		return !candidate.Release.LastResort
 	}
@@ -535,8 +562,9 @@ type v2GapDownloadBestResult struct {
 }
 
 // V2SeriesGapsDownloadBest is POST /series/gaps/download-best: it queues, for
-// every missing episode, the best copy found (within the profile before a last
-// resort, then the score, then the seeders), naming every episode a pack fills.
+// every missing episode, the best copy found (a shared copy before one only
+// leechers have, within the profile before a last resort, then the score, then
+// the seeders), naming every episode a pack fills.
 // It runs as a background job because a `.torrent` link has to be opened first:
 // a series with a hundred gaps would otherwise hold the request for minutes.
 func V2SeriesGapsDownloadBest(w http.ResponseWriter, r *http.Request, s *AppState) {

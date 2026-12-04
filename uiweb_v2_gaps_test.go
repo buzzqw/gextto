@@ -265,7 +265,7 @@ func TestGapBestPicksChooseScoreThenSeeders(t *testing.T) {
 		{Release: gapTestRelease("ep2 few seeds", strings.Repeat("4", 40), 4, 2, 150, 3, false), Origin: episodeOriginIndexer, Season: 4, Episode: 2},
 		{Release: gapTestRelease("ep2 many seeds", strings.Repeat("5", 40), 4, 2, 150, 40, false), Origin: episodeOriginIndexer, Season: 4, Episode: 2},
 	}
-	picks := v2BestGapPicks(results, [][2]int64{{4, 1}, {4, 2}})
+	picks, _ := v2BestGapPicks(results, [][2]int64{{4, 1}, {4, 2}}, false)
 	if len(picks) != 2 {
 		t.Fatalf("picks = %d, want one per episode: %+v", len(picks), picks)
 	}
@@ -293,11 +293,11 @@ func TestGapBestPicksQueueAPackOnce(t *testing.T) {
 	packB := pack
 	packB.Episode = int64Ptr(2)
 	single := gapTestRelease("ep2 single", strings.Repeat("b", 40), 4, 2, 500, 5, false)
-	picks := v2BestGapPicks([]gh2EpisodeResult{
+	picks, _ := v2BestGapPicks([]gh2EpisodeResult{
 		{Release: pack, Origin: episodeOriginIndexer, Season: 4, Episode: 1},
 		{Release: packB, Origin: episodeOriginIndexer, Season: 4, Episode: 2},
 		{Release: single, Origin: episodeOriginIndexer, Season: 4, Episode: 2},
-	}, [][2]int64{{4, 1}, {4, 2}})
+	}, [][2]int64{{4, 1}, {4, 2}}, false)
 	if len(picks) != 2 {
 		t.Fatalf("picks = %d, want the single episode and the pack once: %+v", len(picks), picks)
 	}
@@ -334,7 +334,7 @@ func TestGapBestPicksFillTheGapsAPackCovers(t *testing.T) {
 		{Release: gapTestRelease("S03E06 1080p", strings.Repeat("9", 40), 3, 6, 1200, 3, false), Origin: episodeOriginIndexer, Season: 3, Episode: 6},
 	}
 	gaps := [][2]int64{{2, 1}, {2, 2}, {2, 5}, {2, 6}, {2, 7}, {2, 8}, {2, 9}, {2, 10}, {3, 6}}
-	picks := v2BestGapPicks(results, gaps)
+	picks, _ := v2BestGapPicks(results, gaps, false)
 	if len(picks) != 2 {
 		t.Fatalf("picks = %d, want the pack and the episode of season 3: %+v", len(picks), picks)
 	}
@@ -378,6 +378,7 @@ func TestGapDownloadBestRoute(t *testing.T) {
 			Series: "Show", Episodes: 1, Total: 1, Results: 1,
 			Sources: v2SourcesView{Results: []v2SourceRow{{Title: release.Title, Episode: "S01E01", Key: "k"}}},
 			picks:   []v2GapPick{{Result: gh2EpisodeResult{Release: release, Origin: episodeOriginIndexer, Season: 1, Episode: 1}, Gaps: [][2]int64{{1, 1}}}},
+			Picks:   1,
 		})
 	}); err != nil {
 		t.Fatalf("start search: %v", err)
@@ -411,5 +412,56 @@ func TestGapDownloadBestRoute(t *testing.T) {
 	}
 	if out := captured.String(); !strings.Contains(out, "to the downloads: S01E01") {
 		t.Fatalf("the log does not name the episode it queued:\n%s", out)
+	}
+}
+
+// TestGapBestPicksSkipCopiesNobodyShares: a copy the indexer reports with no
+// seeders and no peers is never queued, a leechers-only copy loses to one that
+// is seeded even at a higher score, and a better version is never taken from a
+// swarm without seeders. An unknown count (-1) is not held against a release.
+func TestGapBestPicksSkipCopiesNobodyShares(t *testing.T) {
+	dead := gapTestRelease("ep1 dead 1080p", strings.Repeat("1", 40), 1, 1, 900, 0, false)
+	seeded := gapTestRelease("ep1 seeded 720p", strings.Repeat("2", 40), 1, 1, 400, 7, false)
+	leechers := gapTestRelease("ep2 leechers 1080p", strings.Repeat("3", 40), 1, 2, 900, 0, false)
+	leechers.Peers = 2
+	unknown := gapTestRelease("ep2 unknown 720p", strings.Repeat("4", 40), 1, 2, 400, -1, false)
+	lonely := gapTestRelease("ep3 dead only", strings.Repeat("5", 40), 1, 3, 900, 0, false)
+	onlyLeechers := gapTestRelease("ep4 leechers only", strings.Repeat("6", 40), 1, 4, 900, 0, false)
+	onlyLeechers.Peers = 1
+	results := []gh2EpisodeResult{
+		{Release: dead, Origin: episodeOriginIndexer, Season: 1, Episode: 1},
+		{Release: seeded, Origin: episodeOriginIndexer, Season: 1, Episode: 1},
+		{Release: leechers, Origin: episodeOriginIndexer, Season: 1, Episode: 2},
+		{Release: unknown, Origin: episodeOriginIndexer, Season: 1, Episode: 2},
+		{Release: lonely, Origin: episodeOriginIndexer, Season: 1, Episode: 3},
+		{Release: onlyLeechers, Origin: episodeOriginIndexer, Season: 1, Episode: 4},
+	}
+	gaps := [][2]int64{{1, 1}, {1, 2}, {1, 3}, {1, 4}}
+	chosen := func(picks []v2GapPick) map[int64]string {
+		out := map[int64]string{}
+		for _, pick := range picks {
+			for _, gap := range pick.Gaps {
+				out[gap[1]] = pick.Result.Release.Title
+			}
+		}
+		return out
+	}
+
+	picks, unshared := v2BestGapPicks(results, gaps, false)
+	got := chosen(picks)
+	if got[1] != "ep1 seeded 720p" || got[2] != "ep2 unknown 720p" || got[3] != "" || got[4] != "ep4 leechers only" {
+		t.Fatalf("missing-episode picks = %v", got)
+	}
+	if unshared != 2 {
+		t.Fatalf("unshared = %d, want the two empty swarms", unshared)
+	}
+
+	picks, unshared = v2BestGapPicks(results, gaps, true)
+	got = chosen(picks)
+	if got[1] != "ep1 seeded 720p" || got[2] != "ep2 unknown 720p" || got[3] != "" || got[4] != "" {
+		t.Fatalf("better-version picks = %v", got)
+	}
+	if unshared != 4 {
+		t.Fatalf("unshared = %d, want every copy without seeders", unshared)
 	}
 }

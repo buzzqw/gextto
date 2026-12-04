@@ -515,8 +515,12 @@ onda che non sono in libreria, raggruppate per serie e per stagione:
   risultati con **Scarica**. Non scarica nulla da sola, e la lista resta aperta
   dopo ogni download: puoi prenderne più di uno senza rifare la ricerca;
 - **Aggiungi le migliori puntate mancanti** compare sopra i risultati e mette in
-  scarico la copia migliore di ogni puntata trovata: prima il punteggio più
-  alto, poi più seed. Una release che copre più puntate (un file doppio o un
+  scarico la copia migliore di ogni puntata trovata: prima le copie che qualcuno
+  condivide, poi il punteggio più alto, poi più seed. Una copia che
+  l'indicizzatore dà senza nessuno che la condivida (0 seed e 0 peer) non viene
+  aggiunta, perché resterebbe ferma ad aspettare la lista dei file: sotto il
+  pulsante una riga dice quante ne sono state escluse, e restano nei risultati
+  per chi vuole provarle con **Scarica**. Una release che copre più puntate (un file doppio o un
   pack) viene aggiunta una volta sola e riempie **tutte** le puntate mancanti
   che copre, anche quelle per cui la ricerca non ha trovato un risultato
   singolo: il messaggio e il log dicono quante puntate e quali, stagione per
@@ -530,7 +534,8 @@ onda che non sono in libreria, raggruppate per serie e per stagione:
   sorgente, HDR, audio, scarto minimo di punteggio): serve, per esempio, per una
   stagione presa tutta a 480p. I risultati compaiono dentro la stagione;
   **Aggiungi le versioni migliori** mette in scarico la copia migliore di ogni
-  puntata, che all'arrivo prende il posto di quella in archivio. Le puntate
+  puntata, che all'arrivo prende il posto di quella in archivio; qui sono escluse
+  anche le copie con 0 seed, perché la copia in archivio è già completa. Le puntate
   mancanti della stagione vengono cercate come con **Cerca mancanti**.
 - **Filtra per serie** restringe l'elenco mentre scrivi, senza ricaricare la
   pagina.

@@ -61,7 +61,7 @@ func TestSeasonUpgradeSearchListsOnlyBetterCopies(t *testing.T) {
 	if len(outcome.Results) != 1 || outcome.Results[0].Episode != 1 || !strings.Contains(outcome.Results[0].Release.Title, "1080p") {
 		t.Fatalf("want only the 1080p copy of episode 1, got %+v", outcome.Results)
 	}
-	if picks := v2BestGapPicks(outcome.Results, outcome.Gaps); len(picks) != 1 {
+	if picks, _ := v2BestGapPicks(outcome.Results, outcome.Gaps, true); len(picks) != 1 {
 		t.Fatalf("want one pick, got %+v", picks)
 	}
 	if view := v2GapSearchResultFromOutcome(outcome, "/", series.Name); view.Season != 1 {
