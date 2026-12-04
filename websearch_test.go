@@ -3,6 +3,7 @@ package gextto
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +13,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func TestEngineCooldownBlocksAfterAFailure(t *testing.T) {
@@ -415,5 +417,42 @@ func TestWebEngineOptionsMatchTheKnownOnes(t *testing.T) {
 	}
 	if offered["bt4g"] || knownWebEngine("bt4g") {
 		t.Error("bt4g is back: it answers about one search every ten minutes per address, so the parallel gap pass got a 429 and half an hour of silence")
+	}
+}
+
+// One detail page that fails must not throw away the magnets of the others,
+// and the pages are read side by side: in sequence, eight pages of a slow site
+// did not fit in the search budget.
+func TestDetailMagnetsKeepsTheOthersWhenOnePageFails(t *testing.T) {
+	details := []searchDetailLink{{title: "a", url: "a"}, {title: "b", url: "b"}, {title: "c", url: "c"}, {title: "d", url: "d"}}
+	var running, peak int32
+	magnets, err := detailMagnets(context.Background(), details, func(_ context.Context, rawURL string) (string, error) {
+		now := atomic.AddInt32(&running, 1)
+		for {
+			old := atomic.LoadInt32(&peak)
+			if now <= old || atomic.CompareAndSwapInt32(&peak, old, now) {
+				break
+			}
+		}
+		time.Sleep(20 * time.Millisecond)
+		atomic.AddInt32(&running, -1)
+		if rawURL == "b" {
+			return "", errors.New("no answer in time")
+		}
+		return "magnet:" + rawURL, nil
+	})
+	if err != nil {
+		t.Fatalf("one failed page failed the whole search: %v", err)
+	}
+	if got := strings.Join(magnets, ","); got != "magnet:a,,magnet:c,magnet:d" {
+		t.Fatalf("magnets = %q", got)
+	}
+	if atomic.LoadInt32(&peak) < 2 {
+		t.Fatal("the detail pages were read one after another")
+	}
+	if _, err := detailMagnets(context.Background(), details[:1], func(context.Context, string) (string, error) {
+		return "", errors.New("down")
+	}); err == nil {
+		t.Fatal("a search whose every page failed must report the failure")
 	}
 }

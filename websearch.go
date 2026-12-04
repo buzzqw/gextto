@@ -601,6 +601,49 @@ type searchDetailLink struct {
 	url   string
 }
 
+// detailMagnetWorkers is how many detail pages of one search are read at the
+// same time. Read one after another, eight pages of a site that takes one to
+// four seconds each did not fit in the search budget, and the engine was
+// reported as not answering although it was up.
+const detailMagnetWorkers = 4
+
+// detailMagnets reads the magnet of every detail page, a few at a time, and
+// keeps the order of the results page. A page that fails is skipped: one slow
+// page no longer throws away the magnets of the others. The error is returned
+// only when every page failed.
+func detailMagnets(ctx context.Context, details []searchDetailLink, fetch func(context.Context, string) (string, error)) ([]string, error) {
+	magnets := make([]string, len(details))
+	errs := make([]error, len(details))
+	slots := make(chan struct{}, detailMagnetWorkers)
+	var wg sync.WaitGroup
+	for index, detail := range details {
+		wg.Add(1)
+		go func(index int, rawURL string) {
+			defer wg.Done()
+			defer recoverGoroutine("detail page")
+			select {
+			case slots <- struct{}{}:
+			case <-ctx.Done():
+				errs[index] = ctx.Err()
+				return
+			}
+			defer func() { <-slots }()
+			magnets[index], errs[index] = fetch(ctx, rawURL)
+		}(index, detail.url)
+	}
+	wg.Wait()
+	var firstErr error
+	for index := range details {
+		if errs[index] == nil {
+			return magnets, nil
+		}
+		if firstErr == nil {
+			firstErr = errs[index]
+		}
+	}
+	return magnets, firstErr
+}
+
 // magnetFromDetail fetches a detail page and returns its raw magnet match.
 // LimeTorrents pushes the raw match, matching the behaviour.
 func magnetFromDetail(ctx context.Context, rawURL string, flaresolverr *string) (string, error) {
@@ -722,14 +765,16 @@ func searchLimetorrentsOn(ctx context.Context, mirror string, pathForm bool, que
 	if err != nil {
 		return nil, err
 	}
+	magnets, err := detailMagnets(ctx, details, func(ctx context.Context, rawURL string) (string, error) {
+		return magnetFromDetail(ctx, rawURL, flaresolverr)
+	})
+	if err != nil {
+		return nil, err
+	}
 	var output []webResult
-	for _, detail := range details {
-		magnet, err := magnetFromDetail(ctx, detail.url, flaresolverr)
-		if err != nil {
-			return nil, err
-		}
-		if magnet != "" {
-			output = append(output, webResult{title: detail.title, magnet: magnet, source: "LimeTorrents"})
+	for index, detail := range details {
+		if magnets[index] != "" {
+			output = append(output, webResult{title: detail.title, magnet: magnets[index], source: "LimeTorrents"})
 		}
 	}
 	return output, nil
@@ -763,18 +808,23 @@ func search1337x(ctx context.Context, query string, flaresolverr *string) ([]web
 		}
 		details = append(details, searchDetailLink{title: title, url: href})
 	}
-	var output []webResult
-	for _, detail := range details {
-		joined, err := base.Parse(detail.url)
+	for index := range details {
+		joined, err := base.Parse(details[index].url)
 		if err != nil {
 			return nil, fmt.Errorf("invalid 1337x detail URL: %w", err)
 		}
-		magnet, err := sanitizedMagnetFromDetail(ctx, joined.String(), flaresolverr)
-		if err != nil {
-			return nil, err
-		}
-		if magnet != "" {
-			output = append(output, webResult{title: detail.title, magnet: magnet, source: "1337x"})
+		details[index].url = joined.String()
+	}
+	magnets, err := detailMagnets(ctx, details, func(ctx context.Context, rawURL string) (string, error) {
+		return sanitizedMagnetFromDetail(ctx, rawURL, flaresolverr)
+	})
+	if err != nil {
+		return nil, err
+	}
+	var output []webResult
+	for index, detail := range details {
+		if magnets[index] != "" {
+			output = append(output, webResult{title: detail.title, magnet: magnets[index], source: "1337x"})
 		}
 		if len(output) >= 20 {
 			break
