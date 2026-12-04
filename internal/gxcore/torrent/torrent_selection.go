@@ -9,6 +9,7 @@ import (
 	"github.com/buzzqw/gextto/internal/gxcore/internal/metainfo"
 	"github.com/buzzqw/gextto/internal/gxcore/internal/peer"
 	"github.com/buzzqw/gextto/internal/gxcore/internal/piece"
+	"github.com/buzzqw/gextto/internal/gxcore/internal/piecedownloader"
 	"github.com/buzzqw/gextto/internal/gxcore/internal/storage"
 	"github.com/buzzqw/gextto/internal/gxcore/internal/storage/filestorage"
 )
@@ -238,8 +239,36 @@ func (t *torrent) applySkippedPieces() {
 	if t.piecePicker != nil {
 		t.piecePicker.RefreshPriorities()
 	}
+	refill := t.cancelSkippedDownloads()
 	t.recomputeWantedMissing()
 	t.refreshInterest()
+	for _, pe := range refill {
+		t.fillPeerDownloads(pe)
+	}
+}
+
+// cancelSkippedDownloads withdraws the fetches of pieces that a new selection
+// no longer wants: without it a file deselected mid-download kept arriving
+// until every piece already started on it was complete. It returns the peers
+// that lost a fetch, to be handed wanted pieces once interest is refreshed.
+func (t *torrent) cancelSkippedDownloads() []*peer.Peer {
+	var refill []*peer.Peer
+	for pe, m := range t.pieceDownloaders {
+		var drop []*piecedownloader.PieceDownloader
+		for i, pd := range m {
+			if int(i) < len(t.pieces) && t.pieces[i].Skip {
+				drop = append(drop, pd)
+			}
+		}
+		for _, pd := range drop {
+			t.closePieceDownloader(pd)
+			pd.CancelPending()
+		}
+		if len(drop) > 0 {
+			refill = append(refill, pe)
+		}
+	}
+	return refill
 }
 
 // recomputeWantedMissing rebuilds the wanted-piece counter from the pieces and

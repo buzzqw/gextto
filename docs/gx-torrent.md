@@ -1616,7 +1616,8 @@ RPC server is disabled.
   - 2: mandatory encryption incoming and outgoing.
 - **IP filter.**
   - Accepted formats: CIDR, ranges `a.b.c.d-e.f.g.h`, P2P
-    (`name:start-end`) and eMule `ipfilter.dat`. eMule rules with level
+    (`name:start-end`, where the name may hold commas and colons) and eMule
+    `ipfilter.dat`. eMule rules with level
     ≥ 128 allow traffic; IPv6 rules in CIDR form are applied
     (ranges/P2P/eMule remain IPv4 only).
   - The filter applies to incoming and outgoing peers, **to the DHT** and to

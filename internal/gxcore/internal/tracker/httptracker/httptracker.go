@@ -110,7 +110,7 @@ func (t *HTTPTracker) announceQuery(req tracker.AnnounceRequest) string {
 	}
 	sb.WriteString(percentEscape(req.Torrent.InfoHash))
 	sb.WriteString("&peer_id=")
-	sb.WriteString(percentEscape(req.Torrent.PeerID))
+	sb.WriteString(peerIDEscape(req.Torrent.PeerID))
 	sb.WriteString("&port=")
 	sb.WriteString(strconv.Itoa(req.Torrent.Port))
 	sb.WriteString("&uploaded=")
@@ -282,8 +282,30 @@ func filterExternalIP(peers []*net.TCPAddr, externalIP []byte) []*net.TCPAddr {
 	return kept
 }
 
+// peerIDEscape writes the peer id the way common clients do: the unreserved
+// characters (A-Z a-z 0-9 - . _ ~) bare, every other byte as %XX. Some private
+// trackers read the client prefix from the raw query and answered 403 to a
+// prefix written as %2d%71%42...; url.QueryEscape is not used because it turns
+// a space into "+".
+func peerIDEscape(b [20]byte) string {
+	const hexDigits = "0123456789abcdef"
+	var sb strings.Builder
+	sb.Grow(60)
+	for _, c := range b {
+		if c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-' || c == '.' || c == '_' || c == '~' {
+			sb.WriteByte(c)
+			continue
+		}
+		sb.WriteByte('%')
+		sb.WriteByte(hexDigits[c>>4])
+		sb.WriteByte(hexDigits[c&0x0f])
+	}
+	return sb.String()
+}
+
 // percentEscape escapes every byte as %XX: some trackers reject
-// url.QueryEscape output, which leaves "safe" characters bare.
+// url.QueryEscape output, which leaves "safe" characters bare. The info hash
+// keeps this form.
 func percentEscape(b [20]byte) string {
 	var sb strings.Builder
 	sb.Grow(60)

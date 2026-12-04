@@ -24,6 +24,12 @@ const (
 	connectionIDInterval = time.Minute
 )
 
+// exchangeTimeout bounds one announce or scrape. Without it a tracker that
+// never answers kept the exchange retrying for good (the BEP 15 back-off
+// climbs to an hour), so the tier never moved on to the next tracker. A
+// variable for the tests.
+var exchangeTimeout = 2 * time.Minute
+
 // Transport multiplexes every UDP tracker exchange over one socket: it owns
 // the connect sessions per destination, the transaction table, the retry
 // timers and the read loop. Do submits requests; Run serves them.
@@ -175,7 +181,7 @@ func (t *Transport) handleRequest(st *runState, req udpRequest) {
 		if trx, err := t.beginTransaction(st, req); err != nil {
 			req.SetResponse(nil, err)
 		} else {
-			go retryTransaction(trx, st.conn, conn.addr)
+			go retryTransaction(trx, st.conn, conn.addr, conn.connectedAt.Add(connectionIDInterval))
 		}
 		return
 	}
@@ -217,7 +223,7 @@ func (t *Transport) handleConnectDone(st *runState, res *connectionResult) {
 		if trx, err := t.beginTransaction(st, req); err != nil {
 			req.SetResponse(nil, err)
 		} else {
-			go retryTransaction(trx, st.conn, conn.addr)
+			go retryTransaction(trx, st.conn, conn.addr, conn.connectedAt.Add(connectionIDInterval))
 		}
 	}
 	conn.requests = nil
@@ -355,7 +361,7 @@ func resolveDestinationAndConnect(trx *transaction, dest string, udpConn *net.UD
 // until the reply lands or the transaction context ends, then validates the
 // connect response.
 func sendAndReceiveConnect(trx *transaction, conn *net.UDPConn, addr net.Addr) (connectionID int64, err error) {
-	go retryTransaction(trx, conn, addr)
+	go retryTransaction(trx, conn, addr, time.Time{})
 	select {
 	case <-trx.request.(*connection).done:
 	case <-trx.ctx.Done():
@@ -376,8 +382,11 @@ func sendAndReceiveConnect(trx *transaction, conn *net.UDPConn, addr net.Addr) (
 }
 
 // retryTransaction retransmits until the transaction context ends (reply
-// received or caller gone), backing off per BEP 15.
-func retryTransaction(trx *transaction, conn *net.UDPConn, addr net.Addr) {
+// received or caller gone), backing off per BEP 15. A non-zero expiresAt is
+// when the connection id carried by the request runs out: BEP 15 forbids
+// sending an expired id, so the retries stop there and the exchange waits for
+// its deadline, which fails it and lets the next attempt connect again.
+func retryTransaction(trx *transaction, conn *net.UDPConn, addr net.Addr, expiresAt time.Time) {
 	var b bytes.Buffer
 	_, _ = trx.request.WriteTo(&b)
 	data := b.Bytes()
@@ -387,6 +396,9 @@ func retryTransaction(trx *transaction, conn *net.UDPConn, addr net.Addr) {
 	for {
 		select {
 		case <-ticker.C:
+			if !expiresAt.IsZero() && !time.Now().Before(expiresAt) {
+				return
+			}
 			_, _ = conn.WriteTo(data, addr)
 		case <-trx.ctx.Done():
 			return

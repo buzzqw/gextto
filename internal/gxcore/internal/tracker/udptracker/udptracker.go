@@ -46,6 +46,8 @@ func (t *UDPTracker) URL() string {
 
 // Announce reports our progress and collects fresh peers.
 func (t *UDPTracker) Announce(ctx context.Context, req tracker.AnnounceRequest) (*tracker.AnnounceResponse, error) {
+	ctx, cancel := context.WithTimeout(ctx, exchangeTimeout)
+	defer cancel()
 	announce := newTransportRequest(ctx, req, t.dest, t.urlData)
 
 	reply, err := t.transport.Do(announce)
@@ -86,6 +88,8 @@ func (t *UDPTracker) parseAnnounceResponse(data []byte) (*udpAnnounceResponse, [
 
 // Scrape fetches swarm totals for one info hash (BEP 15, action 2).
 func (t *UDPTracker) Scrape(ctx context.Context, req tracker.ScrapeRequest) (*tracker.ScrapeResponse, error) {
+	ctx, cancel := context.WithTimeout(ctx, exchangeTimeout)
+	defer cancel()
 	scrape := newTransportScrapeRequest(ctx, req.Torrent.InfoHash, t.dest)
 
 	reply, err := t.transport.Do(scrape)

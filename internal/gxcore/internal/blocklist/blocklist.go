@@ -189,6 +189,18 @@ func parseCIDR(b []byte) (r ipRange, err error) {
 		return
 	}
 	line := b
+	// P2P first: "Acme, Inc:1.2.3.0-1.2.3.255" has a comma in its label and
+	// was taken for an eMule line, so the rule was dropped without a word.
+	if colon := bytes.LastIndexByte(line, ':'); colon >= 0 {
+		if left, right, ok := bytes.Cut(line[colon+1:], []byte{'-'}); ok {
+			first, okFirst := parseIPv4(left)
+			last, okLast := parseIPv4(right)
+			if okFirst && okLast {
+				r.first, r.last = min(first, last), max(first, last)
+				return
+			}
+		}
+	}
 	if comma := bytes.IndexByte(line, ','); comma >= 0 {
 		// eMule: "first - last , level , description". Level >= 128 allows.
 		level := line[comma+1:]

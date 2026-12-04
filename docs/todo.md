@@ -18,7 +18,7 @@ here.
 The four sections are the triage: **Now** (clear value, low cost), **Measure**
 (clear value, but a number or a refactor comes first), **Plan** (medium value: a
 product decision or a UX improvement), **Later** (foundations and large
-features). 10 + 16 + 13 + 8 = 47 items.
+features). 10 + 17 + 14 + 8 = 49 items.
 
 ## Now
 
@@ -50,10 +50,12 @@ features). 10 + 16 + 13 + 8 = 47 items.
 - **DHT — find_node replies repeat contacts**: `replyFindNode` tops up with an unfiltered lookup that includes the contacts it just returned, wasting bandwidth and crowding out useful nodes. Gate: deduplicate by id and address in the top-up.
 - **DHT — contact recency scans query maps**: `wasContactedRecently` walks pending and past queries for every node of a routing lookup. Gate: a per-node map of last contact by infohash, bounded with the existing query history.
 - **gx-core — one short-lived goroutine per piece write**: a full-speed download starts about a thousand writers a second, each posting one result to the run loop. Gate: measure against a bounded worker pool before changing the write pipeline.
+- **gx-core — one IPv6 host can fill many peer slots**: connections are limited per address, but a single IPv6 host owns a whole /64 and can show up under many addresses of it, each taking a slot of the torrent. Gate: count connected peers per /64 on the live daemon over a day; if one prefix ever holds more than one slot, limit to one connection per /64 per torrent (address-based bans stay per address).
 - **gx-core — banned-address strings allocated per candidate**: `filterBannedIPs` and `nextDialAddress` render each address to a string for map lookups. Gate: key the ban sets by a comparable address value and measure on a large announce batch.
 
 ## Plan
 
+- **gx-core — peer id suffix of the client identities** *(decision)*: with a client identity other than gx-core the peer id carries that client's prefix followed by 12 random bytes, while qBittorrent and Transmission fill the rest with printable characters (Transmission also with a check digit), so a tracker that inspects the whole id can tell the identity apart. Gate: decide whether each identity should also reproduce its client's suffix shape.
 - **TUI — selection and maintenance errors**: a refresh can move the selection after an HTTP/eD2k row is inserted, and a backup error is cleared by the next successful maintenance call. Gate: keep the selection by identity and record errors per endpoint.
 - **Quality profiles — movie and series scope** *(decision)*: the same profile serves both libraries and the request-manager picker cannot filter by type. Gate: decide whether to add a `kind` field (movie/series/both, default both) and filter the pickers.
 - **Quality profiles — linked titles** *(decision)*: a profile is copied into a title at save time and titles do not store its id, so editing a profile never reaches existing titles. Gate: decide whether to keep copy-only semantics or add a "re-apply to linked titles" action with a preview of the affected titles.

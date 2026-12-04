@@ -16,18 +16,20 @@ func TestFormats(t *testing.T) {
 	rules := `# comment
 10.0.0.0/8
 Bad people:1.2.3.0-1.2.3.255
+Acme, Inc:4.4.4.0-4.4.4.255
 005.006.007.000 - 005.006.007.010 , 000 , emule
 009.009.009.000 - 009.009.009.255 , 200 , allowed
+007.007.007.000 - 007.007.007.255 , 000 , see http://example.org:8080
 2001:db8::-2001:db8::ff
 `
 	b := New()
 	n, err := b.Reload(strings.NewReader(rules))
-	if err != nil || n != 3 {
+	if err != nil || n != 5 {
 		t.Fatalf("loaded %d rules: %v", n, err)
 	}
 	for ip, blocked := range map[string]bool{
 		"10.1.2.3": true, "1.2.3.200": true, "5.6.7.9": true, "5.6.7.11": false,
-		"9.9.9.9": false, "8.8.8.8": false,
+		"9.9.9.9": false, "8.8.8.8": false, "4.4.4.4": true, "7.7.7.7": true,
 	} {
 		if got := b.Blocked(net.ParseIP(ip)); got != blocked {
 			t.Errorf("%s blocked=%v want %v", ip, got, blocked)
@@ -195,6 +197,17 @@ func parseCIDRReference(b []byte) (r ipRange, err error) {
 		r.first = binary.BigEndian.Uint32(ipnet.IP)
 		r.last = r.first | ^binary.BigEndian.Uint32(ipnet.Mask)
 		return
+	}
+	if colon := strings.LastIndex(line, ":"); colon >= 0 {
+		if left, right, ok := strings.Cut(line[colon+1:], "-"); ok {
+			if first, last := parseIPv4Reference(left), parseIPv4Reference(right); first != nil && last != nil {
+				r.first, r.last = binary.BigEndian.Uint32(first), binary.BigEndian.Uint32(last)
+				if r.last < r.first {
+					r.first, r.last = r.last, r.first
+				}
+				return
+			}
+		}
 	}
 	if comma := strings.Index(line, ","); comma >= 0 {
 		// eMule: "first - last , level , description". Level >= 128 allows.
