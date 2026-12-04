@@ -165,6 +165,12 @@ type Config struct {
 	// the default, LAN peers transfer at full speed, as in libtorrent and
 	// qBittorrent: the limits exist for the internet line.
 	LimitLocalPeers bool `yaml:"limit-local-peers"`
+	// NoSeedingOutgoingConnections stops a complete torrent from dialing
+	// peers: it only answers the ones that connect to it, as libtorrent's
+	// seeding_outgoing_connections=false. Useful behind a router with few
+	// NAT slots or a line that counts connections; off, the default, a seed
+	// keeps seedDialBudget outgoing connections to find leechers.
+	NoSeedingOutgoingConnections bool `yaml:"no-seeding-outgoing-connections"`
 	// UploadTradingShare is the percent of a limited upload that goes first to
 	// trading peers (peers of a torrent still downloading that send data back)
 	// when seeding peers want the same bandwidth; the rest goes to seeding.

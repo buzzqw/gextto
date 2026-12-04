@@ -113,6 +113,7 @@ h3.sub{margin:14px 0 2px;font-size:13px;color:var(--subtle);text-transform:upper
 <fieldset id="peer-policy">
   <legend>{{tr "Peer sources and clients"}}</legend>
   <div class="grid">
+    <label class="chk"><input type="checkbox" name="seeding-outgoing-connections" value="1"{{.SEEDING_OUTGOING_ON}} title="{{tr "A complete torrent also contacts a few peers by itself to find who still needs it; off, it only answers the peers that connect to it, which saves connections on a router with few of them"}}"> {{tr "Seeds look for peers too"}}</label>
     <label class="chk"><input type="checkbox" name="client-filter" value="1"{{.CLIENT_FILTER_ON}} title="{{tr "Refuse the peers whose client is on the list below: clients known to download without ever uploading back"}}"> {{tr "Refuse the clients on the list"}}</label>
     <label class="wide">{{tr "Clients to refuse (one per line)"}}<textarea name="client-filter-list" rows="3" title="{{tr "A line starting with - is a peer ID prefix (for example -XL); any other line is looked for in the client name the peer announces. Empty restores the suggested list"}}">{{.CLIENT_FILTER_LIST}}</textarea></label>
     <label class="chk"><input type="checkbox" name="tracker-list" value="1"{{.TRACKER_LIST_ON}} title="{{tr "Add the trackers of a public list to new public torrents, never to private ones; the list is downloaded every day"}}"> {{tr "Add trackers from a public list"}}</label>

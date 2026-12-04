@@ -6202,6 +6202,8 @@ fra:
   "Avvio della ricerca online…": "Démarrage de la recherche en ligne…"
   "Ricerca non avviata: configurazione non disponibile.": "Recherche non démarrée : configuration indisponible."
   "Ricerca non più disponibile: aprila di nuovo dalla puntata.": "Recherche plus disponible : rouvrez-la depuis l'épisode."
+  "Anche i torrent in seed cercano peer": "Les torrents en seed cherchent aussi des pairs"
+  "Attivo (predefinito): un torrent completo contatta da sé qualche peer per trovare chi ne ha ancora bisogno. Spento: risponde solo ai peer che si collegano a lui, e risparmia connessioni su un router che ne gestisce poche. I download in corso non cambiano. Solo gx-torrent; vale subito, senza riavvio.": "Activé (par défaut) : un torrent complet contacte lui-même quelques pairs pour trouver ceux qui en ont encore besoin. Désactivé : il ne répond qu'aux pairs qui se connectent à lui, ce qui économise des connexions sur un routeur qui en gère peu. Les téléchargements en cours ne changent pas. gx-torrent uniquement ; s'applique tout de suite, sans redémarrage."
   "Applica i limiti anche ai peer della rete locale": "Appliquer les limites aussi aux pairs du réseau local"
   "Rallenta ai limiti di velocità anche i peer della tua rete di casa o d'ufficio. Spento (consigliato), i trasferimenti in rete locale vanno alla massima velocità: i limiti servono per la linea Internet.": "Ralentit aussi les pairs de votre réseau domestique ou de bureau aux limites de vitesse. Désactivé (recommandé), les transferts sur le réseau local vont à pleine vitesse : les limites sont faites pour la ligne Internet."
   "Sciame: seeder / leecher": "Essaim : sources / pairs"

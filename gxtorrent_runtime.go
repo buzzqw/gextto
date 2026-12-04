@@ -1156,6 +1156,9 @@ func gxNetworkArgs(cfg *Config) []string {
 	if lt.LimitLanPeers {
 		args = append(args, "-limit-lan-peers")
 	}
+	if !lt.SeedingOutgoingConnections {
+		args = append(args, "-no-seeding-outgoing-connections")
+	}
 	if share := lt.UploadTradingShare; share > 0 && share < 100 {
 		args = append(args, "-upload-trading-share", fmt.Sprint(share))
 	}

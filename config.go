@@ -258,6 +258,9 @@ type TransferSettings struct {
 	// LimitLanPeers applies the speed limits to the peers on the local network
 	// too (gx-torrent only); off, they transfer at full speed.
 	LimitLanPeers bool `json:"limit_lan_peers"`
+	// SeedingOutgoingConnections lets complete torrents dial peers (gx-torrent
+	// only, default on); off, a seed only answers incoming connections.
+	SeedingOutgoingConnections bool `json:"seeding_outgoing_connections"`
 	// UploadTradingShare, ClientFilter(List), TrackerListURL and GeoIPFile
 	// are gx-torrent peer policies passed as start arguments.
 	UploadTradingShare int64  `json:"upload_trading_share"`
@@ -272,7 +275,7 @@ type TransferSettings struct {
 	IpFilterPath       string `json:"ip_filter_path"`
 	// BannedIPs is the operator's own ban list (gx-torrent -banned-ips).
 	BannedIPs        string `json:"banned_ips"`
-	ListenInterfaces   string `json:"listen_interfaces"`
+	ListenInterfaces string `json:"listen_interfaces"`
 	// Interfaccia forzata per il traffico in uscita (killswitch VPN). Quando è
 	// impostata, libtorrent annuncia e si connette solo da questa scheda.
 	OutgoingInterface string `json:"outgoing_interface"`
@@ -309,6 +312,8 @@ func DefaultTransferSettings() TransferSettings {
 		CacheExpiry:           300,
 		Utp:                   true,
 		Holepunch:             true,
+		// Seeds dial a few peers to find leechers (gx-torrent only).
+		SeedingOutgoingConnections: true,
 		// The peer policies work out of the box (gx-torrent only).
 		ClientFilter:      true,
 		ClientFilterList:  defaultClientFilterList,
@@ -3760,49 +3765,50 @@ func (c *Config) applyUpgradeSettings() {
 // uiweb_settings_defaults_test.go).
 func (c *Config) applyTransferSettings() {
 	c.Transfer = TransferSettings{
-		PortMin:               numberSettingUint16(c.Settings, "torrent_port_min", 6881),
-		PortMax:               numberSettingUint16(c.Settings, "torrent_port_max", 6891),
-		DownloadLimitKib:      numberSettingInt(c.Settings, "torrent_dl_limit", 0),
-		UploadLimitKib:        numberSettingInt(c.Settings, "torrent_ul_limit", 0),
-		SeedRatio:             numberSettingFloat(c.Settings, "torrent_seed_ratio", 0.0),
-		SeedTimeMinutes:       numberSettingInt(c.Settings, "torrent_seed_time", 0),
-		SeedTimeDays:          numberSettingInt(c.Settings, "torrent_seed_time_days", 0),
-		SeedIdleMinutes:       numberSettingInt(c.Settings, "torrent_seed_idle_minutes", 0),
-		SeedLimitsAll:         boolSettingOr(c.Settings, "torrent_seed_limits_all", true),
-		ActiveDownloads:       numberSettingInt(c.Settings, "torrent_active_downloads", 3),
-		ActiveSeeds:           numberSettingInt(c.Settings, "torrent_active_seeds", 3),
-		ActiveLimit:           numberSettingInt(c.Settings, "torrent_active_limit", 5),
-		ActiveMetadata:        numberSettingInt(c.Settings, "torrent_active_metadata", 0),
-		Dht:                   boolSettingOr(c.Settings, "torrent_dht", true),
-		Pex:                   boolSettingOr(c.Settings, "torrent_pex", true),
-		Lsd:                   boolSettingOr(c.Settings, "torrent_lsd", true),
-		Upnp:                  boolSettingOr(c.Settings, "torrent_upnp", true),
-		Natpmp:                boolSettingOr(c.Settings, "torrent_natpmp", true),
-		DynamicQueue:          boolSettingOr(c.Settings, "torrent_dynamic_queue", false),
-		DynamicQueueMin:       numberSettingInt(c.Settings, "torrent_dynamic_queue_min", 1),
-		DynamicQueueMax:       numberSettingInt(c.Settings, "torrent_dynamic_queue_max", 10),
-		DontCountSlowTorrents: boolSettingOr(c.Settings, "torrent_dont_count_slow_torrents", true),
-		AutoRemoveCompleted:   configBoolSetting(mapValue(c.Settings, "auto_remove_completed")),
-		ConnectionsLimit:      numberSettingInt(c.Settings, "torrent_connections_limit", 200),
-		CacheSize:             numberSettingInt(c.Settings, "torrent_cache_size", -1),
-		CacheExpiry:           numberSettingInt(c.Settings, "torrent_cache_expiry", 300),
-		Utp:                   boolSettingOr(c.Settings, "torrent_utp", true),
-		Holepunch:             boolSettingOr(c.Settings, "torrent_holepunch", true),
-		LimitLanPeers:         boolSettingOr(c.Settings, "torrent_limit_lan_peers", false),
-		UploadTradingShare:    numberSettingInt(c.Settings, "torrent_upload_trading_share", 0),
-		ClientFilter:          boolSettingOr(c.Settings, settingTorrentClientFilter, true),
-		ClientFilterList:      settingOrDefault(c.Settings, settingTorrentClientFilterList, defaultClientFilterList),
-		TrackerList:           boolSettingOr(c.Settings, settingTorrentTrackerList, true),
-		TrackerListURL:        settingOrDefault(c.Settings, settingTorrentTrackerListUrl, defaultTrackerListURL),
-		PeerCountry:           boolSettingOr(c.Settings, settingTorrentPeerCountry, true),
-		GeoIPFile:             settingOrDefault(c.Settings, settingTorrentGeoipFile, ""),
-		ApplyIpFilter:         boolSettingOr(c.Settings, "torrent_apply_ip_filter", false),
-		Encryption:            numberSettingInt(c.Settings, "torrent_encryption", 1),
-		IpFilterPath:          settingOrDefault(c.Settings, settingTorrentIpfilterUrl, constants.DefaultIPFilterURL),
-		BannedIPs:             settingOrDefault(c.Settings, settingTorrentBannedIps, ""),
-		ListenInterfaces:      settingOrDefault(c.Settings, settingTorrentListenInterfaces, ""),
-		OutgoingInterface:     settingOrDefault(c.Settings, settingTorrentOutgoingInterface, ""),
-		DhtBootstrapNodes:     settingOrDefault(c.Settings, settingTorrentDhtBootstrapNodes, ""),
+		PortMin:                    numberSettingUint16(c.Settings, "torrent_port_min", 6881),
+		PortMax:                    numberSettingUint16(c.Settings, "torrent_port_max", 6891),
+		DownloadLimitKib:           numberSettingInt(c.Settings, "torrent_dl_limit", 0),
+		UploadLimitKib:             numberSettingInt(c.Settings, "torrent_ul_limit", 0),
+		SeedRatio:                  numberSettingFloat(c.Settings, "torrent_seed_ratio", 0.0),
+		SeedTimeMinutes:            numberSettingInt(c.Settings, "torrent_seed_time", 0),
+		SeedTimeDays:               numberSettingInt(c.Settings, "torrent_seed_time_days", 0),
+		SeedIdleMinutes:            numberSettingInt(c.Settings, "torrent_seed_idle_minutes", 0),
+		SeedLimitsAll:              boolSettingOr(c.Settings, "torrent_seed_limits_all", true),
+		ActiveDownloads:            numberSettingInt(c.Settings, "torrent_active_downloads", 3),
+		ActiveSeeds:                numberSettingInt(c.Settings, "torrent_active_seeds", 3),
+		ActiveLimit:                numberSettingInt(c.Settings, "torrent_active_limit", 5),
+		ActiveMetadata:             numberSettingInt(c.Settings, "torrent_active_metadata", 0),
+		Dht:                        boolSettingOr(c.Settings, "torrent_dht", true),
+		Pex:                        boolSettingOr(c.Settings, "torrent_pex", true),
+		Lsd:                        boolSettingOr(c.Settings, "torrent_lsd", true),
+		Upnp:                       boolSettingOr(c.Settings, "torrent_upnp", true),
+		Natpmp:                     boolSettingOr(c.Settings, "torrent_natpmp", true),
+		DynamicQueue:               boolSettingOr(c.Settings, "torrent_dynamic_queue", false),
+		DynamicQueueMin:            numberSettingInt(c.Settings, "torrent_dynamic_queue_min", 1),
+		DynamicQueueMax:            numberSettingInt(c.Settings, "torrent_dynamic_queue_max", 10),
+		DontCountSlowTorrents:      boolSettingOr(c.Settings, "torrent_dont_count_slow_torrents", true),
+		AutoRemoveCompleted:        configBoolSetting(mapValue(c.Settings, "auto_remove_completed")),
+		ConnectionsLimit:           numberSettingInt(c.Settings, "torrent_connections_limit", 200),
+		CacheSize:                  numberSettingInt(c.Settings, "torrent_cache_size", -1),
+		CacheExpiry:                numberSettingInt(c.Settings, "torrent_cache_expiry", 300),
+		Utp:                        boolSettingOr(c.Settings, "torrent_utp", true),
+		Holepunch:                  boolSettingOr(c.Settings, "torrent_holepunch", true),
+		LimitLanPeers:              boolSettingOr(c.Settings, "torrent_limit_lan_peers", false),
+		SeedingOutgoingConnections: boolSettingOr(c.Settings, settingTorrentSeedingOutgoingConnections, true),
+		UploadTradingShare:         numberSettingInt(c.Settings, "torrent_upload_trading_share", 0),
+		ClientFilter:               boolSettingOr(c.Settings, settingTorrentClientFilter, true),
+		ClientFilterList:           settingOrDefault(c.Settings, settingTorrentClientFilterList, defaultClientFilterList),
+		TrackerList:                boolSettingOr(c.Settings, settingTorrentTrackerList, true),
+		TrackerListURL:             settingOrDefault(c.Settings, settingTorrentTrackerListUrl, defaultTrackerListURL),
+		PeerCountry:                boolSettingOr(c.Settings, settingTorrentPeerCountry, true),
+		GeoIPFile:                  settingOrDefault(c.Settings, settingTorrentGeoipFile, ""),
+		ApplyIpFilter:              boolSettingOr(c.Settings, "torrent_apply_ip_filter", false),
+		Encryption:                 numberSettingInt(c.Settings, "torrent_encryption", 1),
+		IpFilterPath:               settingOrDefault(c.Settings, settingTorrentIpfilterUrl, constants.DefaultIPFilterURL),
+		BannedIPs:                  settingOrDefault(c.Settings, settingTorrentBannedIps, ""),
+		ListenInterfaces:           settingOrDefault(c.Settings, settingTorrentListenInterfaces, ""),
+		OutgoingInterface:          settingOrDefault(c.Settings, settingTorrentOutgoingInterface, ""),
+		DhtBootstrapNodes:          settingOrDefault(c.Settings, settingTorrentDhtBootstrapNodes, ""),
 	}
 }
 

@@ -513,6 +513,7 @@ gx-torrent [-listen 0.0.0.0:8890] [-data ~/.local/share/gx-torrent]
            [-encryption 0|1|2] [-no-dht] [-no-pex] [-no-utp] [-no-holepunch]
            [-no-lsd] [-no-upnp] [-no-natpmp] [-dht-bootstrap host:port,...]
            [-dht-read-only] [-web-sources-allow-private] [-limit-lan-peers]
+           [-no-seeding-outgoing-connections]
            [-upload-trading-share 0-99] [-client-filter=true|false]
            [-client-filter-list -XL,Thunder] [-tracker-list=true|false]
            [-tracker-list-url URL] [-peer-country=true|false]
@@ -2842,6 +2843,17 @@ It is set with `POST /api/v1/torrents/{hash}/seed-limits` (fields
 `download_limit`, `upload_limit`) or from the daemon page; Gextto does it from the
 **Limits** tab of the torrent detail. Gextto keeps the values between one restart
 and the next and the daemon reapplies them to the reloaded session.
+
+**Seeds dial a few peers** by default: a complete torrent keeps at most 10
+outgoing connections, to find leechers the trackers have not sent to it yet.
+*Seeds look for peers too* (daemon page, *Peer sources and clients*; settings
+key `seeding-outgoing-connections`; flag `-no-seeding-outgoing-connections`,
+`GX_TORRENT_NO_SEEDING_OUTGOING_CONNECTIONS=1`) turned off keeps seeds to the
+peers that connect to them, as libtorrent's `seeding_outgoing_connections`:
+it saves connections on a router with few NAT slots. Downloads are not
+affected, the switch acts at each torrent's next dial round without a restart,
+and connections already open stay. Gextto passes the flag from *Seeding
+torrents look for peers too* (Performance, *Connections*).
 
 **Peers on the local network** are outside the speed limits by default, as in
 libtorrent and qBittorrent: a peer whose address is loopback, link-local or

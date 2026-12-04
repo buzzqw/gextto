@@ -257,6 +257,7 @@ func (d *Daemon) handleUISettings(w http.ResponseWriter, r *http.Request) {
 		store.Set(altSpeedEnabledKey, strconv.FormatBool(formBool(r, "alt-speed-limits-on")))
 	}
 	store.Set(limitLANPeersKey, strconv.FormatBool(formBool(r, limitLANPeersKey)))
+	store.Set(seedingOutgoingKey, strconv.FormatBool(formBool(r, seedingOutgoingKey)))
 	if share, err := strconv.Atoi(strings.TrimSpace(r.FormValue(uploadTradingShareKey))); err == nil && share >= 0 && share <= 99 {
 		store.Set(uploadTradingShareKey, strconv.Itoa(share))
 	}
@@ -595,6 +596,7 @@ func (d *Daemon) renderSettings(w http.ResponseWriter, r *http.Request, errKey s
 	repl("ALT_SPEED_UL", strconv.FormatInt(altUL, 10))
 	repl("ALT_SPEED_ON", checkedIf(altManual))
 	repl("LIMIT_LAN_PEERS", checkedIf(d.limitLANPeers()))
+	repl("SEEDING_OUTGOING_ON", checkedIf(d.seedingOutgoing()))
 	repl("UPLOAD_TRADING_SHARE", strconv.Itoa(d.uploadTradingShare()))
 	repl("CLIENT_FILTER_ON", checkedIf(d.clientFilterEnabled()))
 	repl("CLIENT_FILTER_LIST", html.EscapeString(strings.Join(d.clientFilterList(), "\n")))

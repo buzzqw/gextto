@@ -1462,6 +1462,8 @@ eng:
   "Configurazione": "Configuration"
   "Connect boost": "Connect boost"
   "Connessioni e prestazioni": "Connections and performance"
+  "Anche i torrent in seed cercano peer": "Seeding torrents look for peers too"
+  "Attivo (predefinito): un torrent completo contatta da sé qualche peer per trovare chi ne ha ancora bisogno. Spento: risponde solo ai peer che si collegano a lui, e risparmia connessioni su un router che ne gestisce poche. I download in corso non cambiano. Solo gx-torrent; vale subito, senza riavvio.": "On (default): a complete torrent contacts a few peers by itself to find who still needs it. Off: it only answers the peers that connect to it, which saves connections on a router that handles few of them. Downloads in progress do not change. gx-torrent only; applies at once, without a restart."
   "Connessioni max per torrent": "Max connections per torrent"
   "Consumo banda e spazio disco": "Bandwidth and disk usage"
   "Consumo totale": "Total usage"

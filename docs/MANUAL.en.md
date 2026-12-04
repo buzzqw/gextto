@@ -2875,6 +2875,7 @@ and **Move to top** still overrides the order for one torrent.
 | Setting | What it does |
 |---|---|
 | Automatic connections (sized from the machine) | On (default): Gextto lets the engine decide how many connections to keep for each torrent from the machine's cores and RAM, and trims the ones on torrents that have made no progress for a couple of minutes despite many peers. With many torrents active together the engine also keeps a total for the whole machine (75 connections per core), shared among the torrents with downloads first; a torrent on its own always gets all of its connections. The value below stays the ceiling. Turn it off to use a fixed number. gx-torrent only. |
+| Seeding torrents look for peers too | On (default): a complete torrent contacts a few peers by itself (at most 10) to find who still needs it. Off: it only answers the peers that connect to it, as libtorrent's `seeding_outgoing_connections`; useful on a router with few NAT connections or a line that counts them. Downloads in progress do not change. gx-torrent only; applies at once, without a restart. |
 | Max connections per torrent | Ceiling on the connections per torrent (-1 = unlimited, the default). With automatic connections on it is the most the engine may use; with it off it is the fixed limit. It applies to every torrent without a limit of its own (*Limits* tab of the detail) and takes effect at once, running torrents included; gx-torrent only. |
 
 **RAM disk**

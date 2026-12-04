@@ -80,6 +80,9 @@ type Session struct {
 	// limitLocalPeers mirrors Config.LimitLocalPeers and is switched live by
 	// SetLimitLocalPeers.
 	limitLocalPeers atomic.Bool
+	// noSeedDials mirrors Config.NoSeedingOutgoingConnections and is switched
+	// live by SetSeedingOutgoingConnections.
+	noSeedDials atomic.Bool
 	// uploadClasses splits a limited upload between trading and seeding
 	// peers (Config.UploadTradingShare, SetUploadTradingShare).
 	uploadClasses bandwidth.UploadClasses
@@ -107,9 +110,9 @@ type Session struct {
 	// requestLatency is the moving average of block request latency, in
 	// nanoseconds (noteRequestLatency).
 	requestLatency atomic.Int64
-	blockedSince       atomic.Int64
-	mBlockedLog        sync.Mutex
-	lastBlockLog       time.Time
+	blockedSince   atomic.Int64
+	mBlockedLog    sync.Mutex
+	lastBlockLog   time.Time
 
 	// Event subscribers: the mutex guards the map, subCount is an atomic
 	// mirror of its length so emit can skip the lock when nobody listens.
@@ -411,6 +414,7 @@ func assembleSession(cfg Config, l logger.Logger, db *bbolt.DB, res *boltdbresum
 	c.bucketDownload = bandwidth.New(max(cfg.SpeedLimitDownload, 0) * 1024)
 	c.bucketUpload = bandwidth.New(max(cfg.SpeedLimitUpload, 0) * 1024)
 	c.limitLocalPeers.Store(cfg.LimitLocalPeers)
+	c.noSeedDials.Store(cfg.NoSeedingOutgoingConnections)
 	c.uploadClasses.SetTradingShare(cfg.UploadTradingShare)
 	c.SetClientFilter(cfg.ClientFilter)
 	if cfg.DHTEnabled {

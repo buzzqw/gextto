@@ -63,6 +63,10 @@ type NetworkOptions struct {
 	// too; off (the default) they transfer at full speed. The settings key
 	// limitLANPeersKey changes it at runtime.
 	LimitLANPeers bool
+	// SeedingOutgoing lets complete torrents dial peers (the default); off,
+	// a seed only answers the peers that connect to it. The settings key
+	// seedingOutgoingKey changes it at runtime.
+	SeedingOutgoing bool
 	// UploadTradingShare is the percent of a limited upload that goes first
 	// to trading peers (0 = off); uploadTradingShareKey changes it live.
 	UploadTradingShare int
@@ -233,6 +237,7 @@ func (d *Daemon) applyNetwork(cfg *torrent.Config) {
 	cfg.BlocklistEnabledForTrackers = n.IPFilterTrackers
 	cfg.WebSourcesAllowPrivate = n.WebSourcesAllowPrivate
 	cfg.LimitLocalPeers = d.limitLANPeers()
+	cfg.NoSeedingOutgoingConnections = !d.seedingOutgoing()
 	cfg.UploadTradingShare = d.uploadTradingShare()
 	cfg.ClientFilter = d.effectiveClientFilter()
 	cfg.BlocklistEnabledForIncomingConnections = true
@@ -381,6 +386,16 @@ func (d *Daemon) fetchIPFilterURL(rawURL string) (string, error) {
 		return "", err
 	}
 	return path, nil
+}
+
+// seedingOutgoingKey is the settings.json key of "seeds dial peers too"
+// (libtorrent's seeding_outgoing_connections).
+const seedingOutgoingKey = "seeding-outgoing-connections"
+
+// seedingOutgoing reports whether complete torrents dial peers: the saved
+// setting, or the start-up flag when nothing is saved.
+func (d *Daemon) seedingOutgoing() bool {
+	return d.settingBool(seedingOutgoingKey, d.opts.Network.SeedingOutgoing)
 }
 
 // limitLANPeersKey is the settings.json key of "apply the speed limits to

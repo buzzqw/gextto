@@ -2922,6 +2922,7 @@ la possibilità di usare **Sposta in cima** su un singolo torrent.
 | Impostazione | Cosa fa |
 |---|---|
 | Connessioni automatiche (in base alla macchina) | Attivo (predefinito): Gextto lascia decidere al motore quante connessioni tenere per ogni torrent in base a core e RAM della macchina, e riduce quelle dei torrent che non progrediscono da un paio di minuti pur avendo molti peer. Con molti torrent attivi insieme il motore ha anche un totale di connessioni per tutta la macchina (75 per core), diviso tra i torrent con la precedenza a quelli che stanno scaricando; un torrent da solo ha sempre tutte le sue connessioni. Il valore qui sotto resta il tetto massimo. Spegnilo per usare un numero fisso. Solo gx-torrent. |
+| Anche i torrent in seed cercano peer | Attivo (predefinito): un torrent completo contatta da sé qualche peer (al massimo 10) per trovare chi ne ha ancora bisogno. Spento: risponde solo ai peer che si collegano a lui, come l'opzione `seeding_outgoing_connections` di libtorrent; serve su un router con poche connessioni NAT o su una linea che le conta. I download in corso non cambiano. Solo gx-torrent; vale subito, senza riavvio. |
 | Connessioni max per torrent | Tetto alle connessioni per singolo torrent (-1 = illimitato, predefinito). Con le connessioni automatiche attive è il massimo che il motore può usare; con l'automatico spento è il limite fisso. Vale per ogni torrent che non ha un limite proprio (scheda *Limiti* del dettaglio) e si applica subito, anche ai torrent in corso; solo gx-torrent. |
 
 **RAM disk**

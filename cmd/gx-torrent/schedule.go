@@ -199,6 +199,9 @@ func (d *Daemon) applyEffectiveSpeedLimitsLocked(now time.Time) {
 		if lan := d.limitLANPeers(); d.session.LimitLocalPeers() != lan {
 			d.session.SetLimitLocalPeers(lan)
 		}
+		if out := d.seedingOutgoing(); d.session.SeedingOutgoingConnections() != out {
+			d.session.SetSeedingOutgoingConnections(out)
+		}
 		d.applyPeerPoliciesLocked()
 	}
 	if download == d.appliedDL && upload == d.appliedUL {

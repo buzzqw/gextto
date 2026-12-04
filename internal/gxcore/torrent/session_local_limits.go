@@ -70,3 +70,15 @@ func isLocalPeerAddr(addr net.Addr) bool {
 	}
 	return ip != nil && isLocalNetworkAddr(ip)
 }
+
+// SetSeedingOutgoingConnections lets complete torrents dial peers (true, the
+// default) or keeps them to the peers that connect to them (false). It takes
+// effect at each torrent's next dial round; connections already open stay.
+func (s *Session) SetSeedingOutgoingConnections(on bool) {
+	s.noSeedDials.Store(!on)
+}
+
+// SeedingOutgoingConnections reports whether complete torrents dial peers.
+func (s *Session) SeedingOutgoingConnections() bool {
+	return !s.noSeedDials.Load()
+}

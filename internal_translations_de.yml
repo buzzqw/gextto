@@ -6209,6 +6209,8 @@ deu:
   "Avvio della ricerca online…": "Online-Suche wird gestartet…"
   "Ricerca non avviata: configurazione non disponibile.": "Suche nicht gestartet: Konfiguration nicht verfügbar."
   "Ricerca non più disponibile: aprila di nuovo dalla puntata.": "Suche nicht mehr verfügbar: erneut über die Folge öffnen."
+  "Anche i torrent in seed cercano peer": "Auch Torrents im Seed suchen nach Peers"
+  "Attivo (predefinito): un torrent completo contatta da sé qualche peer per trovare chi ne ha ancora bisogno. Spento: risponde solo ai peer che si collegano a lui, e risparmia connessioni su un router che ne gestisce poche. I download in corso non cambiano. Solo gx-torrent; vale subito, senza riavvio.": "An (Standard): ein vollständiger Torrent kontaktiert selbst einige Peers, um zu finden, wer ihn noch braucht. Aus: er antwortet nur den Peers, die sich mit ihm verbinden, und spart Verbindungen auf einem Router, der nur wenige verkraftet. Laufende Downloads ändern sich nicht. Nur gx-torrent; gilt sofort, ohne Neustart."
   "Applica i limiti anche ai peer della rete locale": "Limits auch auf Peers im lokalen Netzwerk anwenden"
   "Rallenta ai limiti di velocità anche i peer della tua rete di casa o d'ufficio. Spento (consigliato), i trasferimenti in rete locale vanno alla massima velocità: i limiti servono per la linea Internet.": "Bremst auch die Peers deines Heim- oder Büronetzwerks auf die Geschwindigkeitslimits. Aus (empfohlen) laufen Übertragungen im lokalen Netzwerk mit voller Geschwindigkeit: Die Limits sind für die Internetleitung gedacht."
   "Sciame: seeder / leecher": "Schwarm: Seeder / Leecher"

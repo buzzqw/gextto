@@ -247,6 +247,7 @@ var uiSettingsIndex = []uiSettingDef{
 	{Key: "torrent_preallocate", Label: "Prealloca lo spazio su disco", Tab: "performance", Group: "Modalità di download"},
 	{Key: "torrent_connections_auto", Label: "Connessioni automatiche (in base alla macchina)", Tab: "performance", Group: "Connessioni"},
 	{Key: "torrent_max_connections_per_torrent", Label: "Connessioni max per torrent", Tab: "performance", Group: "Connessioni"},
+	{Key: "torrent_seeding_outgoing_connections", Label: "Anche i torrent in seed cercano peer", Tab: "performance", Group: "Connessioni"},
 	{Key: "torrent_ramdisk_enabled", Label: "Usa il RAM disk", Tab: "performance", Group: "RAM disk"},
 	{Key: "torrent_ramdisk_dir", Label: "Cartella RAM disk", Tab: "performance", Group: "RAM disk"},
 	{Key: "torrent_ramdisk_threshold_gb", Label: "Dimensione massima per torrent", Tab: "performance", Group: "RAM disk"},

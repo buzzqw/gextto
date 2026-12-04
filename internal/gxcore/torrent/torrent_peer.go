@@ -160,11 +160,15 @@ func filterLocalEndpoints(addrs []*net.TCPAddr) []*net.TCPAddr {
 const seedDialBudget = 10
 
 // dialBudget is how many outgoing connections the torrent may open: the
-// session's MaxPeerDial while downloading, seedDialBudget while seeding.
+// session's MaxPeerDial while downloading, seedDialBudget while seeding, none
+// while seeding when the session keeps seeds to incoming connections only.
 func (t *torrent) dialBudget() int {
 	maxDial := t.session.config.MaxPeerDial
-	if t.completed && maxDial > seedDialBudget {
-		maxDial = seedDialBudget
+	if t.completed {
+		if t.session.noSeedDials.Load() {
+			return 0
+		}
+		maxDial = min(maxDial, seedDialBudget)
 	}
 	if t.maxConnections > 0 {
 		if allowed := t.maxConnections - len(t.peers) - len(t.incomingHandshakers); allowed < maxDial {

@@ -465,11 +465,18 @@ func TestGxNetworkArgs(t *testing.T) {
 	cfg.Transfer.Upnp = false
 	cfg.Transfer.Natpmp = true
 	cfg.Transfer.ApplyIpFilter = true
+	cfg.Transfer.SeedingOutgoingConnections = true
 	got := strings.Join(gxNetworkArgs(cfg), " ")
 	want := "-peer-ports 51413 -listen-interface wg0 -outgoing-interface wg0 -encryption 2 -no-pex -client-filter=false -tracker-list=false -peer-country=false -no-lsd -no-upnp -ipfilter-trackers=true"
 	if got != want {
 		t.Fatalf("got  %q\nwant %q", got, want)
 	}
+	// Seeds kept to incoming connections are forwarded to the daemon.
+	cfg.Transfer.SeedingOutgoingConnections = false
+	if got := strings.Join(gxNetworkArgs(cfg), " "); !strings.Contains(got, "-no-seeding-outgoing-connections") {
+		t.Fatalf("seeding outgoing off not forwarded: %q", got)
+	}
+	cfg.Transfer.SeedingOutgoingConnections = true
 	// Disabling holepunching is forwarded to the daemon.
 	cfg.Transfer.Holepunch = false
 	if got := strings.Join(gxNetworkArgs(cfg), " "); !strings.Contains(got, "-no-holepunch") {
