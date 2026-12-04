@@ -1226,7 +1226,7 @@ row says *TVmaze: not matched*. The option is **off by default**, so a machine
 that must not contact third parties keeps working as before.
 
 A title written between slashes is a **regular expression** (case-insensitive):
-`/ted.?lasso/` takes the releases matching the expression instead of the plain
+`/my.?show/` takes the releases matching the expression instead of the plain
 words. The indexer and archive searches use its literal words; a pattern with
 alternatives (`|`) matches only against what the feeds and the archive scan
 bring. The form says so under the title field.
@@ -1234,17 +1234,24 @@ bring. The form says so under the title field.
 **Rows and filters.** Each row states in words what the operator has
 (*Downloaded*, *Downloading*, *Found, not downloaded*) and a progress bar over
 the episodes found so far, never a claim about the whole series. The badge is
-one of *Episodes missing*, *Downloading*, *Complete*, *Not monitored* or
-*No episodes yet*; the next search is beside the last one. The row has **one
+one of *Episodes missing*, *Downloading*, *Complete*, *Not monitored* or, when
+nothing was found yet, *No episodes yet* (*Not found yet* for a movie); the line
+under it then holds only the last and the next search, without repeating the
+badge. The row has **one
 primary action** chosen from the state (*Search missing*, *Open*, *Episodes* or
 *Releases*) and a **More** menu with the rest (releases/why not, episodes,
 search now, edit, pause/resume monitoring, remove). Above the list the state
 filters (*All*, *With missing*, *Downloading*, *Complete*, *Not monitored*) and
 the order (name, missing episodes, last search, added) work on the rows already
-on the page; the name filter stays. The legend explains that **found** means
+on the page; the name filter stays. The state filters carry the counts (there
+are no separate counter cards). The page description and the legend sit in
+*How this page works*: always shown on a wide screen, closed on a phone so the
+titles come first. The legend explains that **found** means
 seen by the feeds or the indexers: gx-torrent does not know the complete
 episode list of a series, and the page says so instead of pretending a partly
-seen season is complete.
+seen season is complete. With **no feed and no indexer** configured the page
+says so at the top, with an *Add a source* button to *RSS & indexers*: until
+then no search can find anything.
 
 At the top of the page, **Search all now** triggers an immediate manual search
 across indexers, RSS feeds and the archive for all configured titles and gap
@@ -1360,7 +1367,9 @@ of passing for an idle feed. Per row the buttons **↻ Reload** (to the left of
 including the *Feed options*: folder, include/exclude, category, path, pause, disabled),
 **Enable/Disable** and **Remove**. An **RSS options** box sets
 the check interval (minutes) and the archive retention (days) and shows the time
-of the next automatic check. The check interval is the period of the whole
+of the next automatic check (*no feed to check* without a feed, *not scheduled
+yet* before the first round). With no feed the list shows only the
+getting-started box, not a second empty message. The check interval is the period of the whole
 cycle: it decides how often the feeds are read and the wanted titles are
 searched on the indexers, so it applies even with no feed configured. The **rule editor** has
 one rule per row with **Edit** (loads the rule into the form; saving keeps it in

@@ -20,10 +20,15 @@
 .toolbar2 button[aria-pressed="true"]{background:var(--accent-soft);color:var(--accent-soft-fg);border-color:transparent}
 .sortsel{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted);margin-left:auto}
 .sortsel select{width:auto;min-width:9em}
-.season-range{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap}
-.season-range label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--muted)}
-.season-range label.chk{flex-direction:row;align-items:center;gap:5px}
-.season-range input[type=number]{width:6.5em}
+.page-head{margin-bottom:10px}
+.pagehelp{margin:0 0 14px}
+.pagehelp>summary{display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-size:13px;color:var(--muted)}
+.pagehelp .intro{margin:0 0 8px;color:var(--muted);max-width:70ch}
+@media (max-width:640px){.pagehelp .intro{margin-top:6px}}
+@media (min-width:641px){.pagehelp>summary{display:none}}
+.season-range{display:flex;gap:12px;align-items:center;flex-wrap:wrap;min-height:34px}
+.season-range label{display:flex;flex-direction:row;align-items:center;gap:6px;font-size:13px;color:var(--muted)}
+.season-range input[type=number]{width:5em}
 .wprogress{height:5px;border-radius:99px;background:var(--surface-2);overflow:hidden;margin:2px 0 5px}
 .wprogress i{display:block;height:100%;width:var(--pct,0%);background:var(--ok)}
 .item-actions .row-more{position:relative}
@@ -100,15 +105,19 @@ details.hint summary{cursor:pointer}
 <div class="page-head">
   <div class="grow">
     <h1>{{tr "Series & movies"}}</h1>
-    <p>{{tr "This is the one place that decides what to download: series and movies first, with their quality and episode list. Feeds and indexers look for what is missing; advanced rules below handle only what no title claims."}}</p>
-  </div>
-  <div class="stats">
-    <div class="stat"><b>{{.WANTEDMISSING}}</b><span>{{tr "With missing episodes"}}</span></div>
-    <div class="stat"><b>{{.WANTEDDOWNLOADING}}</b><span>{{tr "Downloading"}}</span></div>
-    <div class="stat"><b>{{.WANTEDCOMPLETE}}</b><span>{{tr "Up to date"}}</span></div>
-    <div class="stat"><b>{{.WANTEDPAUSED}}</b><span>{{tr "Paused"}}</span></div>
   </div>
 </div>
+{{.SOURCEWARN}}
+<details class="pagehelp" id="wanted-help" open>
+  <summary title="{{tr "What this page does and what the episode marks mean"}}"><svg class="i"><use href="/assets/icons.svg#i-info"/></svg>{{tr "How this page works"}}</summary>
+  <p class="intro">{{tr "This is the one place that decides what to download: series and movies first, with their quality and episode list. Feeds and indexers look for what is missing; advanced rules below handle only what no title claims."}}</p>
+<p class="legend">
+  <span class="lgitem"><span class="epchip have">✓</span> <span>{{tr "Downloaded"}}</span></span>
+  <span class="lgitem"><span class="epchip dl">◐</span> <span>{{tr "Downloading"}}</span></span>
+  <span class="lgitem"><span class="epchip miss">○</span> <span>{{tr "Missing"}}</span></span>
+  <span class="hint">{{tr "“Missing” means the feeds or the indexers have seen a release but it was not downloaded; gx-torrent does not know the complete episode list of a series unless the real episode list is on."}}</span>
+</p>
+</details>
 
 <div class="toolbar2">
   <button type="button" class="primary" id="add-wanted" title="{{tr "Add a series or a movie to the list"}}"><svg class="i"><use href="/assets/icons.svg#i-plus"/></svg>{{tr "Add title"}}</button>
@@ -131,12 +140,6 @@ details.hint summary{cursor:pointer}
   </label>
 </div>
 
-<p class="legend">
-  <span class="lgitem"><span class="epchip have">✓</span> <span>{{tr "Downloaded"}}</span></span>
-  <span class="lgitem"><span class="epchip dl">◐</span> <span>{{tr "Downloading"}}</span></span>
-  <span class="lgitem"><span class="epchip miss">○</span> <span>{{tr "Missing"}}</span></span>
-  <span class="hint">{{tr "“Missing” means the feeds or the indexers have seen a release but it was not downloaded; gx-torrent does not know the complete episode list of a series unless the real episode list is on."}}</span>
-</p>
 <h2 class="sr-only" id="wanted-list-title">{{tr "Series & movies list"}}</h2>
 <ul class="items" id="wanted-list" aria-labelledby="wanted-list-title">{{.WANTEDROWS}}</ul>
 <p class="hint" id="wanted-filter-empty" hidden>{{tr "No title matches this filter."}}</p>
@@ -170,7 +173,7 @@ details.hint summary{cursor:pointer}
           </div>
         </label>
         <datalist id="series-list"></datalist>
-        <details class="hint" id="wanted-regex-hint"><summary>{{tr "Advanced: match the title with a regular expression"}}</summary>{{tr "Write the title between slashes, e.g. /ted.?lasso/ or /^the office/ (case-insensitive). The release must match the expression instead of the plain words."}}</details>
+        <details class="hint" id="wanted-regex-hint"><summary>{{tr "Advanced: match the title with a regular expression"}}</summary>{{tr "Write the title between slashes, e.g. /my.?show/ or /^the show/ (case-insensitive). The release must match the expression instead of the plain words."}}</details>
         <label class="chk"><input type="checkbox" id="wanted-live" title="{{tr "Also query the configured indexers live (slow); for a title not yet in the archive"}}"> {{tr "Search indexers too"}}</label>
         <p class="hint" id="wanted-search-source" aria-live="polite">{{tr "Search to see how the title is named in the feeds and pick the right one."}}</p>
         <div class="pick" id="wanted-results" aria-live="polite"></div>
@@ -178,11 +181,11 @@ details.hint summary{cursor:pointer}
       <div class="fsec">
         <h3>{{tr "2 · How should it be downloaded?"}}</h3>
         <div class="fgrid">
-          <div class="field" id="seasons-field"><span>{{tr "Seasons"}}</span>
+          <div class="field span2" id="seasons-field"><span>{{tr "Seasons"}}</span>
             <div class="season-range">
               <label class="chk"><input type="checkbox" id="wanted-seasons-all" checked title="{{tr "Monitor every season"}}">{{tr "All"}}</label>
               <label>{{tr "From"}} <input type="number" min="1" id="wanted-season-from" title="{{tr "First season to monitor"}}"></label>
-              <label>To <input type="number" min="1" id="wanted-season-to" title="{{tr "Last season to monitor; empty means from the first season on"}}"></label>
+              <label>{{tr "To season"}} <input type="number" min="1" id="wanted-season-to" title="{{tr "Last season to monitor; empty means from the first season on"}}"></label>
             </div>
             <span class="hint" id="wanted-seasons-hint">{{tr "All seasons"}}</span>
           </div>
@@ -190,12 +193,12 @@ details.hint summary{cursor:pointer}
             <span class="quick" role="group" aria-label="{{tr "Common languages"}}"><button type="button" data-lang="ita" aria-pressed="false" title="{{tr "Italian releases"}}">ita</button><button type="button" data-lang="eng" aria-pressed="false" title="{{tr "English releases"}}">eng</button></span>
           </label>
           <input type="hidden" name="quality" id="wanted-quality" value="">
-          <label class="field">{{tr "Quality profile"}}<select name="profile" id="wanted-profile" title="{{tr "Quality profile for this title: it decides the accepted qualities and the upgrade cutoff"}}">{{.PROFILE_OPTIONS}}</select></label>
+          <div class="field"><label for="wanted-profile">{{tr "Quality profile"}}</label><select name="profile" id="wanted-profile" title="{{tr "Quality profile for this title: it decides the accepted qualities and the upgrade cutoff"}}">{{.PROFILE_OPTIONS}}</select>
+            <a class="hint" href="/ui/settings#quality-profiles" target="_blank" rel="noopener">{{tr "Create or edit profiles"}}</a></div>
           <label class="field">{{tr "Category"}}<input type="text" name="category" placeholder="tv" autocomplete="off" title="{{tr "Category assigned to added torrents"}}"></label>
           <label class="field">{{tr "Save path"}}<input type="text" name="savepath" placeholder="/srv/tv" autocomplete="off" title="{{tr "Folder on disk where files will be saved"}}"></label>
         </div>
         <p class="hint" id="wanted-quality-note" hidden></p>
-        <p class="hint"><a href="/ui/settings#quality-profiles" target="_blank" rel="noopener">{{tr "Create or edit profiles"}}</a></p>
         <label class="field">{{tr "Subtitles (optional)"}}<input type="text" name="subtitles" id="wanted-subtitles" placeholder="sub ita" autocomplete="off" title="{{tr "Subtitle terms matched on the release name (e.g. sub ita)"}}">
           <span class="quick" role="group" aria-label="{{tr "Common subtitles"}}"><button type="button" data-sub="sub ita" aria-pressed="false" title="{{tr "Italian subtitles"}}">sub ita</button><button type="button" data-sub="sub eng" aria-pressed="false" title="{{tr "English subtitles"}}">sub eng</button></span>
         </label>
@@ -282,12 +285,12 @@ details.hint summary{cursor:pointer}
                 <p class="hint">{{tr "No feed checked = every feed."}}</p>
                 <div class="feedpick-list">{{.RULEFEEDS}}</div>
               </fieldset>
-              <label class="field full">{{tr "Contains all of"}}<input type="text" name="require" placeholder="{{tr "the office, 1080p"}}" autocomplete="off" title="{{tr "Every one of these terms must be in the title (comma separated): use it for the series name and what you always want"}}"></label>
+              <label class="field full">{{tr "Contains all of"}}<input type="text" name="require" placeholder="{{tr "the show, 1080p"}}" autocomplete="off" title="{{tr "Every one of these terms must be in the title (comma separated): use it for the series name and what you always want"}}"></label>
               <label class="field">{{tr "Contains one of"}}<input type="text" name="include" placeholder="1080p, 2160p" autocomplete="off" title="{{tr "At least one of these terms must be in the title (comma separated): use it for alternatives"}}"></label>
               <label class="field">{{tr "Contains none of"}}<input type="text" name="exclude" placeholder="{{tr "cam, ts"}}" autocomplete="off" title="{{tr "A title with any of these terms is not taken (comma separated)"}}"></label>
               <label class="field">{{tr "Episode filter"}}<input type="text" name="episode_filter" placeholder="1x01-05, 1x07" autocomplete="off" title="{{tr "Episode pattern (e.g. 1x01-05)"}}"></label>
             </div>
-            <p class="hint">{{tr "Terms are separated by commas. Dots, dashes and spaces in release names count the same, and a term matches from the start of a word: \"the office\" finds The.Office.US, \"ita\" finds ITA but not Capitan."}}</p>
+            <p class="hint">{{tr "Terms are separated by commas. Dots, dashes and spaces in release names count the same, and a term matches from the start of a word: \"the show\" finds The.Show.US, \"ita\" finds ITA but not Capitan."}}</p>
             <div class="checks">
               <label class="chk"><input type="checkbox" name="require_episode" value="1" title="{{tr "Take only titles with an episode number (S01E02 or 1x02): no movies and no season packs"}}"> {{tr "Episodes only"}}</label>
               <label class="chk"><input type="checkbox" name="smart_episode" value="1" title="{{tr "Download each episode only once, even when several releases of it appear"}}"> {{tr "Each episode once"}}</label>
@@ -343,6 +346,8 @@ details.hint summary{cursor:pointer}
 <script id="ui-i18n"></script>
 <script src="/assets/common.js"></script>
 <script>
+// On a narrow screen the page help starts closed, so the titles come first.
+(function(){var h=document.getElementById('wanted-help');if(h&&window.matchMedia&&window.matchMedia('(max-width:640px)').matches)h.open=false;})();
 (function(){
 "use strict";
 function t(s){return (window.__uiI18n&&window.__uiI18n[s])||s;}

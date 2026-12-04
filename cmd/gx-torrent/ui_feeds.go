@@ -303,10 +303,6 @@ func (d *Daemon) renderRSS(w http.ResponseWriter, r *http.Request, errKey string
 // at the top of the page; noticeHTML is already-built markup.
 func (d *Daemon) renderRSSPage(w http.ResponseWriter, r *http.Request, errKey, noticeHTML string) {
 	lang := d.uiLang(r)
-	nextPoll := "—"
-	if next := d.nextFeedPoll(); !next.IsZero() {
-		nextPoll = next.Format("15:04")
-	}
 	names := make([]string, 0, 8)
 	for _, feed := range d.feeds() {
 		name := feed.Name
@@ -314,6 +310,14 @@ func (d *Daemon) renderRSSPage(w http.ResponseWriter, r *http.Request, errKey, n
 			name = feed.URL
 		}
 		names = append(names, name)
+	}
+	// A dash said nothing: without a feed there is nothing to check, and
+	// before the first round the time is not known yet.
+	nextPoll := uiTr(lang, "not scheduled yet")
+	if len(names) == 0 {
+		nextPoll = uiTr(lang, "no feed to check")
+	} else if next := d.nextFeedPoll(); !next.IsZero() {
+		nextPoll = next.Format("15:04")
 	}
 	namesJSON, _ := json.Marshal(names)
 	errorHTML := template.HTML("")

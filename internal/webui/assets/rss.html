@@ -254,6 +254,8 @@ var feedForm=$('#feed-form');
   var empty=!document.querySelector('#feed-list [data-feed-row]');
   var guide=$('#feed-guide');if(guide)guide.hidden=!empty;
   if(!empty)return;
+  // The guide says it all: the list's own empty message would repeat it.
+  $('#feed-list').hidden=true;
   $('#guide-new-feed').addEventListener('click',function(){editFeed({});});
   $('#guide-import').addEventListener('click',function(){showTab('options');});
 })();

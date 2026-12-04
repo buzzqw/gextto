@@ -403,6 +403,7 @@ func (d *Daemon) renderWanted(w http.ResponseWriter, r *http.Request, errKey str
 		"PROFILE_OPTIONS":   template.HTML(d.wantedProfileOptions(lang, "")),
 		"WANTEDROWS":        template.HTML(d.uiWantedRowsHTML(lang)),
 		"WANTEDUPCOMING":    template.HTML(d.uiWantedUpcomingHTML(lang)),
+		"SOURCEWARN":        template.HTML(d.uiWantedSourceWarnHTML(lang)),
 		"ERROR":             errorHTML,
 	})
 }
@@ -971,7 +972,7 @@ func (d *Daemon) uiWantedRowsHTML(lang string) string {
 		idx := strconv.Itoa(index)
 		stats := d.wantedStatsFor(w)
 		state := wantedTitleState(w, stats)
-		badgeClass, badgeLabel := wantedBadge(lang, state)
+		badgeClass, badgeLabel := wantedBadge(lang, state, w.kind())
 		icon, kindLabel := "i-tv", tr("Series")
 		if w.kind() == "movie" {
 			icon, kindLabel = "i-film", tr("Movie")
@@ -1044,15 +1045,19 @@ func (d *Daemon) uiWantedRowsHTML(lang string) string {
 		// What the operator has, honestly: how many episodes are downloaded,
 		// how many are still downloading and how many were found but not taken.
 		// A season we only partly saw is never claimed complete.
-		b.WriteString(`<div class="item-status">`)
-		b.WriteString(d.uiWantedStatusHTML(w, stats, lang))
+		var line []string
+		if status := d.uiWantedStatusHTML(w, stats, lang); status != "" {
+			line = append(line, status)
+		}
 		if !lastSearch.IsZero() {
-			b.WriteString(` · <span class="muted" title="` + tr("When the indexers were last searched for this title") + `"><span>` + tr("Last search") + `</span> ` + lastSearch.Format("02/01 15:04") + `</span>`)
+			line = append(line, `<span class="muted" title="`+tr("When the indexers were last searched for this title")+`"><span>`+tr("Last search")+`</span> `+lastSearch.Format("02/01 15:04")+`</span>`)
 		}
 		if !w.Paused {
-			b.WriteString(` · <span class="muted" title="` + tr("When the missing episodes are searched next") + `"><span>` + tr("Next search") + `</span> ` + uiWantedWait(lang, int64(time.Until(nextGap).Seconds())) + `</span>`)
+			line = append(line, `<span class="muted" title="`+tr("When the missing episodes are searched next")+`"><span>`+tr("Next search")+`</span> `+uiWantedWait(lang, int64(time.Until(nextGap).Seconds()))+`</span>`)
 		}
-		b.WriteString(`</div>`)
+		if len(line) > 0 {
+			b.WriteString(`<div class="item-status">` + strings.Join(line, ` · `) + `</div>`)
+		}
 		if w.kind() != "movie" {
 			// The episode grid is loaded on demand into this container.
 			b.WriteString(`<div class="epgrid" data-wanted-grid="` + idx + `" data-name="` + html.EscapeString(w.Name) + `" hidden></div>`)
@@ -1106,7 +1111,7 @@ func uiWantedWait(lang string, seconds int64) string {
 }
 
 // wantedBadge maps a title state to its badge class and label (a catalog key).
-func wantedBadge(lang, state string) (class, label string) {
+func wantedBadge(lang, state, kind string) (class, label string) {
 	tr := func(phrase string) string { return uiTr(lang, phrase) }
 	switch state {
 	case "paused":
@@ -1118,6 +1123,9 @@ func wantedBadge(lang, state string) (class, label string) {
 	case "uptodate":
 		return "b-seeding", tr("Up to date")
 	default:
+		if kind == "movie" {
+			return "b-paused", tr("Not found yet")
+		}
 		return "b-paused", tr("No episodes yet")
 	}
 }
@@ -1141,7 +1149,9 @@ func (d *Daemon) uiWantedStatusHTML(w wantedEntry, stats wantedStats, lang strin
 		parts = append(parts, `<span class="warn" title="`+tr("Seen by feeds or indexers, not downloaded yet")+`">○</span> <b>`+strconv.Itoa(stats.Missing)+`</b> <span>`+tr("Missing")+`</span>`)
 	}
 	if len(parts) == 0 {
-		return `<span class="muted">` + tr("No episodes found yet") + `</span>`
+		// The badge already says no episode was found: the line keeps only
+		// the times of the searches.
+		return ""
 	}
 	status := d.uiWantedProgressHTML(stats, lang) + strings.Join(parts, ` · `)
 	if len(stats.Seasons) > 0 {
@@ -1199,7 +1209,8 @@ func (d *Daemon) uiWantedMovieStatusHTML(w wantedEntry, stats wantedStats, lang 
 	if stats.Downloaded > 0 {
 		return `<span class="ok">✓</span> <span>` + tr("Downloaded") + `</span> · <span class="muted">` + tr("Downloaded earlier, not in the session") + `</span>`
 	}
-	return `<span class="muted">` + tr("No release found yet") + `</span>`
+	// The badge already says nothing was found.
+	return ""
 }
 
 // wantedProgress returns how many episodes (or releases) were taken for a
@@ -1217,4 +1228,16 @@ func (d *Daemon) wantedProgress(w wantedEntry) (taken int, lastSearch time.Time)
 		lastSearch = time.Unix(last, 0)
 	}
 	return taken, lastSearch
+}
+
+// uiWantedSourceWarnHTML warns when there is no feed and no indexer: the
+// titles would wait for a search that can never find anything.
+func (d *Daemon) uiWantedSourceWarnHTML(lang string) string {
+	if len(d.feeds()) > 0 || len(d.indexers()) > 0 {
+		return ""
+	}
+	tr := func(phrase string) string { return html.EscapeString(uiTr(lang, phrase)) }
+	return `<div class="notice warn" id="wanted-no-source" role="status"><b>` + tr("No feed and no indexer yet.") + `</b> ` +
+		tr("The titles below cannot be found until a source is added: an indexer answers the searches, a feed brings the new releases.") +
+		` <a class="btn sm primary" href="/ui/rss#indexers" title="` + tr("Open RSS & indexers to add an indexer or a feed") + `">` + tr("Add a source") + `</a></div>`
 }

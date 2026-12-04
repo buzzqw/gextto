@@ -237,3 +237,16 @@ func TestUIWantedGrabBooksTheRelease(t *testing.T) {
 		t.Fatal("a release with no episode number must be refused for a series")
 	}
 }
+
+// TestWantedSourceWarning: with no feed and no indexer the page warns that the
+// titles cannot be found; one feed is enough to drop the warning.
+func TestWantedSourceWarning(t *testing.T) {
+	d := standaloneTestDaemon(t, "", true)
+	if !strings.Contains(d.uiWantedSourceWarnHTML("en"), `id="wanted-no-source"`) {
+		t.Fatal("no source configured: the warning must be shown")
+	}
+	d.opts.Settings.Set(feedsSettingKey, `[{"name":"f","url":"http://example.invalid/rss"}]`)
+	if got := d.uiWantedSourceWarnHTML("en"); got != "" {
+		t.Fatalf("with a feed the warning must go: %s", got)
+	}
+}

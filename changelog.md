@@ -25,6 +25,13 @@ non cambiano l'interfaccia di Gextto, dove quelle pagine non esistono. Le
 correzioni al motore valgono invece per entrambi.
 
 ## 4 dicembre 2026
+- **gx-torrent da solo: pagine Serie e film e RSS più chiare, anche dal telefono.**
+  - **Ti dice quando non può trovare niente.** Se non hai ancora né un feed né un indexer, in cima a *Serie e film* compare un avviso con il pulsante *Aggiungi una fonte*: prima i titoli restavano in attesa di una ricerca che non poteva trovare nulla.
+  - **Sul telefono i titoli vengono prima.** Spiegazione della pagina e legenda sono raccolte in *Come funziona questa pagina*, chiuso sullo schermo stretto e sempre aperto sul computer. I quattro riquadri con i numeri sono spariti: gli stessi numeri sono sui pulsanti filtro, che servono anche a filtrare.
+  - **Righe senza ripetizioni.** Un titolo per cui non si è ancora trovato niente lo dice una volta sola nel badge (*Nessun episodio*, oppure *Non ancora trovato* per un film); sotto restano solo l'ultima e la prossima ricerca.
+  - **Dialogo «Aggiungi titolo» in ordine.** Le stagioni stanno su una riga (*Tutti*, *Da*, *A*), il campo «A» è tradotto (prima restava *To* in inglese) e *Crea o modifica i profili* è sotto il profilo di qualità.
+  - **RSS e indexer:** senza feed compare un solo riquadro per cominciare, non due messaggi uguali, e al posto di un trattino il prossimo controllo dice *nessun feed da controllare* o *non ancora pianificato*.
+  - Gli esempi di espressione regolare nella pagina non citano più titoli veri.
 - **gx-torrent da solo: la pagina Serie e film sceglie meglio, sostituisce i download morti e ti avvisa (vale per gx-torrent usato senza Gextto).**
   - **Sceglie la release migliore, non la prima.** Quando trova più copie dello stesso episodio o film, prende quella con uno sciame sano (almeno 3 seed), poi la qualità più alta, poi la PROPER/REPACK, poi quella con più seed. Prima prendeva la prima della lista dell'indexer, anche un 720p con due seed accanto a un 1080p con centinaia.
   - **Sostituisce da solo i download morti.** Se un download preso da Serie e film non riceve nulla per 12 ore (il tempo in pausa o in coda non conta), viene rimosso con i dati parziali, quella release viene scartata per 30 giorni e l'episodio torna mancante: al giro successivo se ne cerca un'altra. Le ore si cambiano in *Impostazioni → Series and movies* (0 = mai).

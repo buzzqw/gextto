@@ -5,8 +5,8 @@ package rss
 // titles' languages.
 //
 // Release names are written with dots, underscores and dashes as often as
-// with spaces ("The.Office.US.S03E01", "SUB-ITA"), and a filter is typed with
-// spaces: both sides are normalized, so "the office" finds "The.Office" and
+// with spaces ("The.Show.US.S03E01", "SUB-ITA"), and a filter is typed with
+// spaces: both sides are normalized, so "the show" finds "The.Show" and
 // "sub ita" finds "SUB.ITA". A term must also start where a word starts, so
 // "ita" finds "ITA" and "Italian" but not "Capitan", "eng" finds "English"
 // and "1080" finds "1080p".

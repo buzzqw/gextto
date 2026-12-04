@@ -403,7 +403,7 @@ func (a *feedArchive) get(hexID string) (archiveEntry, bool) {
 
 // archiveQuery is a parsed search: every include term (or quoted phrase) must
 // appear in the title, no exclude term (-word) may. Matching ignores case and
-// treats . _ - as spaces, so "the office" finds The.Office.S01E01.
+// treats . _ - as spaces, so "the show" finds The.Show.S01E01.
 type archiveQuery struct {
 	include, exclude [][]byte
 	feed             string

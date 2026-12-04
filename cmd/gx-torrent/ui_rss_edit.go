@@ -470,7 +470,7 @@ func titleMatchRegex(title string) string {
 }
 
 // titleRegexPattern recognizes a title written as a regular expression:
-// between slashes, like /ted.?lasso/. It returns the pattern inside.
+// between slashes, like /my.?show/. It returns the pattern inside.
 func titleRegexPattern(title string) (string, bool) {
 	title = strings.TrimSpace(title)
 	if len(title) < 3 || !strings.HasPrefix(title, "/") || !strings.HasSuffix(title, "/") {

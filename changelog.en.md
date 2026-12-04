@@ -24,6 +24,13 @@ not change Gextto's interface, where those pages do not exist. Engine fixes, on
 the other hand, apply to both.
 
 ## 4 December 2026
+- **Standalone gx-torrent: clearer Series & movies and RSS pages, phone included.**
+  - **It tells you when it cannot find anything.** With no feed and no indexer yet, the top of *Series & movies* shows a warning with an *Add a source* button: before, the titles waited for a search that could never find anything.
+  - **On a phone the titles come first.** The page explanation and the legend are gathered in *How this page works*, closed on a narrow screen and always open on a computer. The four number cards are gone: the same numbers are on the filter buttons, which also filter.
+  - **Rows without repetition.** A title with nothing found yet says so once, in the badge (*No episodes yet*, or *Not found yet* for a movie); below it only the last and the next search remain.
+  - **The «Add title» dialog in order.** The seasons sit on one line (*All*, *From*, *To season*), the «to» field is translated (it stayed *To* in English before) and *Create or edit profiles* is under the quality profile.
+  - **RSS & indexers:** with no feed there is one getting-started box, not two identical messages, and instead of a dash the next check says *no feed to check* or *not scheduled yet*.
+  - The regular expression examples on the page no longer quote real titles.
 - **Standalone gx-torrent: the Series & movies page chooses better, replaces dead downloads and keeps you posted (it applies to gx-torrent used without Gextto).**
   - **It takes the best release, not the first.** When it finds several copies of the same episode or movie, it takes the one with a healthy swarm (at least 3 seeders), then the highest quality, then the PROPER/REPACK, then the one with more seeders. Before, it took the first one the indexer listed, even a 720p with two seeders next to a 1080p with hundreds.
   - **It replaces dead downloads by itself.** If a download taken by Series & movies receives nothing for 12 hours (time paused or queued does not count), it is removed with its partial data, that release is refused for 30 days and the episode is missing again: the next round looks for another one. The hours are set in *Settings → Series and movies* (0 = never).

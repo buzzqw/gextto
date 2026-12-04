@@ -28,7 +28,7 @@ var uiI18nAllowlist = map[string]bool{
 	// Indexer product names used as placeholders.
 	"Jackett": true, "Prowlarr": true, "indexarr": true, "MIRCrew": true,
 	// Example values used as placeholders on the RSS page.
-	"1080p, ita": true, "cam, ts": true, "the office, 1080p": true, "Serie S01": true, "Serie S02": true, "Serie": true,
+	"1080p, ita": true, "cam, ts": true, "the show, 1080p": true, "Serie S01": true, "Serie S02": true, "Serie": true,
 	// Example values used as placeholders on the settings page.
 	"smtp.example.com:587": true, "gx-torrent@example.com": true,
 	"/srv/media/Movies\n/srv/media/TV": true,
@@ -42,6 +42,12 @@ var uiI18nAllowlist = map[string]bool{
 }
 
 // uiI18nWorth reports whether a string is user-facing prose worth translating.
+// uiI18nLabelText is the text a <label> opens with, before its first tag.
+var (
+	uiI18nLabelText    = regexp.MustCompile(`<label\b[^>]*>([^<]*)<`)
+	uiI18nLabelLetters = regexp.MustCompile(`[A-Za-zÀ-ÿ]`)
+)
+
 func uiI18nWorth(s string) bool {
 	s = strings.TrimSpace(s)
 	if len(s) < 3 || !regexp.MustCompile(`[A-Za-zÀ-ÿ]{2,}`).MatchString(s) {
@@ -199,6 +205,16 @@ func TestUIPageIsFullyTranslatable(t *testing.T) {
 			}
 			if keys[trimmed] || (uiI18nWorth(literal) && !uiI18nUnitOnly(trimmed)) {
 				report(page.name, "text outside tr: "+strings.Join(strings.Fields(literal), " "))
+			}
+		}
+
+		// A form label is always prose, however short: "To" next to "From"
+		// slipped past the length rule above and stayed English in every
+		// language.
+		for _, m := range uiI18nLabelText.FindAllStringSubmatch(uiI18nAction.ReplaceAllString(text, " "), -1) {
+			literal := strings.TrimSpace(html.UnescapeString(m[1]))
+			if uiI18nLabelLetters.MatchString(literal) && !uiI18nAllowlist[literal] {
+				report(page.name, "label text outside tr: "+literal)
 			}
 		}
 

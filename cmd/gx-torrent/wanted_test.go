@@ -495,7 +495,9 @@ func TestUIWantedPageAndPollEndpoints(t *testing.T) {
 	if !strings.Contains(string(raw), "Series &amp; movies list") {
 		t.Fatalf("page missing the series & movies list: %s", string(raw))
 	}
-	for _, want := range []string{`data-wanted-state="missing"`, `id="wanted-sort"`, "With missing episodes", "Paused"} {
+	// The counts live on the filter buttons (no separate stat cards), and with
+	// no feed and no indexer the page says the titles cannot be found.
+	for _, want := range []string{`data-wanted-state="missing"`, `id="wanted-sort"`, "With missing", "Paused", `id="wanted-no-source"`, `id="wanted-help"`} {
 		if !strings.Contains(string(raw), want) {
 			t.Fatalf("page missing %q: %s", want, string(raw))
 		}
