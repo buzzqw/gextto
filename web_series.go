@@ -164,7 +164,7 @@ func gh2ReleaseMatchesSeriesEpisode(release *models.Release, series *SeriesConfi
 	if SeriesNamesMatch(series.Name, name) {
 		return true
 	}
-	for _, alias := range series.Aliases {
+	for _, alias := range series.MatchAliases() {
 		if SeriesNamesMatch(alias, name) {
 			return true
 		}
@@ -942,7 +942,7 @@ func gh7ReleaseMatchesSeriesEpisode(release *models.Release, series SeriesConfig
 	if SeriesNamesMatch(series.Name, *release.Series) {
 		return true
 	}
-	for _, alias := range series.Aliases {
+	for _, alias := range series.MatchAliases() {
 		if SeriesNamesMatch(alias, *release.Series) {
 			return true
 		}
@@ -1334,6 +1334,14 @@ func SeriesMetadataRefresh(w http.ResponseWriter, r *http.Request, s *AppState) 
 		jsonError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	// «Aggiorna da TMDB» also reads the other titles of the series, with the
+	// id just stored when the refresh found it.
+	if meta.Source() == "tmdb" && strings.TrimSpace(series.TmdbID) == "" {
+		series.TmdbID = resolved
+	}
+	if _, err := refreshSeriesTmdbTitles(ctx, &cfg, &series); err != nil {
+		logging.Debug("series TMDB titles refresh failed", "series", series.Name, "error", err)
+	}
 	seasons := make([]map[string]any, 0, len(values))
 	for _, value := range values {
 		seasons = append(seasons, map[string]any{"season": value[0], "episodes": value[1]})
@@ -1355,6 +1363,7 @@ func SeriesMetadataRefresh(w http.ResponseWriter, r *http.Request, s *AppState) 
 		"air_dates_updated": len(airDates),
 		"air_date_errors":   airDateErrors,
 		"seasons":           seasons,
+		"tmdb_titles":       series.TmdbTitles,
 	})
 }
 

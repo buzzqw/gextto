@@ -60,6 +60,12 @@ type SeriesConfig struct {
 	ArchivePath      string            `json:"archive_path"`
 	Timeframe        int64             `json:"timeframe"`
 	Aliases          []string          `json:"aliases"`
+	// TmdbTitles are the other titles TMDB gives the series (the full
+	// localized title, the official translations), read on every metadata
+	// refresh. They are kept apart from Aliases, which the person types: a
+	// removed alias does not come back, and these follow TMDB. They match
+	// releases like an alias.
+	TmdbTitles       []string          `json:"tmdb_titles,omitempty"`
 	TmdbID           string            `json:"tmdb_id"`
 	TvdbID           string            `json:"tvdb_id"`
 	ExternalIDs      map[string]string `json:"external_ids,omitempty"`
@@ -89,6 +95,17 @@ type SeriesConfig struct {
 // UpgradesAllowed reports whether a better release may replace an archived
 // file (default true).
 func (s *SeriesConfig) UpgradesAllowed() bool { return !s.DisableUpgrades }
+
+// MatchAliases are the names a release of the series may carry besides its
+// own: the aliases typed by hand, then the titles read from TMDB.
+func (s *SeriesConfig) MatchAliases() []string {
+	if len(s.TmdbTitles) == 0 {
+		return s.Aliases
+	}
+	names := make([]string, 0, len(s.Aliases)+len(s.TmdbTitles))
+	names = append(names, s.Aliases...)
+	return append(names, s.TmdbTitles...)
+}
 
 // MovieConfig is one monitored movie.
 type MovieConfig struct {
@@ -1618,9 +1635,9 @@ func buildSeriesNameIndex(series []SeriesConfig, fingerprint uint64) *seriesName
 		seasons:     make([]seriesSeasonBounds, len(series)),
 	}
 	for position := range series {
-		values := make([]string, 0, len(series[position].Aliases)+1)
+		values := make([]string, 0, len(series[position].MatchAliases())+1)
 		values = append(values, series[position].Name)
-		values = append(values, series[position].Aliases...)
+		values = append(values, series[position].MatchAliases()...)
 		pairs := make([]seriesCandidateKey, 0, len(values))
 		for _, value := range values {
 			index.exact[NormalizeSeriesName(value)] = append(index.exact[NormalizeSeriesName(value)], int32(position))
@@ -1668,7 +1685,7 @@ func seriesFingerprint(series []SeriesConfig) uint64 {
 		for _, season := range entry.IgnoredSeasons {
 			hash = (hash ^ uint64(season) ^ ignoredSeasonFingerprintMarker) * prime
 		}
-		for _, alias := range entry.Aliases {
+		for _, alias := range entry.MatchAliases() {
 			add(alias)
 		}
 	}
@@ -1692,7 +1709,7 @@ func (c *Config) FindSeriesByName(name string) *SeriesConfig {
 		if SeriesNamesMatch(series.Name, normalized) {
 			return series
 		}
-		for _, alias := range series.Aliases {
+		for _, alias := range series.MatchAliases() {
 			if SeriesNamesMatch(alias, normalized) {
 				return series
 			}
@@ -1728,7 +1745,7 @@ func (c *Config) ResolveArchivePath(series *SeriesConfig) *string {
 		name := entry.Name()
 		matches := SeriesNamesMatch(series.Name, name)
 		if !matches {
-			for _, alias := range series.Aliases {
+			for _, alias := range series.MatchAliases() {
 				if SeriesNamesMatch(alias, name) {
 					matches = true
 					break
@@ -1983,7 +2000,7 @@ func seriesIndexerTitles(series *SeriesConfig) []string {
 	}
 	add(series.Name)
 	aliases := 0
-	for _, alias := range series.Aliases {
+	for _, alias := range series.MatchAliases() {
 		if aliases >= seriesIndexerAliasLimit {
 			break
 		}

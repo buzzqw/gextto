@@ -843,7 +843,7 @@ func releaseMatchesConfiguredSeason(release *models.Release, series *SeriesConfi
 	if SeriesNamesMatch(series.Name, *release.Series) {
 		return true
 	}
-	for _, alias := range series.Aliases {
+	for _, alias := range series.MatchAliases() {
 		if SeriesNamesMatch(alias, *release.Series) {
 			return true
 		}

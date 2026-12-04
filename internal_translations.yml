@@ -5511,6 +5511,7 @@ eng:
   "Nessun download automatico: scegli un risultato e premi «Scarica», oppure aggiungi in un colpo solo le copie migliori.": "Nothing is downloaded automatically: choose a result and press «Download», or add the best copies in one go."
   "Aggiunta delle migliori puntate mancanti avviata: %d download.": "Adding the best missing episodes: %d downloads."
   "Aggiunta delle migliori puntate mancanti avviata: %d download per %s.": "Adding the best missing episodes: %d downloads for %s."
+  "Altri titoli da TMDB, riconosciuti come gli alias e aggiornati da soli:": "Other titles from TMDB, recognised like the aliases and updated on their own:"
   "Cerca versioni migliori": "Search for better versions"
   "Cerca in background tutte le puntate di questa stagione, anche quelle che hai già: per quelle in archivio mostra solo le copie che la sostituirebbero (risoluzione, sorgente, HDR, audio o punteggio migliori). Non scarica nulla da solo.": "Searches in the background every episode of this season, the ones you already have too: for those in the library it shows only the copies that would replace them (better resolution, source, HDR, audio or score). Nothing is downloaded on its own."
   "Aggiungi le versioni migliori": "Add the better versions"

@@ -143,6 +143,7 @@
         <label class="field" {{trTitle "ID TMDB della serie (per titoli episodi e poster)"}}><span>{{tr "TMDB ID"}}</span><input class="input" name="tmdb_id" value="{{.TmdbID}}" /></label>
         <label class="field" {{trTitle "ID TheTVDB della serie (usato per i metadati quando TMDB non è configurato)"}}><span>{{tr "TVDB ID"}}</span><input class="input" name="tvdb_id" value="{{.TvdbID}}" /></label>
         <label class="field span-full"><span>{{tr "Alias"}}</span><input class="input" name="aliases" value="{{.Aliases}}" placeholder="{{tr "nomi alternativi separati da virgola"}}" /></label>
+        {{if .TmdbTitles}}<p class="hint span-full"><span>{{tr "Altri titoli da TMDB, riconosciuti come gli alias e aggiornati da soli:"}}</span> {{.TmdbTitles}}</p>{{end}}
          <label class="field span-full"><span>{{tr "Percorso archivio (NAS)"}}</span><span class="field-row"><input class="input" name="archive_path" value="{{.ArchivePath}}" data-v2-browse-input /><button class="btn sm" type="button" data-v2-browse-for="archive_path" {{trTitle "Sfoglia le cartelle disponibili sul server"}}>{{tr "Sfoglia"}}</button></span></label>
         <label class="field span-full"><span>{{tr "Escludi"}}</span><input class="input" name="exclude" value="{{.Exclude}}" /></label>
         <input type="hidden" name="flags" value="1" />

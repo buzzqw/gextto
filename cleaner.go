@@ -907,11 +907,11 @@ func seriesAliases(cfg *Config, series string) []string {
 	normalized := NormalizeSeriesName(series)
 	for index := range cfg.Series {
 		if NormalizeSeriesName(cfg.Series[index].Name) == normalized {
-			return cfg.Series[index].Aliases
+			return cfg.Series[index].MatchAliases()
 		}
 	}
 	if found := cfg.FindSeriesByName(series); found != nil {
-		return found.Aliases
+		return found.MatchAliases()
 	}
 	return nil
 }

@@ -306,7 +306,7 @@ func v2DashTitle(cfg *Config, name string) (title, sub, series string) {
 	parsed := strings.TrimSpace(*release.Series)
 	if cfg != nil {
 		for index := range cfg.Series {
-			if seriesNameMatchesAny(cfg.Series[index].Name, cfg.Series[index].Aliases, parsed) {
+			if seriesNameMatchesAny(cfg.Series[index].Name, cfg.Series[index].MatchAliases(), parsed) {
 				series = cfg.Series[index].Name
 				break
 			}

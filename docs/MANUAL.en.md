@@ -439,7 +439,7 @@ The most important fields of the page:
 | **Name** | the title shown in the library. Changing it keeps episodes, their history, the missing-episode search and the exclusions linked to the series; the archive folder is not moved, so the files stay where they are |
 | **Quality profile** | applies a profile's values to the series. The profile that matches the current values is preselected; if none matches you see **Current values**, which changes nothing when saved |
 | **Seasons** | which seasons are followed |
-| **Alias** | other names under which the series appears in releases. Gextto searches with them too: the original title here makes it find the releases published only under that name |
+| **Alias** | other names under which the series appears in releases. Gextto searches with them too: the original title here makes it find the releases published only under that name. Under the field appear the **other titles from TMDB**: Gextto reads them on its own at every metadata refresh (once a day, or at once with **Update from TMDB**) and uses them like the aliases, without touching the ones you type. It keeps only the full title in the series language that extends the name (*<name> - <subtitle>*) and the official translations in that language and in English; it leaves out acronyms, titles shorter than the name and working titles, which would take another title's releases |
 | **Exclusions** | words that reject a release |
 | **TMDB ID / TVDB ID** | identify the series in the two services; a wrong ID is fixed here. They are independent: saving one does not clear the other |
 | **Series status** | *Automatic* lets the sources decide (see below); *Ended* or *Running* beats every source, for when you know something the sources have not recorded yet |

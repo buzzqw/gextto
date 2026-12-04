@@ -634,7 +634,7 @@ func ScorePreview(w http.ResponseWriter, r *http.Request, s *AppState) {
 		}
 		matched := SeriesNamesMatch(series.Name, probe)
 		if !matched {
-			for _, alias := range series.Aliases {
+			for _, alias := range series.MatchAliases() {
 				if SeriesNamesMatch(alias, probe) {
 					matched = true
 					break

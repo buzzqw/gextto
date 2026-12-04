@@ -246,7 +246,7 @@ func releaseMatchesSeriesEpisode(release models.Release, series *SeriesConfig, s
 	if SeriesNamesMatch(series.Name, name) {
 		return true
 	}
-	for _, alias := range series.Aliases {
+	for _, alias := range series.MatchAliases() {
 		if SeriesNamesMatch(alias, name) {
 			return true
 		}

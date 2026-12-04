@@ -212,7 +212,7 @@ func DebugTorrentMatch(w http.ResponseWriter, r *http.Request, s *AppState) {
 		matched := release.Series != nil && SeriesNamesMatch(series.Name, *release.Series)
 		via := ""
 		if !matched {
-			for _, alias := range series.Aliases {
+			for _, alias := range series.MatchAliases() {
 				if release.Series != nil && SeriesNamesMatch(alias, *release.Series) {
 					matched, via = true, alias
 					break

@@ -446,7 +446,7 @@ func (r *seriesRenamePass) renameUntracked(file, resolvedArchive string) {
 	if nameIndex >= 0 && nameIndex < len(captures) {
 		fileSeries = captures[nameIndex]
 	}
-	if fileSeries == "" || !seriesNameMatchesAny(r.series.Name, r.series.Aliases, fileSeries) {
+	if fileSeries == "" || !seriesNameMatchesAny(r.series.Name, r.series.MatchAliases(), fileSeries) {
 		return
 	}
 	seasonValue := ""

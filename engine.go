@@ -307,7 +307,7 @@ func (e *Engine) ScrapeAllDomain(ctx context.Context, cfg *Config, domain *strin
 			// Pass the real external ids to Torznab: `tvdbid` with the TVDB id and
 			// `tmdbid` with the TMDB id.
 			ids := seriesExternalIDs(&series)
-			queries := append([]string{series.Name}, series.Aliases...)
+			queries := append([]string{series.Name}, series.MatchAliases()...)
 			for _, query := range queries {
 				query = strings.TrimSpace(query)
 				if query == "" {
@@ -452,7 +452,7 @@ func (e *Engine) ScrapeAllDomain(ctx context.Context, cfg *Config, domain *strin
 				series := &cfg.Series[i]
 				matchesQuery := strings.EqualFold(series.Name, query)
 				if !matchesQuery {
-					for _, alias := range series.Aliases {
+					for _, alias := range series.MatchAliases() {
 						if strings.EqualFold(strings.TrimSpace(alias), query) {
 							matchesQuery = true
 							break

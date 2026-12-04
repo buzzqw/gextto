@@ -258,7 +258,7 @@ func RunCycleDomain(
 			continue
 		}
 		addArchiveQuery(series.Name)
-		for _, alias := range series.Aliases {
+		for _, alias := range series.MatchAliases() {
 			if strings.TrimSpace(alias) != "" {
 				addArchiveQuery(alias)
 			}
@@ -1529,7 +1529,7 @@ func releaseMatchesConfiguredEpisode(release *models.Release, series *SeriesConf
 	if SeriesNamesMatch(series.Name, *release.Series) {
 		return true
 	}
-	for _, alias := range series.Aliases {
+	for _, alias := range series.MatchAliases() {
 		if SeriesNamesMatch(alias, *release.Series) {
 			return true
 		}
@@ -2348,6 +2348,13 @@ func refreshSeriesMetadata(ctx context.Context, cfg *Config, db *Database) {
 				}
 			} else {
 				logging.Debug("season metadata refresh failed", "series", series.Name, "source", meta.Source(), "error", err)
+			}
+		}
+		if stale {
+			// The other titles TMDB gives the series follow its metadata: read
+			// with it, at most once a day.
+			if _, err := refreshSeriesTmdbTitles(ctx, cfg, series); err != nil {
+				logging.Debug("series TMDB titles refresh failed", "series", series.Name, "error", err)
 			}
 		}
 		// Persist the end-of-series signals (provider status, next episode,

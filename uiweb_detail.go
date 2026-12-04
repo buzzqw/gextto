@@ -65,6 +65,9 @@ type uiSeriesDetail struct {
 	TmdbID          string
 	TvdbID          string
 	Aliases         string
+	// TmdbTitles are the other titles read from TMDB, shown under the
+	// aliases: they match releases too, and follow TMDB on their own.
+	TmdbTitles      string
 	Enabled         bool
 	Anime           bool
 	DisableUpgrades bool
@@ -381,6 +384,7 @@ func uiSeriesDetailFrom(s *AppState, r *http.Request) (uiSeriesDetail, bool) {
 		TmdbID:          series.TmdbID,
 		TvdbID:          series.TvdbID,
 		Aliases:         strings.Join(series.Aliases, ", "),
+		TmdbTitles:      strings.Join(series.TmdbTitles, ", "),
 		Enabled:         series.Enabled,
 		Anime:           series.Anime,
 		DisableUpgrades: series.DisableUpgrades,
