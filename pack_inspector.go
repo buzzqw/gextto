@@ -355,7 +355,7 @@ func packStartAfterFileCheck(torrents TorrentEngine, db *Database, notifier *Not
 	}
 	title, _ := pending.Payload["title"].(string)
 	source, _ := pending.Payload["source"].(string)
-	logging.Info(message, "release", shortTorrentName(title), "from", source, "hash", hash)
+	logging.Info(message, "release", title, "from", source, "hash", hash)
 	if notifier != nil {
 		if err := notifier.NotifyEvent("download_started", pending.Payload); err != nil {
 			logging.Warn("download notification failed", "error", err)

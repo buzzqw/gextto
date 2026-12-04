@@ -654,9 +654,9 @@ func (p *candidatePass) announceDownload(release *models.Release, why string, sc
 		// only that the list is being read, and why the pack was chosen.
 		logging.Info(fmt.Sprintf("📋 Reading the file list of %s before downloading it — %s (%s)%s",
 			logTarget(release), why, friendlyQuality(release.Quality), packChosenForText(release, gapEpisodes)),
-			"release", shortTorrentName(release.Title), "from", release.Source, "hash", logHash)
+			"release", release.Title, "from", release.Source, "hash", logHash)
 	} else {
-		logging.Info(logMessage, "release", shortTorrentName(release.Title), "from", release.Source, "hash", logHash)
+		logging.Info(logMessage, "release", release.Title, "from", release.Source, "hash", logHash)
 	}
 	logging.Debug("download decision",
 		"target", releaseTarget(release),

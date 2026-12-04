@@ -283,10 +283,21 @@ func TestEnforceSeedPolicyArchivesAtSeedEnd(t *testing.T) {
 	library := filepath.Join(filepath.Dir(filepath.Dir(source)), "library")
 	cfg.ArchiveRoot = &library
 
+	view.State = "seeding" // the limit stops it now, so it has a reason to tell
 	session := &stubTorrentSession{list: []models.TorrentView{view}}
-	EnforceSeedPolicy(cfg, session, db, map[string]struct{}{}, map[string]StorageMoveRetry{}, map[string]time.Time{})
+	captured := captureLog(t)
+	retries := map[string]StorageMoveRetry{}
+	EnforceSeedPolicy(cfg, session, db, map[string]struct{}{}, retries, map[string]time.Time{})
 	if got := session.moved[seedTestHash]; got != library {
 		t.Fatalf("MoveStorage destination = %q, want %q", got, library)
+	}
+	// The start of the move is not announced: the import line, when the files
+	// reach the library, says that seeding finished and where the file went.
+	if out := captured.String(); strings.Contains(out, "finished seeding") || strings.Contains(out, "moving it to the library") {
+		t.Fatalf("the start of the post-seed move was logged as its own line:\n%s", out)
+	}
+	if got := retries[strings.ToLower(seedTestHash)].seedEnded; got == "" {
+		t.Fatal("the reason seeding ended was not kept for the import line")
 	}
 }
 

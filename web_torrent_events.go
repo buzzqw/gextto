@@ -78,6 +78,21 @@ type StorageMoveRetry struct {
 	attempts    uint8
 	nextAttempt time.Time
 	inFlight    bool
+	// seedEnded is why seeding ended, for a post-seed move that has not landed
+	// yet: the import line announces it when the files reach the library, so
+	// the start of the move and its arrival are one line, not two.
+	seedEnded string
+}
+
+// tevTakeSeedEnded consumes the reason seeding ended (see seedFinishedLead):
+// it returns it and clears it, so the end of seeding is announced once.
+func tevTakeSeedEnded(reason *string) string {
+	if reason == nil {
+		return ""
+	}
+	value := *reason
+	*reason = ""
+	return value
 }
 
 const tevMaxStorageMoveRetries uint8 = 5
@@ -1872,9 +1887,10 @@ func tevPostSeedRelocate(cfg *Config, torrents TorrentSession, db *Database, tor
 		logging.Debug("post-seeding relocation was not applied", "hash", torrent.Hash, "name", torrent.Name)
 		return false
 	}
-	logging.Info(fmt.Sprintf("📁 %s: moving it to the library in %s (%s)",
-		seedFinishedLead(torrent.Name, seedReason), destination, logging.HumanBytesI64(torrent.TotalSize)), "hash", torrent.Hash)
-	logging.Debug("post-seeding relocation", "hash", torrent.Hash, "from", current)
+	// The arrival in the library is the line the user reads (import or
+	// relocation done): the start of the move stays in DEBUG.
+	logging.Debug("post-seeding relocation started", "hash", torrent.Hash, "name", torrent.Name,
+		"from", current, "to", destination, "size", logging.HumanBytesI64(torrent.TotalSize))
 	postSeedMoves[torrent.Hash] = struct{}{}
 	storageMoveRetries[strings.ToLower(torrent.Hash)] = StorageMoveRetry{
 		destination: destination,
@@ -1882,6 +1898,7 @@ func tevPostSeedRelocate(cfg *Config, torrents TorrentSession, db *Database, tor
 		attempts:    0,
 		nextAttempt: time.Now().Add(600 * time.Second),
 		inFlight:    true,
+		seedEnded:   tevTakeSeedEnded(seedReason),
 	}
 	return true
 }
@@ -2588,10 +2605,10 @@ func tevArchiveAfterSeed(cfg *Config, torrents TorrentSession, db *Database, pos
 		attempts:    0,
 		nextAttempt: time.Now().Add(600 * time.Second),
 		inFlight:    true,
+		seedEnded:   tevTakeSeedEnded(seedReason),
 	}
-	logging.Info(fmt.Sprintf("📁 %s: moving it to the library in %s (%s)",
-		seedFinishedLead(torrent.Name, seedReason), dest, logging.HumanBytesI64(torrent.TotalSize)), "hash", torrent.Hash)
-	logging.Debug("post-seed archive move", "hash", torrent.Hash, "from", torrent.SavePath)
+	logging.Debug("post-seed archive move started", "hash", torrent.Hash, "name", torrent.Name,
+		"from", torrent.SavePath, "to", dest, "size", logging.HumanBytesI64(torrent.TotalSize))
 	return true
 }
 
@@ -3095,6 +3112,9 @@ type tevImportSource struct {
 	// note closes the import line with the fate of the source, in the user's
 	// words; empty leaves the line as it is.
 	note string
+	// seedEnded, when it points at a reason, is why seeding just ended: the
+	// import line opens with it and clears it.
+	seedEnded *string
 }
 
 // logLibraryImport records the archive/import phase of a completed release. When
@@ -3104,14 +3124,23 @@ type tevImportSource struct {
 // something to add about the source (hardlink, eD2k incoming folder, resume).
 // The name of the release is not repeated here: the path already names the file
 // and the folder, so a third copy of the title only makes the line harder to read.
-func logLibraryImport(cfg *Config, hash string, size int64, path, suffix, note string, replaced []string) {
+//
+// seedEnded, when not empty, is why seeding ended just before this import: the
+// line opens with it, so the end of seeding and the arrival in the library are
+// one line.
+func logLibraryImport(cfg *Config, hash string, size int64, path, suffix, note, seedEnded string, replaced []string) {
 	extra := ""
 	if note != "" {
 		extra = " · " + note
 	}
+	added, updated := "File added to the library", "File updated"
+	if seedEnded != "" {
+		added = "Seeding finished (" + seedEnded + "), file added to the library"
+		updated = "Seeding finished (" + seedEnded + "), file updated"
+	}
 	if len(replaced) == 0 {
-		logging.Info(fmt.Sprintf("📁 File added to the library (%s): %s%s%s",
-			logging.HumanBytesI64(size), path, suffix, extra), "hash", hash)
+		logging.Info(fmt.Sprintf("📁 %s (%s): %s%s%s",
+			added, logging.HumanBytesI64(size), path, suffix, extra), "hash", hash)
 		return
 	}
 	action := "moved to the trash"
@@ -3122,8 +3151,8 @@ func logLibraryImport(cfg *Config, hash string, size int64, path, suffix, note s
 	for i, file := range replaced {
 		names[i] = "«" + filepath.Base(file) + "»"
 	}
-	logging.Info(fmt.Sprintf("♻️ File updated (%s): %s · %s %s %s%s",
-		logging.HumanBytesI64(size), path,
+	logging.Info(fmt.Sprintf("♻️ %s (%s): %s · %s %s %s%s",
+		updated, logging.HumanBytesI64(size), path,
 		plural(len(replaced), "previous version", "previous versions"),
 		strings.Join(names, ", "), action, extra), "hash", hash)
 }
@@ -3245,7 +3274,7 @@ func tevCompleteTorrentOptions(cfg *Config, db *Database, torrents TorrentSessio
 	// seed period), so the two lifecycle messages retain their real order. When
 	// the release replaced existing files, one combined "updated" line is
 	// emitted instead of the import line plus one line per removed file.
-	logLibraryImport(cfg, event.Hash, size, processedPath, suffix, source.note, replaced)
+	logLibraryImport(cfg, event.Hash, size, processedPath, suffix, source.note, tevTakeSeedEnded(source.seedEnded), replaced)
 	// If this release answers a "Riscarica" from the file integrity check, say
 	// which damaged copy it replaced.
 	logMediaIntegrityReplacementAfterRelease(db, event.Hash, release, processedPath)
@@ -3460,12 +3489,14 @@ func tevLogDownloadComplete(db *Database, event *models.TorrentEvent, release *m
 			averageSpeed = dividend / seconds
 		}
 	}
-	logging.Info(fmt.Sprintf("🎉 %s downloaded (%s in %s, %s on average). It stays in the download folder while it is shared, then moves to the library",
-		logTarget(release),
+	// The file is named once, at the start; the folder field is only the
+	// folder, not the same name again after it.
+	logging.Info(fmt.Sprintf("🎉 «%s» downloaded (%s in %s, %s on average). It stays in the download folder while it is shared, then moves to the library",
+		filepath.Base(path),
 		logging.HumanBytesI64(size),
 		logDuration(time.Duration(durationSeconds)*time.Second),
 		logging.HumanRate(averageSpeed),
-	), "download folder", path, "hash", event.Hash)
+	), "download folder", filepath.Dir(path), "hash", event.Hash)
 }
 
 // ---------------------------------------------------------------------------
@@ -3839,7 +3870,7 @@ func tevTorrentFinished(cfg *Config, torrents TorrentSession, db *Database, move
 			return false, err
 		}
 		tevNotifySeeding(db, notifier, &event, &release, source, size)
-		logging.Info(fmt.Sprintf("🎉 %s downloaded. It stays in the download folder while it is shared, then moves to the library", logTarget(&release)),
+		logging.Info(fmt.Sprintf("🎉 «%s» downloaded. It stays in the download folder while it is shared, then moves to the library", filepath.Base(source)),
 			"download folder", filepath.Dir(source), "hash", event.Hash)
 		return false, nil
 	}
@@ -4305,7 +4336,16 @@ func tevStorageMoved(torrents TorrentSession, db *Database, moveRequests map[str
 		saver.RequestResumeSave()
 	}
 	delete(postSeedMoves, event.Hash)
+	seedEnded := retries[strings.ToLower(event.Hash)].seedEnded
 	delete(retries, strings.ToLower(event.Hash))
+	// The end of seeding was held back when the move started: say it now,
+	// once, whichever way the move ends. The import line takes it when it
+	// runs; otherwise this line does.
+	defer func() {
+		if seedEnded != "" {
+			logging.Info(fmt.Sprintf("📁 «%s» has finished seeding (%s) and is now in the library in %s", event.Name, seedEnded, event.SavePath), "hash", event.Hash)
+		}
+	}()
 	// A post-seeding relocation happens after the release was already
 	// committed. Do not run rename/copy/pack processing a second time, but
 	// do re-process a "completed" torrent whose archived copy is missing.
@@ -4360,7 +4400,7 @@ func tevStorageMoved(torrents TorrentSession, db *Database, moveRequests map[str
 	if tevStaysInTransfer(db, event.Hash) {
 		return tevCompleteInTransfer(db, notifier, event, metadata)
 	}
-	return tevCompleteTorrent(cfg, db, torrents, &event, &metadata.Release, tmdb)
+	return tevCompleteTorrentOptions(cfg, db, torrents, &event, &metadata.Release, tmdb, tevImportSource{seedEnded: &seedEnded})
 }
 
 // tev_allPackFilesDiscarded is true when staging/post-processing retained no

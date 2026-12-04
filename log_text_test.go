@@ -536,13 +536,29 @@ func TestAmuleActionTextIsASentence(t *testing.T) {
 func TestLibraryImportNamesTheFileOnce(t *testing.T) {
 	captured := captureLog(t)
 	path := filepath.Join(t.TempDir(), "Series A", "Series A - S01E02 - [WEB-DL][1080p].mkv")
-	logLibraryImport(nil, "hash", 1_500_000_000, path, "", "", nil)
+	logLibraryImport(nil, "hash", 1_500_000_000, path, "", "", "", nil)
 	out := captured.String()
 	if count := strings.Count(out, "S01E02"); count != 1 {
 		t.Fatalf("the episode is named %d times in the import line, want once:\n%s", count, out)
 	}
 	if !strings.Contains(out, "File added to the library") {
 		t.Fatalf("the import line is missing:\n%s", out)
+	}
+}
+
+// At the end of seeding the move into the library and its arrival used to be
+// two lines about the same file, seconds apart: the import line now carries
+// why seeding ended.
+func TestLibraryImportAnnouncesTheEndOfSeeding(t *testing.T) {
+	captured := captureLog(t)
+	path := filepath.Join(t.TempDir(), "Series A", "Series A - S01E02 - [WEB-DL][1080p].mkv")
+	logLibraryImport(nil, "hash", 1_500_000_000, path, "", "", "ratio and time reached", nil)
+	out := captured.String()
+	if !strings.Contains(out, "Seeding finished (ratio and time reached), file added to the library") {
+		t.Fatalf("the import line does not say seeding finished:\n%s", out)
+	}
+	if count := strings.Count(out, "S01E02"); count != 1 {
+		t.Fatalf("the episode is named %d times, want once:\n%s", count, out)
 	}
 }
 
@@ -596,5 +612,28 @@ func TestForcedRenamePassLogsTheSummaryNotEveryFile(t *testing.T) {
 	pass.report(0)
 	if !strings.Contains(captured.String(), "old.name.mkv") {
 		t.Fatalf("an ordinary pass lost its per-file rename line: %q", captured.String())
+	}
+}
+
+// The completion line used to name the file twice: the title at the start and
+// the whole file path in the download folder field.
+func TestDownloadCompleteNamesTheFileOnce(t *testing.T) {
+	db, err := OpenDatabase(filepath.Join(t.TempDir(), "gextto.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	captured := captureLog(t)
+	folder := filepath.Join(t.TempDir(), "downloads")
+	path := filepath.Join(folder, "Series A - S03E06 - Il Titolo 1080p H265 ITA ENG - GROUP.mkv")
+	title := "Series A"
+	release := &models.Release{Title: filepath.Base(path), Kind: "series", Series: &title}
+	tevLogDownloadComplete(db, &models.TorrentEvent{Hash: strings.Repeat("a", 40)}, release, path, 1_000_000_000)
+	out := captured.String()
+	if count := strings.Count(out, "Il Titolo"); count != 1 {
+		t.Fatalf("the file is named %d times in the completion line, want once:\n%s", count, out)
+	}
+	if !strings.Contains(out, "«"+filepath.Base(path)+"» downloaded") || !strings.Contains(out, folder) {
+		t.Fatalf("the line must open with the file name and give its folder:\n%s", out)
 	}
 }
