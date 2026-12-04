@@ -87,6 +87,7 @@ CANDIDATE_TAG="$TAG-candidate-${GITHUB_RUN_ID:-$$}"
 
 PUBLISHED=0
 OLD_DELETED=0
+CANCELLED=0
 VERIFY_DIR="$(mktemp -d)"
 cleanup() {
   local status=$?
@@ -94,7 +95,13 @@ cleanup() {
   if [[ "$status" != "0" && "$PUBLISHED" == "0" ]]; then
     if [[ "$OLD_DELETED" == "0" ]]; then
       # The live release was never touched: drop the candidate and its tag.
-      retry "cleanup of $CANDIDATE_TAG" gh release delete "$CANDIDATE_TAG" --repo "$REPO" --yes --cleanup-tag >/dev/null 2>&1 || true
+      if [[ "$CANCELLED" == "1" ]]; then
+        # A cancelled job has a few seconds of grace before the runner kills it:
+        # one attempt, no backoff, so the draft goes instead of staying behind.
+        timeout 10 gh release delete "$CANDIDATE_TAG" --repo "$REPO" --yes >/dev/null 2>&1 || true
+      else
+        retry "cleanup of $CANDIDATE_TAG" gh release delete "$CANDIDATE_TAG" --repo "$REPO" --yes --cleanup-tag >/dev/null 2>&1 || true
+      fi
     else
       # The old release is gone: the verified draft is the only complete copy,
       # so it is kept for a retry instead of being deleted.
@@ -105,6 +112,12 @@ cleanup() {
   exit "$status"
 }
 trap cleanup EXIT
+# A cancelled job (a newer push in the same concurrency group, or a manual
+# cancel) is killed with INT/TERM. Without these traps bash dies on the signal,
+# the EXIT trap never runs, and the candidate draft stays in the release list as
+# an "untagged" entry nobody can see from the repository page.
+trap 'CANCELLED=1; exit 130' INT
+trap 'CANCELLED=1; exit 143' TERM
 
 create=(gh release create "$CANDIDATE_TAG" --repo "$REPO" --draft --title "$TITLE" --notes "$NOTES" --target "$COMMIT")
 [[ "$CHANNEL" == continuous ]] && create+=(--prerelease)
@@ -184,6 +197,22 @@ edit=(gh release edit "$TAG" --repo "$REPO" --draft=false --title "$TITLE" --not
 [[ "$CHANNEL" == stable ]] && edit+=(--prerelease=false)
 retry "publication of $TAG" "${edit[@]}" >/dev/null
 PUBLISHED=1
+
+# Drafts left by an earlier publication that was killed before it could clean
+# up (the runner does not always deliver the signal) are invisible in the
+# release list, where they show up as "untagged" entries: remove them once this
+# publication is safely live, so only the official release of the channel stays.
+sweep_stale_drafts() {
+  local id tag
+  while IFS=$'\t' read -r id tag; do
+    [[ -n "$id" && -n "$tag" ]] || continue
+    gh api -X DELETE "repos/$REPO/releases/$id" >/dev/null 2>&1 || continue
+    gh api -X DELETE "repos/$REPO/git/refs/tags/$tag" >/dev/null 2>&1 || true
+    echo "removed the draft $tag left behind by an interrupted publication" >&2
+  done < <(gh api --paginate "repos/$REPO/releases?per_page=100" \
+    --jq ".[] | select(.draft and (.tag_name | startswith(\"$TAG-candidate-\"))) | [.id, .tag_name] | @tsv" 2>/dev/null || true)
+}
+sweep_stale_drafts
 
 # The candidate tag is not part of the release any more; leaving it behind would
 # add a tag per build to the repository.

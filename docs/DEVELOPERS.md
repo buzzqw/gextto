@@ -572,7 +572,15 @@ publish it with `release.json`. A draft is not returned by
 too), so the script finds the candidate in the release list; the tag lookup
 would fail on every publication. A failure before that point leaves the live
 release untouched; a failure after the old release is gone keeps the verified
-draft for a retry. CI (`ci.yml`) reuses the same gates for UI and race, leaving
+draft for a retry. A **cancelled** job is the case that used to leave the
+candidate behind as an "untagged" draft nobody sees in the release list: the
+script traps `INT`/`TERM` so its cleanup still runs, and a completed publication
+removes the drafts of its own channel that an earlier interruption left. The
+continuous workflow therefore keeps `concurrency` **per job**: the quality and
+package jobs cancel each other on a new push, while the publication is queued
+and never cancelled, because killing the promotion halfway would leave a draft
+and, for a moment, no public release at all.
+CI (`ci.yml`) reuses the same gates for UI and race, leaving
 fuzz and CodeQL to their dedicated workflows.
 
 A workflow that calls `release-gates.yml` must grant, **on the calling job**, every

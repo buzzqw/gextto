@@ -52,6 +52,10 @@ if [[ "${1:-}" == "release" ]]; then
       ;;
     upload)
       [[ "${MOCK_FAIL_UPLOAD:-0}" == "1" ]] && exit 1
+      # Holds the publication open so a test can cancel it mid-flight.
+      while [[ -n "${MOCK_UPLOAD_WAIT:-}" && ! -e "$MOCK_UPLOAD_WAIT" ]]; do
+        command sleep 0.05
+      done
       ;;
     download)
       dir=""
@@ -69,7 +73,12 @@ if [[ "${1:-}" == "api" && " $* " == *" --jq "* ]]; then
     exit 1
   fi
   if [[ " $* " == *"releases?per_page="* ]]; then
-    printf '123\n'
+    if [[ "$*" == *"startswith("* ]]; then
+      # The sweep for drafts an interrupted publication left behind.
+      [[ -n "${MOCK_STALE_DRAFTS:-}" ]] && printf '%s\n' "$MOCK_STALE_DRAFTS"
+    else
+      printf '123\n'
+    fi
   else
     printf '%s\n' "$PUBLISH_COMMIT"
   fi
@@ -122,6 +131,18 @@ grep -qF 'release edit continuous --repo owner/repo --draft=false' "$MOCK_LOG" |
 grep -qF 'published continuous' "$TMP/out" || { echo "publication did not complete" >&2; exit 1; }
 check_no_retry
 
+# A draft left behind by an interrupted publication is removed by the next
+# successful one: only the official release of the channel stays, never an
+# "untagged" entry that nobody sees in the release list.
+: > "$MOCK_LOG"
+: > "$MOCK_SLEEP_LOG"
+MOCK_STALE_DRAFTS=$'999\tcontinuous-candidate-1\n1000\tcontinuous-candidate-2' \
+  publish > "$TMP/out" 2>&1
+grep -qF 'api -X DELETE repos/owner/repo/releases/999' "$MOCK_LOG" || { echo "a stale draft release was kept" >&2; exit 1; }
+grep -qF 'api -X DELETE repos/owner/repo/git/refs/tags/continuous-candidate-1' "$MOCK_LOG" || { echo "a stale candidate tag was kept" >&2; exit 1; }
+grep -qF 'api -X DELETE repos/owner/repo/releases/1000' "$MOCK_LOG" || { echo "a stale draft release was kept" >&2; exit 1; }
+grep -qF 'removed the draft continuous-candidate-1' "$TMP/out" || { echo "the sweep was silent" >&2; exit 1; }
+
 # Missing release: the probe legitimately fails, then a candidate is created
 # and promoted without deleting anything.
 : > "$MOCK_LOG"
@@ -142,5 +163,42 @@ fi
 if grep -qE '^release delete continuous --repo' "$MOCK_LOG"; then echo "the live release was deleted after a failed upload" >&2; exit 1; fi
 if grep -qF 'release edit continuous --repo owner/repo --draft=false' "$MOCK_LOG"; then echo "a failed upload was published" >&2; exit 1; fi
 grep -qE '^release delete continuous-candidate-.*--cleanup-tag' "$MOCK_LOG" || { echo "the failed candidate was not cleaned up" >&2; exit 1; }
+
+# A cancelled job (the runner sends TERM to the whole process group, then kills
+# it) must take its candidate draft with it: this is exactly how an "untagged"
+# draft appeared in the release list and stayed there. The script is started in
+# the background on its own process group, as the runner starts it, and the
+# `publish` function is not used: its subshell would take the signal and leave
+# the script running.
+: > "$MOCK_LOG"
+: > "$MOCK_SLEEP_LOG"
+set -m
+(
+  export PATH="$MOCK_BIN:$PATH" MOCK_UPLOAD_WAIT="$TMP/upload.ready"
+  exec bash "$ROOT/scripts/publish-github-release.sh" \
+    --channel continuous --tag continuous --label continuous-test \
+    --dist "$DIST" --repo owner/repo --commit "$COMMIT" > "$TMP/out" 2>&1
+) &
+publish_pid=$!
+set +m
+for _ in $(seq 1 400); do
+  grep -qF 'release create continuous-candidate-' "$MOCK_LOG" 2>/dev/null && break
+  command sleep 0.05
+done
+kill -TERM -- "-$publish_pid" 2>/dev/null || true
+wait "$publish_pid" 2>/dev/null || true
+if ! grep -qE '^release delete continuous-candidate-[0-9]+ --repo owner/repo --yes$' "$MOCK_LOG"; then
+  echo "a cancelled publication kept its draft" >&2
+  cat "$MOCK_LOG" >&2
+  exit 1
+fi
+if grep -qF 'release edit continuous --repo owner/repo --draft=false' "$MOCK_LOG"; then
+  echo "a cancelled publication was published" >&2
+  exit 1
+fi
+if grep -qE '^release delete continuous --repo' "$MOCK_LOG"; then
+  echo "a cancelled publication deleted the live release" >&2
+  exit 1
+fi
 
 echo "publish flow checks passed"

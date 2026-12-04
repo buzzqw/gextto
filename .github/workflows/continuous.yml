@@ -5,10 +5,9 @@ on:
     branches: [main]
   workflow_dispatch:
 
-concurrency:
-  group: continuous-linux-build
-  cancel-in-progress: true
-
+# Concurrency is set per job, not per run: a push that arrives while a
+# publication is moving the live release must cancel the redundant builds, never
+# the promotion itself. See the publish job.
 permissions:
   actions: read
   contents: write
@@ -17,6 +16,9 @@ permissions:
 jobs:
   quality:
     name: release quality gates
+    concurrency:
+      group: continuous-quality
+      cancel-in-progress: true
     permissions:
       actions: read
       contents: read
@@ -33,6 +35,9 @@ jobs:
   package:
     name: package (${{ matrix.arch }})
     needs: quality
+    concurrency:
+      group: continuous-package-${{ matrix.arch }}
+      cancel-in-progress: true
     strategy:
       matrix:
         arch: [x86_64, aarch64]
@@ -95,6 +100,12 @@ jobs:
     name: publish continuous
     needs: [quality, package]
     runs-on: ubuntu-24.04
+    # Queued, never cancelled: replacing the live release is a few seconds long
+    # and killing it halfway leaves a candidate draft and no public release. The
+    # next publication waits here and then replaces this one.
+    concurrency:
+      group: continuous-publish
+      cancel-in-progress: false
     steps:
       - name: Check out source
         uses: actions/checkout@v7
