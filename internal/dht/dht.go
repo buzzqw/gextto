@@ -1253,8 +1253,15 @@ func (d *DHT) replyFindNode(addr net.UDPAddr, r responseType) {
 	}
 	v4 := make([]string, 0, kNodes)
 	v6 := make([]string, 0, kNodes)
+	// The unfiltered top-up returns the filtered contacts again: each one is
+	// sent once, so the reply carries kNodes different nodes.
+	seen := make(map[string]struct{}, len(neighbors))
 	for _, r := range neighbors {
 		contact := r.id + r.addressBinaryFormat
+		if _, dup := seen[contact]; dup {
+			continue
+		}
+		seen[contact] = struct{}{}
 		if r.address.IP.To4() != nil {
 			if len(v4) < kNodes {
 				v4 = append(v4, contact)
