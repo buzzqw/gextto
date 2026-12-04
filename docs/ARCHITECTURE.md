@@ -335,6 +335,7 @@ one.
 | `stream.go` | media streaming server with HTTP Range requests. |
 | `standalone_auth.go` | standalone session tokens, password hashing and login management. |
 | `tracker_health.go` | tracker failure tracking and retry delay management. |
+| `manualbans.go` | the operator's own IP bans (addresses, CIDR blocks, IPv4 ranges): the `banned-ips` setting, `-banned-ips` and the qBittorrent `banned_IPs` preference, installed beside the IP filter list at every session open and save. |
 | `peerpolicy.go`, `i18n_peer.go` | session peer policies read live from settings.json (trading share of a limited upload, client filter and its list), their status line and their strings. |
 | `trackerlist.go` | public tracker list from a URL: daily download through the engine transport, cache in `<data>/tracker-list.txt`, appended to new public torrents once their metadata is known. |
 | `geoip.go` | offline country database (DB-IP lite or IP2Location LITE CSV) for the peer country. |

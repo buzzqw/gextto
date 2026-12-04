@@ -494,6 +494,11 @@ func TestGxNetworkArgs(t *testing.T) {
 			t.Fatalf("%q not forwarded: %q", part, got)
 		}
 	}
+	// The manual bans travel as one comma-separated list.
+	cfg.Transfer.BannedIPs = "203.0.113.7\n192.0.2.10-192.0.2.20, 2001:db8::/32"
+	if got := strings.Join(gxNetworkArgs(cfg), " "); !strings.Contains(got, "-banned-ips 203.0.113.7,192.0.2.10-192.0.2.20,2001:db8::/32") {
+		t.Fatalf("manual bans not forwarded: %q", got)
+	}
 	cfg.Transfer.ListenInterfaces = "0.0.0.0:6881-6891"
 	if host, ports := gxListenInterface(cfg.Transfer.ListenInterfaces); host != "" || ports != "6881-6891" {
 		t.Fatalf("all interfaces: %q %q", host, ports)

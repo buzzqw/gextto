@@ -47,6 +47,7 @@ var uiSettingTooltipText = map[string]string{
 	"torrent_encryption":                   "Politica di cifratura: 0 disabilitata, 1 abilitata, 2 forzata.",
 	"torrent_apply_ip_filter":              "Applica il filtro IP anche ai tracker HTTP. Spento per impostazione predefinita: la lista predefinita contiene gli intervalli di Cloudflare e i tracker ospitati lì resterebbero irraggiungibili (tracker IP is blocked).",
 	"torrent_ipfilter_url":                 "File locale o URL della lista IP da bloccare.",
+	"torrent_banned_ips":                   "I peer di questi indirizzi vengono rifiutati, e quelli già collegati vengono staccati subito. Uno per riga o separati da virgola: un indirizzo, un blocco come 198.51.100.0/24 o un intervallo IPv4 come 192.0.2.10-192.0.2.20. Valgono insieme alla lista del filtro IP e restano anche quando questa si aggiorna.",
 	"torrent_listen_interfaces":            "Indica dove il motore torrent accetta connessioni: 0.0.0.0:6881-6891 per tutte le interfacce, 127.0.0.1:6881 solo in locale, oppure wg0:6881/tun0:6881 per una VPN. Il valore proposto va bene nella maggior parte dei casi.",
 	"torrent_outgoing_interface":           "Killswitch VPN: interfaccia usata per tutto il traffico BitTorrent in uscita.",
 	"torrent_dl_limit":                     "Limite globale di download in KiB/s (0 = illimitato).",

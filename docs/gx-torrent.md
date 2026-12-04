@@ -1628,6 +1628,13 @@ RPC server is disabled.
     trackers only when `torrent_apply_ip_filter` is on (off by default: the
     bundled eMule Security list carries the Cloudflare ranges, so trackers
     hosted there would answer "tracker IP is blocked" and never work).
+  - **Manual bans** (`torrent_banned_ips` in Gextto, passed as
+    `-banned-ips`; `banned-ips` on the standalone settings page and
+    qBittorrent's `banned_IPs` preference): single addresses, CIDR blocks and
+    IPv4 ranges kept beside the list, so a reload or refresh of the list keeps
+    them. They apply wherever the filter does, and peers already connected
+    from a newly banned address are dropped at once. Unlike `banPeers`, which
+    quarantines an address for a while, they last until removed.
   - On the DHT a blocked host is never added to the routing table, its packets
     are dropped before the parser and nothing is written back to it, so a list
     loaded while the node is running still stops the traffic; the drops are

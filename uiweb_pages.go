@@ -1290,7 +1290,7 @@ var uiSettingGxTorrentOnly = map[string]bool{
 	"torrent_tracker_list": true, "torrent_tracker_list_url": true,
 	"torrent_peer_country": true, "torrent_geoip_file": true,
 	"torrent_dht_bootstrap_nodes": true, "torrent_encryption": true,
-	"torrent_apply_ip_filter": true, "torrent_ipfilter_url": true,
+	"torrent_apply_ip_filter": true, "torrent_ipfilter_url": true, "torrent_banned_ips": true,
 	"torrent_dynamic_queue": true, "torrent_dynamic_queue_min": true, "torrent_dynamic_queue_max": true,
 	"torrent_dont_count_slow_torrents": true, "torrent_active_seeds": true, "torrent_active_limit": true,
 	"torrent_preallocate": true, "torrent_cache_size": true, "torrent_cache_expiry": true,

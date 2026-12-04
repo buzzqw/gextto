@@ -7,6 +7,7 @@ import (
 	"crypto/sha1"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"time"
 
@@ -248,4 +249,39 @@ func (s *Session) noteBlocked() {
 		return
 	}
 	logger.New("session").Infof("The IP filter dropped %d connections that its rules refuse", seen)
+}
+
+// SetManualBans replaces the operator's own banned addresses (one address,
+// CIDR block or IPv4 range per entry). They sit beside the IP filter list, so
+// reloading or refreshing the list keeps them, and they apply wherever the
+// filter does. Peers already connected from a banned address are dropped.
+// It returns how many entries were installed and the ones that could not be
+// read.
+func (s *Session) SetManualBans(entries []string) (int, []string) {
+	n, invalid := s.blocklist.SetManual(entries)
+	for _, t := range s.ListTorrents() {
+		tr := t.torrent
+		tr.sendCommand(func() { tr.dropBlockedPeers() })
+	}
+	return n, invalid
+}
+
+// dropBlockedPeers closes the connections the IP filter now refuses: a ban
+// added while a peer is connected takes effect at once, not at its next dial.
+func (t *torrent) dropBlockedPeers() {
+	bl := t.session.blocklist
+	if bl == nil {
+		return
+	}
+	for pe := range t.peers {
+		if a := pe.Addr(); a != nil && bl.Blocked(a.IP) {
+			t.closePeer(pe)
+		}
+	}
+}
+
+// IPFilterBlocks reports whether the IP filter, manual bans included, refuses
+// ip.
+func (s *Session) IPFilterBlocks(ip net.IP) bool {
+	return s.blocklist != nil && s.blocklist.Blocked(ip)
 }

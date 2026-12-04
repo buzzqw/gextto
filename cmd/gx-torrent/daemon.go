@@ -840,6 +840,7 @@ func (d *Daemon) openSessionLocked() error {
 			}
 		}
 	}
+	d.applyManualBansTo(session)
 	now := time.Now()
 	for id := range d.runtime {
 		delete(d.runtime, id)

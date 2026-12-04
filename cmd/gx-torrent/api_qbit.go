@@ -1451,6 +1451,7 @@ func (d *Daemon) handleQbitPreferences(w http.ResponseWriter, _ *http.Request) {
 		"ip_filter_enabled":                      stats.IPFilterRules > 0,
 		"ip_filter_path":                         stats.IPFilterPath,
 		"ip_filter_trackers":                     d.settingBool("ipfilter-trackers", false),
+		"banned_IPs":                             strings.Join(d.bannedIPs(), "\n"),
 		"rss_refresh_interval":                   d.rssRefreshMinutes(),
 		"export_dir":                             exportDir,
 		"export_dir_fin":                         exportFinDir,
@@ -1782,7 +1783,7 @@ func (d *Daemon) handleQbitSetPreferences(w http.ResponseWriter, r *http.Request
 	}
 	// Alternative limits and the manual toggle live in settings.json.
 	if d.opts.Settings != nil {
-		changed := false
+		changed, applyBans := false, false
 		for _, m := range []struct{ pref, key string }{
 			{"alt_dl_limit", altSpeedDLKey},
 			{"alt_up_limit", altSpeedULKey},
@@ -1859,6 +1860,15 @@ func (d *Daemon) handleQbitSetPreferences(w http.ResponseWriter, r *http.Request
 				changed = true
 			}
 		}
+		// Manual bans (qBittorrent banned_IPs: one entry per line).
+		if v, ok := prefs["banned_IPs"]; ok {
+			var list string
+			if json.Unmarshal(v, &list) == nil {
+				d.opts.Settings.Set(bannedIPsKey, strings.Join(splitRuleList(list), "\n"))
+				changed = true
+				applyBans = true
+			}
+		}
 		// Global seeding limits (qBittorrent max_ratio / max_seeding_time).
 		for _, b := range []struct{ pref, key string }{
 			{"max_ratio_enabled", maxRatioEnabledKey},
@@ -1922,6 +1932,9 @@ func (d *Daemon) handleQbitSetPreferences(w http.ResponseWriter, r *http.Request
 		if changed {
 			_ = d.opts.Settings.Save()
 			d.applyScheduleNow()
+		}
+		if applyBans {
+			d.applyManualBans()
 		}
 	}
 	w.WriteHeader(http.StatusOK)

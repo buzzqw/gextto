@@ -2819,6 +2819,7 @@ the download stands. Season packs do not go through this check.
 | Encryption | Encryption policy: 0 disabled, 1 enabled, 2 forced. |
 | Apply IP filter | Apply the IP filter to HTTP trackers as well. It is off by default: the bundled list contains Cloudflare ranges, so trackers hosted there (many private ones) would stay unreachable and the *Trackers* tab would show "tracker IP is blocked". Peer filtering is always on. |
 | IP filter (file/URL) | Local file or URL of the IP blocklist. The default is the eMule Security list (`https://upd.emule-security.org/ipfilter.gz`), in P2P format and updated every day. |
+| Addresses banned by hand | gx-torrent only. One per line or comma-separated: an address (IPv4 or IPv6), a block such as `198.51.100.0/24` or an IPv4 range such as `192.0.2.10-192.0.2.20`. Peers from these addresses are refused and the ones already connected are dropped at once; they apply together with the IP filter list and stay when the list is updated. Empty = no manual bans. |
 
 **Actions**
 

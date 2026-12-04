@@ -105,6 +105,7 @@ const (
 	settingTorrentEncryption                = "torrent_encryption"
 	settingTorrentApplyIpFilter             = "torrent_apply_ip_filter"
 	settingTorrentIpfilterUrl               = "torrent_ipfilter_url"
+	settingTorrentBannedIps                 = "torrent_banned_ips"
 	settingAutotuneAdaptive                 = "autotune_adaptive"
 	settingTorrentDynamicQueue              = "torrent_dynamic_queue"
 	settingTorrentDynamicQueueMin           = "torrent_dynamic_queue_min"
@@ -364,6 +365,7 @@ var settingKeyNames = []string{
 	"torrent_encryption",
 	"torrent_apply_ip_filter",
 	"torrent_ipfilter_url",
+	"torrent_banned_ips",
 	"autotune_adaptive",
 	"torrent_dynamic_queue",
 	"torrent_dynamic_queue_min",

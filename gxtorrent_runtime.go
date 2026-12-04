@@ -1194,6 +1194,15 @@ func gxNetworkArgs(cfg *Config) []string {
 		args = append(args, "-ipfilter", path)
 	}
 	args = append(args, fmt.Sprintf("-ipfilter-trackers=%t", lt.ApplyIpFilter))
+	var bans []string
+	for _, ban := range strings.FieldsFunc(lt.BannedIPs, func(r rune) bool { return r == '\n' || r == '\r' || r == ',' || r == ';' }) {
+		if ban = strings.TrimSpace(ban); ban != "" {
+			bans = append(bans, ban)
+		}
+	}
+	if len(bans) > 0 {
+		args = append(args, "-banned-ips", strings.Join(bans, ","))
+	}
 	if bootstrap := strings.TrimSpace(lt.DhtBootstrapNodes); bootstrap != "" && lt.Dht {
 		args = append(args, "-dht-bootstrap", bootstrap)
 	}

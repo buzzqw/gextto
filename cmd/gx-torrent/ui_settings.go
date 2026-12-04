@@ -263,6 +263,7 @@ func (d *Daemon) handleUISettings(w http.ResponseWriter, r *http.Request) {
 	// Peer sources and clients: applied live by the speed-limit tick.
 	store.Set(clientFilterKey, strconv.FormatBool(formBool(r, clientFilterKey)))
 	store.Set(clientFilterListKey, strings.Join(splitRuleList(r.FormValue(clientFilterListKey)), "\n"))
+	store.Set(bannedIPsKey, strings.Join(splitRuleList(r.FormValue(bannedIPsKey)), "\n"))
 	store.Set(trackerListKey, strconv.FormatBool(formBool(r, trackerListKey)))
 	store.Set(trackerListURLKey, strings.TrimSpace(r.FormValue(trackerListURLKey)))
 	store.Set(peerCountryKey, strconv.FormatBool(formBool(r, peerCountryKey)))
@@ -328,6 +329,7 @@ func (d *Daemon) handleUISettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d.applyScheduleNow()
+	d.applyManualBans()
 	http.Redirect(w, r, uiSettingsPath+"?msg="+url.QueryEscape("Settings saved")+"&ok=1", http.StatusSeeOther)
 }
 
@@ -672,6 +674,7 @@ func (d *Daemon) renderSettings(w http.ResponseWriter, r *http.Request, errKey s
 	repl("QBIT_API_KEY", get(qbitAPIKey))
 	repl("QBIT_VERSION", get(qbitVersionKey))
 	repl("IPFILTER", get("ipfilter"))
+	repl("BANNED_IPS", html.EscapeString(strings.Join(d.bannedIPs(), "\n")))
 	repl("IPFILTER_REFRESH", strconv.Itoa(int(d.ipFilterRefreshEvery()/time.Hour)))
 	repl("IPFILTER_STATUS", d.ipFilterStatusHTML(lang))
 	repl("OPT_STATUS", d.optimizationStatusHTML(lang))

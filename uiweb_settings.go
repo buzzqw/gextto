@@ -230,6 +230,7 @@ var uiSettingsIndex = []uiSettingDef{
 	{Key: "torrent_encryption", Label: "Cifratura", Tab: "network", Group: "Cifratura e filtro IP"},
 	{Key: "torrent_apply_ip_filter", Label: "Applica IP filter", Tab: "network", Group: "Cifratura e filtro IP"},
 	{Key: "torrent_ipfilter_url", Label: "IP filter (file/URL)", Tab: "network", Group: "Cifratura e filtro IP"},
+	{Key: "torrent_banned_ips", Label: "Indirizzi bloccati a mano", Tab: "network", Group: "Cifratura e filtro IP"},
 
 	// --- Code e prestazioni -------------------------------------------------
 	{Key: "autotune_adaptive", Label: "Adatta i valori nel tempo", Tab: "performance", Group: "Gestione automatica"},

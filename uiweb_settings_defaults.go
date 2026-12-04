@@ -121,6 +121,7 @@ var uiSettingDefaults = map[string]string{
 	"torrent_encryption":                  "1",
 	"torrent_apply_ip_filter":             "false",
 	"torrent_ipfilter_url":                constants.DefaultIPFilterURL,
+	"torrent_banned_ips":                  "",
 	"torrent_listen_interfaces":           "0.0.0.0:6881-6891",
 	"torrent_outgoing_interface":          "",
 	"torrent_ramdisk_dir":                 "",

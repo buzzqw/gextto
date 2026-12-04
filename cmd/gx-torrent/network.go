@@ -70,6 +70,9 @@ type NetworkOptions struct {
 	// starting with "-", or client names); empty list = the suggested one.
 	ClientFilter     bool
 	ClientFilterList string
+	// BannedIPs is the operator's own ban list (addresses, CIDR blocks, IPv4
+	// ranges, comma- or line-separated); bannedIPsKey changes it live.
+	BannedIPs string
 	// TrackerList appends the trackers of TrackerListURL (empty = the
 	// built-in default list) to new public torrents; on by default.
 	TrackerList    bool

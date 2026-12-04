@@ -127,6 +127,7 @@ h3.sub{margin:14px 0 2px;font-size:13px;color:var(--subtle);text-transform:upper
   <div class="grid">
     <label>{{tr "IP filter (file or URL)"}}<input type="text" name="ipfilter" value="{{.IPFILTER}}" autocomplete="off" placeholder="https://…/blocklist.gz" title="{{tr "Path or URL to IP filter blocklist (P2P, eMule or CIDR format, plain or gzip)"}}"></label>
     <label>{{tr "Update every (hours, 0 = never)"}}<input type="number" min="0" max="720" name="ipfilter-refresh-hours" value="{{.IPFILTER_REFRESH}}" title="{{tr "How often a URL list is downloaded again; a local file is reloaded when it changes"}}"></label>
+    <label class="wide">{{tr "Addresses banned by hand (one per line)"}}<textarea name="banned-ips" rows="3" autocomplete="off" placeholder="203.0.113.7&#10;198.51.100.0/24&#10;192.0.2.10-192.0.2.20" title="{{tr "Peers from these addresses are refused, and the ones already connected are dropped at once. Write one address, a block such as 198.51.100.0/24 or an IPv4 range such as 192.0.2.10-192.0.2.20 per line; the list stays in force when the IP filter list is reloaded"}}">{{.BANNED_IPS}}</textarea></label>
     <label class="chk"><input type="checkbox" name="ipfilter-trackers" value="1"{{.IPFILTER_TRACKERS}} title="{{tr "Block filtered IP addresses on tracker connections too"}}"> {{tr "Apply the IP filter to trackers"}}</label>
   </div>
   <p class="muted" aria-live="polite">{{.IPFILTER_STATUS}}</p>

@@ -270,6 +270,8 @@ type TransferSettings struct {
 	ApplyIpFilter      bool   `json:"apply_ip_filter"`
 	Encryption         int64  `json:"encryption"`
 	IpFilterPath       string `json:"ip_filter_path"`
+	// BannedIPs is the operator's own ban list (gx-torrent -banned-ips).
+	BannedIPs        string `json:"banned_ips"`
 	ListenInterfaces   string `json:"listen_interfaces"`
 	// Interfaccia forzata per il traffico in uscita (killswitch VPN). Quando è
 	// impostata, libtorrent annuncia e si connette solo da questa scheda.
@@ -3797,6 +3799,7 @@ func (c *Config) applyTransferSettings() {
 		ApplyIpFilter:         boolSettingOr(c.Settings, "torrent_apply_ip_filter", false),
 		Encryption:            numberSettingInt(c.Settings, "torrent_encryption", 1),
 		IpFilterPath:          settingOrDefault(c.Settings, settingTorrentIpfilterUrl, constants.DefaultIPFilterURL),
+		BannedIPs:             settingOrDefault(c.Settings, settingTorrentBannedIps, ""),
 		ListenInterfaces:      settingOrDefault(c.Settings, settingTorrentListenInterfaces, ""),
 		OutgoingInterface:     settingOrDefault(c.Settings, settingTorrentOutgoingInterface, ""),
 		DhtBootstrapNodes:     settingOrDefault(c.Settings, settingTorrentDhtBootstrapNodes, ""),

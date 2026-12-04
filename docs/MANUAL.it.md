@@ -2866,6 +2866,7 @@ verifica.
 | Cifratura | Politica di cifratura: 0 disabilitata, 1 abilitata, 2 forzata. |
 | Applica IP filter | Applica il filtro IP anche ai tracker HTTP. È spento per impostazione predefinita: la lista predefinita contiene gli intervalli di Cloudflare, quindi i tracker ospitati lì (molti tracker privati) resterebbero irraggiungibili e nella scheda *Tracker* comparirebbe «tracker IP is blocked». Il filtro sui peer resta sempre attivo. |
 | IP filter (file/URL) | File locale o URL della lista IP da bloccare. Il valore predefinito è la lista eMule Security (`https://upd.emule-security.org/ipfilter.gz`), in formato P2P e aggiornata ogni giorno. |
+| Indirizzi bloccati a mano | Solo gx-torrent. Uno per riga o separati da virgola: un indirizzo (IPv4 o IPv6), un blocco come `198.51.100.0/24` o un intervallo IPv4 come `192.0.2.10-192.0.2.20`. I peer di questi indirizzi vengono rifiutati e quelli già collegati staccati subito; valgono insieme alla lista del filtro IP e restano quando la lista si aggiorna. Vuoto = nessun blocco manuale. |
 
 **Azioni**
 

@@ -298,6 +298,7 @@ func main() {
 	limitLANPeers := flag.Bool("limit-lan-peers", envBool("GX_TORRENT_LIMIT_LAN_PEERS", false), "apply the speed limits to peers on the local network too (default: LAN peers transfer at full speed)")
 	uploadTradingShare := flag.Int("upload-trading-share", envIntVal("GX_TORRENT_UPLOAD_TRADING_SHARE", 0, 0, 99), "percent of a limited upload that goes first to peers sending data back to a torrent still downloading (0 = automatic: each such peer weighs more the more it gives back)")
 	clientFilter := flag.Bool("client-filter", envBool("GX_TORRENT_CLIENT_FILTER", true), "refuse the peers whose client is on the client filter list (default on)")
+	bannedIPsFlag := flag.String("banned-ips", envOr("GX_TORRENT_BANNED_IPS", ""), "comma-separated addresses to ban by hand: single IPs, CIDR blocks or IPv4 ranges a.b.c.d-e.f.g.h, kept beside the IP filter list")
 	clientFilterList := flag.String("client-filter-list", envOr("GX_TORRENT_CLIENT_FILTER_LIST", ""), "comma-separated clients to refuse: peer ID prefixes such as -XL, or client names (empty = the suggested list)")
 	trackerList := flag.Bool("tracker-list", envBool("GX_TORRENT_TRACKER_LIST", true), "append a public tracker list to new public torrents (default on)")
 	trackerListURL := flag.String("tracker-list-url", envOr("GX_TORRENT_TRACKER_LIST_URL", ""), "address of the public tracker list (empty = the built-in default list)")
@@ -463,6 +464,7 @@ func main() {
 			UploadTradingShare:     *uploadTradingShare,
 			ClientFilter:           *clientFilter,
 			ClientFilterList:       *clientFilterList,
+			BannedIPs:              *bannedIPsFlag,
 			TrackerList:            *trackerList,
 			TrackerListURL:         strings.TrimSpace(*trackerListURL),
 			PeerCountry:            *peerCountry,

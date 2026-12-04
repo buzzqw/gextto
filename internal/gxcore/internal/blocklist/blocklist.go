@@ -28,6 +28,11 @@ type Blocklist struct {
 	v4 []ipRange
 	v6 []ip6Range
 
+	// manual4/manual6 are the operator's own bans (SetManual): they live
+	// beside the loaded list, so reloading or refreshing it keeps them.
+	manual4 []ipRange
+	manual6 []ip6Range
+
 	m     sync.RWMutex
 	count int
 }
@@ -58,12 +63,54 @@ func (b *Blocklist) Blocked(ip net.IP) bool {
 	defer b.m.RUnlock()
 
 	if ip4 := ip.To4(); ip4 != nil {
-		return v4Contains(b.v4, binary.BigEndian.Uint32(ip4))
+		v := binary.BigEndian.Uint32(ip4)
+		return v4Contains(b.v4, v) || v4Contains(b.manual4, v)
 	}
 	if ip16 := ip.To16(); ip16 != nil {
-		return v6Contains(b.v6, ip16)
+		return v6Contains(b.v6, ip16) || v6Contains(b.manual6, ip16)
 	}
 	return false
+}
+
+// SetManual replaces the operator's own bans. Each entry is one address
+// (IPv4 or IPv6), a CIDR block or an IPv4 range "a.b.c.d-e.f.g.h"; empty
+// entries and "#" comments are skipped. It returns how many entries were
+// installed and the ones it could not read, which are left out.
+func (b *Blocklist) SetManual(entries []string) (int, []string) {
+	var v4 []ipRange
+	var v6 []ip6Range
+	var invalid []string
+	for _, raw := range entries {
+		e := strings.TrimSpace(raw)
+		if e == "" || e[0] == '#' {
+			continue
+		}
+		line := e
+		if ip := net.ParseIP(e); ip != nil {
+			if ip.To4() != nil {
+				line = e + "/32"
+			} else {
+				line = e + "/128"
+			}
+		}
+		r4, err := parseCIDR([]byte(line))
+		switch {
+		case err == nil:
+			v4 = append(v4, r4)
+		case err == errNotIPv4Address:
+			if r6, ok := parseV6CIDR([]byte(line)); ok {
+				v6 = append(v6, r6)
+			} else {
+				invalid = append(invalid, e)
+			}
+		default:
+			invalid = append(invalid, e)
+		}
+	}
+	b.m.Lock()
+	b.manual4, b.manual6 = sortMergeV4(v4), sortMergeV6(v6)
+	b.m.Unlock()
+	return len(v4) + len(v6), invalid
 }
 
 // Reload the rules by reading new rules from a io.Reader.

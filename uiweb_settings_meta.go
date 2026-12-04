@@ -114,6 +114,7 @@ var uiSettingMetaByKey = map[string]uiSettingMeta{
 	"torrent_upload_trading_share": {Unit: "%", Zero: "0 = automatica: chi ti restituisce di più riceve di più"},
 	"torrent_tracker_list_url":     {Kind: "url", Zero: "vuoto = lista predefinita", DependsOn: "torrent_tracker_list"},
 	"torrent_client_filter_list":   {Zero: "vuoto = lista suggerita", DependsOn: "torrent_client_filter"},
+	"torrent_banned_ips":           {Zero: "vuoto = nessun blocco manuale"},
 	"torrent_geoip_file":           {Zero: "vuoto = database DB-IP scaricato in automatico", DependsOn: "torrent_peer_country"},
 	"torrent_sched_start":          {Kind: "time", DependsOn: "torrent_sched_enabled"},
 	"torrent_sched_end":            {Kind: "time", DependsOn: "torrent_sched_enabled"},
