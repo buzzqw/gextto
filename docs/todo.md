@@ -18,7 +18,7 @@ here.
 The four sections are the triage: **Now** (clear value, low cost), **Measure**
 (clear value, but a number or a refactor comes first), **Plan** (medium value: a
 product decision or a UX improvement), **Later** (foundations and large
-features). 10 + 17 + 13 + 8 = 48 items.
+features). 10 + 16 + 13 + 8 = 47 items.
 
 ## Now
 
