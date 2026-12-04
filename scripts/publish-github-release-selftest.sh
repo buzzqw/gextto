@@ -52,9 +52,14 @@ if [[ "${1:-}" == "release" ]]; then
       ;;
     upload)
       [[ "${MOCK_FAIL_UPLOAD:-0}" == "1" ]] && exit 1
-      # Holds the publication open so a test can cancel it mid-flight.
+      # Holds the publication open so a test can cancel it mid-flight. The
+      # real sleep, not the no-op stub in this folder (`command` still looks
+      # it up in PATH), and a deadline: a wait that outlives the test must
+      # end, not spin forever once the test folder is gone.
+      deadline=$((SECONDS + 30))
       while [[ -n "${MOCK_UPLOAD_WAIT:-}" && ! -e "$MOCK_UPLOAD_WAIT" ]]; do
-        command sleep 0.05
+        [[ $SECONDS -lt $deadline && -d "${MOCK_UPLOAD_WAIT%/*}" ]] || exit 1
+        "$REAL_SLEEP" 0.05
       done
       ;;
     download)
@@ -93,6 +98,8 @@ printf '#!/usr/bin/env bash\nprintf "sleep\\n" >> "$MOCK_SLEEP_LOG"\nexit 0\n' >
 chmod +x "$MOCK_BIN/sleep"
 
 COMMIT="$(git -C "$ROOT" rev-parse HEAD)"
+REAL_SLEEP="$(command -v sleep)"
+export REAL_SLEEP
 export MOCK_LOG="$TMP/gh.log" MOCK_SLEEP_LOG="$TMP/sleep.log" FIXTURE_DIST="$DIST"
 export PUBLISH_COMMIT="$COMMIT"
 
@@ -187,6 +194,9 @@ for _ in $(seq 1 400); do
 done
 kill -TERM -- "-$publish_pid" 2>/dev/null || true
 wait "$publish_pid" 2>/dev/null || true
+# Whatever of the group outlived the script (a fake gh still waiting) goes too:
+# left behind, it would keep running after the test folder is removed.
+kill -KILL -- "-$publish_pid" 2>/dev/null || true
 if ! grep -qE '^release delete continuous-candidate-[0-9]+ --repo owner/repo --yes$' "$MOCK_LOG"; then
   echo "a cancelled publication kept its draft" >&2
   cat "$MOCK_LOG" >&2
