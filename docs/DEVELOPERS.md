@@ -348,6 +348,31 @@ and on demand from the Actions tab, uploading the failing inputs as an artifact.
 Each target is retried once, so a spurious `context deadline exceeded` from the
 Go fuzzer shutting down under load does not fail the run (a real crash repeats).
 
+### Upstream review (monthly)
+
+gx-core receives few reports of its own, so the reports the other clients get
+are read on its behalf, at least once a month. `scripts/upstream-watch.sh`
+collects, since the previous review (the last commit whose message says
+`upstream review`) or since a date given as argument, the releases, merged pull
+requests and new issues of the Go clients (rain, the base gx-core was rewritten
+from, anacrolix/torrent, Gopeed, TorrServer) and of the reference ones
+(libtorrent, qBittorrent, Transmission, aria2, rqbit, Deluge, WebTorrent). The
+files land in the work area and are removed with `scripts/test-workdir.sh clean`.
+
+For every fix or request that could concern a torrent engine:
+
+1. check it against our code: is the same defect there, is the feature missing?
+   A guess is not enough: a probe test, a count on the live data, a reading of
+   the code path;
+2. a real defect is fixed in the same cycle, with a test that fails on the old
+   code, the before-and-after figure when it touches speed or memory, the
+   changelog entry and the documents;
+3. what needs a measurement or a decision goes to `docs/todo.md`; what is
+   already covered, or does not apply, is only named in the final report.
+
+The commit that closes the review carries `upstream review` in its message, so
+the next run starts from there.
+
 ## Proof of process
 
 A claim about this project is reproducible or it is not a claim. A proof

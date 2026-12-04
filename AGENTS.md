@@ -118,6 +118,14 @@ conflict with another, the more specific one wins.
   They are not a gap to close: they must not be enabled in managed mode. Anyone
   who wants feeds/rules/searches runs a standalone gx-torrent (or the test
   instance of `scripts/gx-core-test.sh`). Details: `docs/gx-core.md`.
+- **Upstream review, once a month**: gx-core gets few reports of its own, so
+  the releases, merged PRs and issues of the other clients (rain, anacrolix,
+  libtorrent, qBittorrent, Transmission, aria2, rqbit, …) are read on its
+  behalf. `scripts/upstream-watch.sh` collects them since the last commit whose
+  message says `upstream review`; when that commit is more than a month old,
+  do the review without waiting to be asked. Every idea is checked against the
+  code; real defects are fixed in the same cycle, measurements and decisions go
+  to `docs/todo.md`. Procedure: `docs/DEVELOPERS.md`, *Upstream review*.
 - Open items in priority order and the gate that unblocks each: **`docs/todo.md`**; the engine and its
   standalone use: **`docs/gx-core.md`**.
 
