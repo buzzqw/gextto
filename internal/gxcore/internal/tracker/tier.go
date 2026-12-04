@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"math/rand/v2"
+	"net/url"
+	"strings"
 	"sync"
 )
 
@@ -33,9 +35,55 @@ var _ Tracker = (*Tier)(nil)
 
 // NewTier shuffles the members so concurrent torrents spread their first
 // announce across the tier instead of hammering the same tracker.
+//
+// After the shuffle a UDP tracker goes before the HTTP tracker of the same
+// host, as libtorrent does: the same service answers either way, and the UDP
+// announce costs one exchange of two small datagrams instead of a TCP (and
+// often TLS) connection. Members never move across tiers.
 func NewTier(trackers []Tracker) *Tier {
 	rand.Shuffle(len(trackers), func(i, j int) { trackers[i], trackers[j] = trackers[j], trackers[i] })
-	return &Tier{Trackers: trackers}
+	return &Tier{Trackers: preferUDP(trackers)}
+}
+
+// preferUDP moves each UDP member just before the first HTTP(S) member of the
+// same host, keeping every other member in place.
+func preferUDP(trackers []Tracker) []Tracker {
+	udpByHost := make(map[string]int)
+	for i, trk := range trackers {
+		if scheme, host := trackerSchemeHost(trk); scheme == "udp" && host != "" {
+			if _, ok := udpByHost[host]; !ok {
+				udpByHost[host] = i
+			}
+		}
+	}
+	if len(udpByHost) == 0 {
+		return trackers
+	}
+	out := make([]Tracker, 0, len(trackers))
+	placed := make(map[int]bool)
+	for i, trk := range trackers {
+		if placed[i] {
+			continue
+		}
+		if scheme, host := trackerSchemeHost(trk); scheme == "http" || scheme == "https" {
+			if j, ok := udpByHost[host]; ok && j > i && !placed[j] {
+				out = append(out, trackers[j])
+				placed[j] = true
+			}
+		}
+		out = append(out, trk)
+		placed[i] = true
+	}
+	return out
+}
+
+// trackerSchemeHost reads the scheme and host name of a member's URL.
+func trackerSchemeHost(trk Tracker) (string, string) {
+	u, err := url.Parse(trk.URL())
+	if err != nil {
+		return "", ""
+	}
+	return strings.ToLower(u.Scheme), strings.ToLower(u.Hostname())
 }
 
 // Announce contacts the current member, rotating past failures. In
