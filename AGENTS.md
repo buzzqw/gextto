@@ -123,9 +123,14 @@ conflict with another, the more specific one wins.
   libtorrent, qBittorrent, Transmission, aria2, rqbit, …) are read on its
   behalf. `scripts/upstream-watch.sh` collects them since the last commit whose
   message says `upstream review`; when that commit is more than a month old,
-  do the review without waiting to be asked. Every idea is checked against the
-  code; real defects are fixed in the same cycle, measurements and decisions go
-  to `docs/todo.md`. Procedure: `docs/DEVELOPERS.md`, *Upstream review*.
+  do the review without waiting to be asked. The review looks for **both**
+  defects and **improvements**: the fixes the others made, and the features
+  they added or were asked for (release notes, `FEATURE`/`feat` entries,
+  requests). Every idea is checked against the code; real defects are fixed in
+  the same cycle; the missing features worth having are listed to the operator
+  with a recommendation, and those accepted are built; measurements and
+  decisions go to `docs/todo.md`. Procedure: `docs/DEVELOPERS.md`, *Upstream
+  review*.
 - Open items in priority order and the gate that unblocks each: **`docs/todo.md`**; the engine and its
   standalone use: **`docs/gx-core.md`**.
 

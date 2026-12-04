@@ -359,7 +359,11 @@ from, anacrolix/torrent, Gopeed, TorrServer) and of the reference ones
 (libtorrent, qBittorrent, Transmission, aria2, rqbit, Deluge, WebTorrent). The
 files land in the work area and are removed with `scripts/test-workdir.sh clean`.
 
-For every fix or request that could concern a torrent engine:
+The review has two halves, and both are done every month: the **defects** the
+other clients fixed, and the **improvements** they shipped or were asked for (the
+`FEATURE`, `WEBUI`, `feat` lines of the release notes, the feature requests among
+the issues). For every fix, feature or request that could concern a torrent
+engine, the daemon or Gextto:
 
 1. check it against our code: is the same defect there, is the feature missing?
    A guess is not enough: a probe test, a count on the live data, a reading of
@@ -367,7 +371,10 @@ For every fix or request that could concern a torrent engine:
 2. a real defect is fixed in the same cycle, with a test that fails on the old
    code, the before-and-after figure when it touches speed or memory, the
    changelog entry and the documents;
-3. what needs a measurement or a decision goes to `docs/todo.md`; what is
+3. a missing feature worth having is proposed to the operator with a
+   recommendation; the accepted ones are built in the same way (test, changelog,
+   manuals, both UIs where it is visible);
+4. what needs a measurement or a decision goes to `docs/todo.md`; what is
    already covered, or does not apply, is only named in the final report.
 
 The commit that closes the review carries `upstream review` in its message, so
