@@ -174,11 +174,13 @@ serie vera.
   titolo accetta qualsiasi risoluzione. Sotto il campo una riga spiega il profilo
   scelto: un profilo è l'insieme delle qualità accettate, e tra le copie che
   passano i filtri viene presa la migliore.
-- L'**anteprima** della finestra mostra cosa verrebbe preso: **una sola copia per
-  film o per episodio**, la migliore (sciame sano, poi qualità, poi
-  PROPER/REPACK, poi seed), come fa il download automatico. Le altre copie che
-  passano i filtri sono segnate *Un'altra copia è migliore*, con il motivo
-  (qualità più bassa, meno seeder…).
+- Il passo **3 · Cosa verrebbe preso ora** mostra cosa verrebbe preso: **una sola
+  copia per film o per episodio**, la migliore (sciame sano, poi qualità, poi
+  PROPER/REPACK, poi seed), come fa il download automatico. Sotto, chiusi, ci
+  sono due gruppi con il loro conteggio: *Altre copie che passano i filtri*, con
+  il motivo per cui valgono meno (qualità più bassa, meno seeder…), e *Scartate
+  dai filtri*, con il filtro che le esclude. Finché c'è un elenco di titoli da
+  scegliere, il passo 3 aspetta la scelta invece di mostrare release.
 - Se le release trovate non corrispondono al tipo scelto (un film cercato come
   serie, senza numeri di episodio, o il contrario) la finestra lo dice e offre
   **Passa a Film** o **Passa a Serie**. Per un titolo nuovo, categoria e cartella

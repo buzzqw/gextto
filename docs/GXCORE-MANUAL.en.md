@@ -172,11 +172,13 @@ series.
   accepts any resolution. A line below the field explains the chosen profile: a
   profile is the set of accepted qualities, and of the copies that pass the
   filters the best one is taken.
-- The dialog's **preview** shows what would be taken: **one copy per movie or
-  episode**, the best one (healthy swarm, then quality, then PROPER/REPACK, then
-  seeders), as the automatic download does. The other copies that pass the
-  filters are marked *Another copy is better*, with the reason (lower quality,
-  fewer seeders…).
+- Step **3 · What would be taken now** shows what would be taken: **one copy
+  per movie or episode**, the best one (healthy swarm, then quality, then
+  PROPER/REPACK, then seeders), as the automatic download does. Below it, closed,
+  two groups with their counts: *Other copies that pass the filters*, with the
+  reason they rank lower (lower quality, fewer seeders…), and *Left out by the
+  filters*, with the filter that excludes them. While a list of titles waits for
+  a choice, step 3 waits too instead of showing releases.
 - When the releases found do not match the chosen kind (a movie searched as a
   series, with no episode numbers, or the reverse) the dialog says so and offers
   **Switch to Movie** or **Switch to Series**. For a new title, category and save

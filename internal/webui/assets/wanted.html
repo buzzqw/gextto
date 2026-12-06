@@ -91,6 +91,15 @@
 .relview .r .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .relview .r .ep{font-variant-numeric:tabular-nums;color:var(--muted);white-space:nowrap}
 .relview .r.take{border-color:var(--ok)}
+#wanted-preview-list{max-height:none;overflow:visible}
+#wanted-preview-counts:empty,#wanted-preview-list:empty{display:none}
+#wanted-preview-list .relgroup .rows{max-height:none;overflow:visible}
+.relview .r.take.lead{flex-wrap:wrap;padding:8px 10px;font-size:13.5px;background:var(--ok-soft)}
+.relview .r.take.lead .t{white-space:normal;flex-basis:100%;font-weight:600}
+.relgroup{border:1px solid var(--border);border-radius:8px;padding:2px 8px}
+.relgroup>summary{cursor:pointer;padding:6px 0;font-size:13px;color:var(--text)}
+.relgroup[open]>summary{margin-bottom:4px}
+.relgroup .rows{display:flex;flex-direction:column;gap:4px;padding-bottom:6px;max-height:40vh;overflow:auto}
 .relview .r .v{white-space:nowrap}
 details.hint summary{cursor:pointer}
 /* Rules live here as the advanced half of the same acquisition list. */
@@ -231,7 +240,7 @@ details.hint summary{cursor:pointer}
         <div class="checks"><label class="chk"><input type="checkbox" name="paused" value="1" title="{{tr "Do not search for this title until it is resumed; what was found stays"}}"> {{tr "Do not monitor this title"}}</label></div>
       </details>
       <div class="fsec" id="wanted-preview-sec">
-        <h3>{{tr "Preview: what would be taken now"}}</h3>
+        <h3>{{tr "3 · What would be taken now"}}</h3>
         <p class="hint" id="wanted-preview-sum" role="status" aria-live="polite">{{tr "Type a title to see which releases in the archive it would take, and why the others are left out."}}</p>
         <div class="vcounts" id="wanted-preview-counts"></div>
         <div class="preview relview" id="wanted-preview-list" tabindex="0" role="region" aria-label="{{tr "Releases"}}"></div>
@@ -475,8 +484,9 @@ function syncSub(){var terms=($('#wanted-subtitles').value||'').toLowerCase().sp
 $$('[data-sub]').forEach(function(b){b.addEventListener('click',function(){var input=$('#wanted-subtitles'),terms=input.value.split(',').map(function(s){return s.trim();}).filter(Boolean),i=terms.map(function(x){return x.toLowerCase();}).indexOf(b.dataset.sub);if(i>=0)terms.splice(i,1);else terms.push(b.dataset.sub);input.value=terms.join(', ');syncSub();input.dispatchEvent(new Event('input',{bubbles:true}));});});
 $('#wanted-subtitles').addEventListener('input',syncSub);
 
+$('#wanted-name').addEventListener('input',function(){pickPending=false;});
 function openEditor(data,index){
-  form.reset();$('#wanted-index').value=index===undefined?'':index;$('#wanted-results').textContent='';
+  pickPending=false;form.reset();$('#wanted-index').value=index===undefined?'':index;$('#wanted-results').textContent='';
   form.elements.category.dataset.auto='';form.elements.savepath.dataset.auto='';$('#wanted-kind-hint').hidden=true;
   $('#wanted-search-source').textContent=t('Search to see how the title is named in the feeds and pick the right one.');
   if(data){
@@ -604,6 +614,7 @@ function markPicked(box,seriesName,quiet){
     var go=$('.pgo',b);if(go)go.textContent=on?'✓ '+t('Chosen'):t('Choose');
   });
   if(!found)return;
+  pickPending=false;
   var intro=$('#wanted-pick-intro',box),more=$('#wanted-pick-more',box),change=$('#wanted-pick-change',box);
   if(intro)intro.hidden=true;if(more)more.hidden=true;if(change){change.hidden=false;}
   var chosen=$('.pickgroup.chosen .pickname',box);if(chosen&&!quiet)chosen.focus();
@@ -683,6 +694,7 @@ function renderPicks(box,res,current){
   change.onclick=function(){
     $$('.pickgroup',box).forEach(function(g,i){g.hidden=i>=pickShown;});
     if(showMore)showMore.hidden=false;intro.hidden=false;change.hidden=true;
+    pickPending=true;previewWanted();
     var first=$('.pickgroup .pickname',box);if(first)first.focus();
   };
   foot.appendChild(change);
@@ -700,6 +712,7 @@ function search(){
     if(res.auto_live)hint.textContent+=' · '+t('The archive suggested no title, so the indexers were searched too.');
     if(!names.length&&res.language_hidden)hint.textContent+=' · '+t('{n} titles match, but none has a release in the chosen language: empty the Language field to see them.').replace('{n}',res.language_hidden);
     renderPicks(box,res,name);
+    pickPending=!!(box.querySelector('.pickgroup')&&!box.querySelector('.pickgroup.chosen'));previewWanted();
   }).catch(function(){hint.textContent=t('Error');});
 }
 $('#wanted-search').addEventListener('click',search);
@@ -732,6 +745,36 @@ function addRelease(it,btn,res,reload){
   }).catch(function(){btn.disabled=false;btn.textContent=label;toast(t('Error'),true);});
 }
 function humanSize(n){var u=['B','KB','MB','GB','TB'],i=0;while(n>=1024&&i<u.length-1){n/=1024;i++;}return (i?n.toFixed(1):n)+' '+u[i];}
+// The releases are told in the order they matter: what would be taken, in
+// full; then, closed, the other copies that pass the filters and the ones the
+// filters leave out, each with its count and its reason.
+function releaseRow(it,res,reload,lead){
+  var r=document.createElement('div');r.className='r'+(it.take?' take':'')+(lead?' lead':'');
+  if(it.episode){var e=document.createElement('span');e.className='ep';e.textContent=it.episode;r.appendChild(e);}
+  var ti=document.createElement('span');ti.className='t';ti.textContent=it.title;ti.title=it.title;r.appendChild(ti);
+  if(it.quality){var qu=document.createElement('span');qu.className='ep';qu.textContent=it.quality;r.appendChild(qu);}
+  if(it.size){var sz=document.createElement('span');sz.className='ep';sz.textContent=humanSize(it.size);r.appendChild(sz);}
+  if(it.seeders){var s=document.createElement('span');s.className='ep';s.textContent=it.seeders+' '+t('Seeds');r.appendChild(s);}
+  if(it.source){var so=document.createElement('span');so.className='ep muted';so.textContent=it.source;r.appendChild(so);}
+  var v=document.createElement('span');v.className='v badge '+verdictClass(it.verdict);v.textContent=t(it.verdict)+(it.why?': '+t(it.why):'');r.appendChild(v);
+  var saved=res.index!==undefined&&res.index>=0;
+  var other=it.verdict!=='Taken'&&it.verdict!=='Already in the client';
+  if(it.download&&(it.take||(saved&&other))){
+    var add=document.createElement('button');add.type='button';add.className=it.take?'sm':'sm ghost';
+    add.textContent=it.take?t('Add'):t('Add anyway');
+    add.title=it.take?t('Add this release now, before the next automatic check'):t('Add this release even though the title would not take it: you choose it, the filters do not decide');
+    add.onclick=function(){addRelease(it,add,res,reload);};r.appendChild(add);
+  }
+  return r;
+}
+function releaseGroup(label,count,rows,res,reload){
+  var det=document.createElement('details');det.className='relgroup';
+  var sm=document.createElement('summary');sm.textContent=label+' ('+count+')';det.appendChild(sm);
+  var box=document.createElement('div');box.className='rows';
+  rows.forEach(function(it){box.appendChild(releaseRow(it,res,reload,false));});
+  if(count>rows.length){var more=document.createElement('p');more.className='hint m-0';more.textContent=(count-rows.length)+' '+t('more not listed');box.appendChild(more);}
+  det.appendChild(box);return det;
+}
 function renderReleases(res,sum,counts,list,reload){
   counts.textContent='';list.textContent='';
   var total=res.total||0;
@@ -743,30 +786,29 @@ function renderReleases(res,sum,counts,list,reload){
   sum.textContent=parts.join(' · ')+' · '+total+' '+t('releases in the archive');
   if(res.live&&res.indexers)sum.textContent+=' · '+t('Indexers searched');
   if(res.indexer_error)sum.textContent+=' · '+t('Error')+': '+res.indexer_error;
-  (res.counts||[]).forEach(function(c){var b=document.createElement('span');b.className='badge '+verdictClass(c.verdict);b.textContent=t(c.verdict)+' '+c.count;counts.appendChild(b);});
+  var n={};(res.counts||[]).forEach(function(c){n[c.verdict]=c.count;});
+  var take=[],had=[],alt=[],out=[];
   (res.releases||[]).forEach(function(it){
-    var r=document.createElement('div');r.className='r'+(it.take?' take':'');
-    if(it.episode){var e=document.createElement('span');e.className='ep';e.textContent=it.episode;r.appendChild(e);}
-    var ti=document.createElement('span');ti.className='t';ti.textContent=it.title;ti.title=it.title;r.appendChild(ti);
-    if(it.quality){var qu=document.createElement('span');qu.className='ep';qu.textContent=it.quality;r.appendChild(qu);}
-    if(it.size){var sz=document.createElement('span');sz.className='ep';sz.textContent=humanSize(it.size);r.appendChild(sz);}
-    if(it.seeders){var s=document.createElement('span');s.className='ep';s.textContent=it.seeders+' '+t('Seeds');r.appendChild(s);}
-    if(it.source){var so=document.createElement('span');so.className='ep muted';so.textContent=it.source;r.appendChild(so);}
-    var v=document.createElement('span');v.className='v badge '+verdictClass(it.verdict);v.textContent=t(it.verdict)+(it.why?': '+t(it.why):'');r.appendChild(v);
-    var saved=res.index!==undefined&&res.index>=0;
-    var other=it.verdict!=='Taken'&&it.verdict!=='Already in the client';
-    if(it.download&&(it.take||(saved&&other))){
-      var add=document.createElement('button');add.type='button';add.className=it.take?'sm':'sm ghost';
-      add.textContent=it.take?t('Add'):t('Add anyway');
-      add.title=it.take?t('Add this release now, before the next automatic check'):t('Add this release even though the title would not take it: you choose it, the filters do not decide');
-      add.onclick=function(){addRelease(it,add,res,reload);};r.appendChild(add);
-    }
-    list.appendChild(r);
+    if(it.take)take.push(it);
+    else if(it.verdict==='Taken'||it.verdict==='Already in the client')had.push(it);
+    else if(it.verdict==='Another copy is better')alt.push(it);
+    else out.push(it);
   });
+  take.forEach(function(it){list.appendChild(releaseRow(it,res,reload,!!res.movie));});
+  var hadCount=(n['Taken']||0)+(n['Already in the client']||0),altCount=n['Another copy is better']||0;
+  var outCount=total-(n['Would be taken']||0)-hadCount-altCount;
+  if(hadCount)list.appendChild(releaseGroup(t('Already downloaded or in the client'),hadCount,had,res,reload));
+  if(altCount)list.appendChild(releaseGroup(t('Other copies that pass the filters'),altCount,alt,res,reload));
+  if(outCount>0)list.appendChild(releaseGroup(t('Left out by the filters'),outCount,out,res,reload));
 }
 function previewParams(){var p=new URLSearchParams();['name','kind','seasons','language','subtitles','quality','profile','exclude','episode_filter'].forEach(function(n){var el=form.elements[n];if(!el)return;p.set(n,el.value||'');});if($('#wanted-live')&&$('#wanted-live').checked)p.set('live','1');return p;}
+// While the titles found wait for a choice, the preview waits too: showing
+// what the typed words would take, under a list of titles to choose from,
+// were two lists answering different questions.
+var pickPending=false;
 function previewWanted(){
   var seq=++previewSeq,sum=$('#wanted-preview-sum');
+  if(pickPending){sum.textContent=t('Choose a title above: here you will see which copy it would take.');$('#wanted-preview-counts').textContent='';$('#wanted-preview-list').textContent='';return;}
   if((form.elements.name.value||'').trim().length<2){$('#wanted-kind-hint').hidden=true;sum.textContent=t('Type a title to see which releases in the archive it would take, and why the others are left out.');$('#wanted-preview-counts').textContent='';$('#wanted-preview-list').textContent='';return;}
   fetch('/ui/wanted-preview?'+previewParams().toString(),{cache:'no-store'}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||r.status);return j;});}).then(function(res){if(seq===previewSeq){renderReleases(res,sum,$('#wanted-preview-counts'),$('#wanted-preview-list'),previewWanted);showKindHint(res.kind_hint);}}).catch(function(e){if(seq===previewSeq)sum.textContent=t('Error')+': '+e.message;});
 }
