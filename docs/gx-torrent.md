@@ -2155,7 +2155,14 @@ handshake, DHT and trackers remain identical to v1.
 **v2-only** torrents without `piece layers` (the v2 **magnets**, `urn:btmh:`)
 are also supported: the info dict arrives via BEP 9 and the per-file **`piece
 layers`** are requested from the peers with the `hash request`/`hashes`/`hash reject`
-messages (BEP 52), verified against the `pieces root` and persisted in the resume. The
+messages (BEP 52), verified against the `pieces root` and persisted in the resume.
+
+A **hybrid** answers to both of its hashes. It is added under the one the
+`.torrent` or the magnet carried (the v1 hash, or the truncated SHA-256 for a
+`urn:btmh:`-only magnet), and the lookup index keeps the other half too, so the
+same payload arriving a second time with the other hash is refused as
+existing; Gextto's own identity for a magnet is the same truncated v2 hash, so
+a v2-only download is followed, renamed and archived like a v1 one. The
 reserved **v2** bit (byte 7, `0x10`) is announced in the handshake only for a torrent
 with v2 identity, so libtorrent peers accept the `hash request`. The seed
 responds to the **piece layer** requests (`base = piece layer`) from its

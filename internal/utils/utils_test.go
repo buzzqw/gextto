@@ -24,7 +24,10 @@ func TestMagnetHashAcceptsHexBase32AndV2(t *testing.T) {
 	for i := 0; i < 64; i++ {
 		digest += "a"
 	}
-	if got, ok := MagnetHash("magnet:?xt=urn:btmh:1220" + digest); !ok || got != digest {
+	// A v2-only magnet is identified by the first 20 bytes of its digest, the
+	// identity the engine uses on the wire: the full 32-byte hash would be a
+	// second key for the same torrent.
+	if got, ok := MagnetHash("magnet:?xt=urn:btmh:1220" + digest); !ok || got != digest[:40] {
 		t.Fatalf("v2: %q %v", got, ok)
 	}
 	// Hybrid prefers v1 for stable DB keys.

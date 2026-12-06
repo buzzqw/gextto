@@ -98,6 +98,31 @@ func (t *Torrent) InfoHash() InfoHash {
 	return ih
 }
 
+// AltHash is the other identity of a hybrid torrent. A hybrid carries both a v1
+// hash and a BEP 52 v2 hash for the same payload, and it is added under one of
+// them: the v1 hash for a .torrent or a v1 magnet, the truncated SHA-256 for a
+// v2-only magnet. A caller that adds or looks up a torrent by the other half
+// would otherwise hold the same payload twice, under two keys. ok is false for
+// a torrent that is not a hybrid (v1-only or v2-only) and before its metadata
+// has arrived.
+func (t *Torrent) AltHash() (InfoHash, bool) {
+	info := t.torrent.info()
+	if info == nil || !info.HasV2 || info.MetaVersion < 2 || info.NumPieces == 0 {
+		return InfoHash{}, false
+	}
+	var v2 InfoHash
+	copy(v2[:], info.V2Hash[:20])
+	v1 := InfoHash(info.Hash)
+	primary := t.InfoHash()
+	switch {
+	case primary == v2 && v1 != v2:
+		return v1, true
+	case primary == v1 && v2 != v1:
+		return v2, true
+	}
+	return InfoHash{}, false
+}
+
 // AddedAt is the add time.
 func (t *Torrent) AddedAt() time.Time {
 	return t.torrent.addedAt

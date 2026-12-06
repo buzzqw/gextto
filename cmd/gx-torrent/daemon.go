@@ -1019,9 +1019,11 @@ func (d *Daemon) findLocked(key string) (*torrent.Torrent, *torrentMeta) {
 		return t, d.metaLocked(t)
 	}
 	// Self-healing fallback: index the hit, so a torrent added by a path that
-	// did not update the index is only scanned once.
+	// did not update the index is only scanned once. A hybrid answers to both
+	// of its hashes, and the second one becomes known only when its metadata
+	// arrives after the add.
 	for _, t := range d.session.ListTorrents() {
-		if t.InfoHash().String() == key || t.ID() == key {
+		if torrentAnswersTo(t, key) || t.ID() == key {
 			d.indexTorrentLocked(t)
 			return t, d.metaLocked(t)
 		}
@@ -1029,14 +1031,34 @@ func (d *Daemon) findLocked(key string) (*torrent.Torrent, *torrentMeta) {
 	return nil, nil
 }
 
-// indexTorrentLocked adds a torrent to the lookup index under both its info
-// hash (lowercase) and its ID. The caller holds d.mu.
+// torrentAnswersTo reports whether the torrent is the one a hash names: its own
+// info hash, or the other half of a hybrid's identity.
+func torrentAnswersTo(t *torrent.Torrent, hash string) bool {
+	hash = strings.ToLower(strings.TrimSpace(hash))
+	if hash == "" || t == nil {
+		return false
+	}
+	if strings.ToLower(t.InfoHash().String()) == hash {
+		return true
+	}
+	if alt, ok := t.AltHash(); ok {
+		return strings.ToLower(alt.String()) == hash
+	}
+	return false
+}
+
+// indexTorrentLocked adds a torrent to the lookup index under its info hash
+// (lowercase), its ID and, for a hybrid, the other half of its identity. The
+// caller holds d.mu.
 func (d *Daemon) indexTorrentLocked(t *torrent.Torrent) {
 	if d.index == nil {
 		d.index = map[string]*torrent.Torrent{}
 	}
 	d.index[strings.ToLower(t.InfoHash().String())] = t
 	d.index[t.ID()] = t
+	if alt, ok := t.AltHash(); ok {
+		d.index[strings.ToLower(alt.String())] = t
+	}
 }
 
 // unindexTorrentLocked removes a torrent from the lookup index. The caller holds
@@ -1044,6 +1066,12 @@ func (d *Daemon) indexTorrentLocked(t *torrent.Torrent) {
 func (d *Daemon) unindexTorrentLocked(t *torrent.Torrent) {
 	delete(d.index, strings.ToLower(t.InfoHash().String()))
 	delete(d.index, t.ID())
+	if alt, ok := t.AltHash(); ok {
+		key := strings.ToLower(alt.String())
+		if d.index[key] == t {
+			delete(d.index, key)
+		}
+	}
 }
 
 // rebuildIndexLocked rebuilds the lookup index from the current session. The
@@ -2139,9 +2167,15 @@ func (d *Daemon) add(req addRequest) (string, bool, error) {
 		if hash, ok := magnetInfoHash(req.Magnet); ok {
 			d.mu.Lock()
 			t, _ := d.findLocked(hash)
+			existing := ""
+			if t != nil {
+				existing = t.InfoHash().String()
+			}
 			d.mu.Unlock()
 			if t != nil {
-				return hash, true, nil
+				// The hash of the torrent already present, which may be the other
+				// half of a hybrid's identity: it is what a later lookup finds.
+				return existing, true, nil
 			}
 		}
 	}
@@ -2201,14 +2235,19 @@ func (d *Daemon) add(req addRequest) (string, bool, error) {
 		return "", false, err
 	}
 	hash := t.InfoHash().String()
-	// The engine accepts the same info hash twice: keep the first one. Removing the
+	// The engine accepts the same files twice: keep the first one, also when the
+	// two adds used the different halves of a hybrid's identity. Removing the
 	// duplicate only unlinks its symlink, never the payload.
 	for _, other := range d.session.ListTorrents() {
-		if other.ID() != id && other.InfoHash().String() == hash {
+		if other.ID() == id {
+			continue
+		}
+		otherHash := other.InfoHash().String()
+		if torrentAnswersTo(other, hash) || torrentAnswersTo(t, otherHash) {
 			if err := d.session.RemoveTorrent(id, false); err != nil {
 				logfError("cannot drop duplicate %s: %v", id, err)
 			}
-			return hash, true, nil
+			return otherHash, true, nil
 		}
 	}
 	pos := d.nextPosLocked()

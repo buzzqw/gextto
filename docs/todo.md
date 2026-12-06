@@ -18,7 +18,7 @@ here.
 The four sections are the triage: **Now** (clear value, low cost), **Measure**
 (clear value, but a number or a refactor comes first), **Plan** (medium value: a
 product decision or a UX improvement), **Later** (foundations and large
-features). 10 + 17 + 14 + 9 = 50 items.
+features). 10 + 17 + 13 + 9 = 49 items.
 
 ## Now
 
@@ -68,7 +68,6 @@ features). 10 + 17 + 14 + 9 = 50 items.
 - **gx-torrent daemon — inspect and scrape block the request**: the peers tab does a settings read, a lock and a GeoIP lookup per peer, and a scrape holds the HTTP handler for up to 30 seconds. Gate: resolve the GeoIP source once per request and put scrapes behind a bounded worker with a short timeout.
 - **gx-torrent daemon — torrent creation is synchronous**: the REST handler hashes the whole path inline while the compatible API already uses a bounded worker. Gate: route both through the same worker and measure a large folder.
 - **gx-torrent daemon — wanted page rescans sessions per title**: the page compiles a regex per call, copies every view and copies both ledger maps for each title, and the poll repeats it. Gate: build one name-to-episode index per cycle and query the ledger by key.
-- **gx-torrent — a hybrid torrent added by each half counts twice** *(decision)*: a magnet carrying only the v2 half is keyed by the truncated `btmh`, a v1 add by the info hash, and nothing matches the two, so the same payload can be added twice, with two entries over the same files. Gextto makes it worse from its side: `utils.MagnetHash` returns the full 64-character v2 digest for such a magnet while the engine and the daemon use the first 20 bytes, so its `torrent_meta` row never matches the live torrent (foreign torrent, no rename, no archive, add intent judged failed at restart). Gate: decide whether the engine exposes both hashes of a hybrid or the daemon keeps a half-to-torrent index, make one hash function the only identity (v1 first, truncated v2 otherwise) for Gextto and the daemon, then a two-daemon test that adds the hybrid by `.torrent` and by its v2-only magnet and expects the second add refused as existing.
 
 ## Later
 

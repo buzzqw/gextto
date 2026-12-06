@@ -178,7 +178,11 @@ const (
 	magnetHashV2
 )
 
-// ParsedMagnetHash returns the canonical hash used internally for a magnet.
+// ParsedMagnetHash returns the canonical hash used internally for a magnet: the
+// v1 info hash when the magnet carries one, otherwise the first 20 bytes of the
+// BEP 52 v2 digest, which is the identity the engine uses on the wire and for
+// the DHT topic. A v2 digest of 32 bytes in Gextto and 20 in the engine would be
+// two keys for one torrent.
 //
 // The plain form (no escapes, no fragment) is read directly: the dedup and
 // selection passes call this function several times per release, and
@@ -226,7 +230,7 @@ func simpleMagnetHash(magnet string) (hash string, ok, handled bool) {
 			value := strings.TrimPrefix(lower, "urn:btmh:")
 			digest, cut := strings.CutPrefix(value, "1220")
 			if cut && len(digest) == 64 && isHex(digest) {
-				v2 = digest
+				v2 = digest[:40]
 			}
 		}
 	}
@@ -287,7 +291,7 @@ func parsedMagnetHashSlow(magnet string) (string, bool) {
 				continue
 			}
 			if len(digest) == 64 && isHex(digest) {
-				v2 = digest
+				v2 = digest[:40]
 			}
 		}
 	}
