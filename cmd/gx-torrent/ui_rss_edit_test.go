@@ -631,9 +631,9 @@ func TestUIRssIndexerTestEndpoint(t *testing.T) {
 // fuzzy indexer results do not slip into the match.
 func TestTitleMatchRegex(t *testing.T) {
 	cases := map[string]string{
-		"Mamma Mia":                     `(?i)mamma[\s._\-]+mia`,
+		"Mamma Mia":                     `(?i)mamma[\s._\-()\[\]]+mia`,
 		"FROM":                          `(?i)from`,
-		"Star Trek: Strange New Worlds": `(?i)star[\s._\-]+trek[\s._\-]+strange[\s._\-]+new[\s._\-]+worlds`,
+		"Star Trek: Strange New Worlds": `(?i)star[\s._\-()\[\]]+trek[\s._\-()\[\]]+strange[\s._\-()\[\]]+new[\s._\-()\[\]]+worlds`,
 		"...":                           "",
 	}
 	for title, want := range cases {
@@ -643,6 +643,9 @@ func TestTitleMatchRegex(t *testing.T) {
 	}
 	re := regexp.MustCompile(titleMatchRegex("Mamma Mia"))
 	if !re.MatchString("Mamma.Mia.2024.1080p") || re.MatchString("The.Mamma.Man") {
+		t.Fatalf("mamma mia regex must require both words: %q", titleMatchRegex("Mamma Mia"))
+	}
+	if re := regexp.MustCompile(titleMatchRegex("Mamma Mia 2008")); !re.MatchString("Mamma Mia (2008) 1080p") || !re.MatchString("Mamma.Mia.2008.720p") || re.MatchString("Mamma.Mia.2018.720p") {
 		t.Fatalf("mamma mia regex must require both words: %q", titleMatchRegex("Mamma Mia"))
 	}
 }

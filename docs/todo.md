@@ -18,7 +18,7 @@ here.
 The four sections are the triage: **Now** (clear value, low cost), **Measure**
 (clear value, but a number or a refactor comes first), **Plan** (medium value: a
 product decision or a UX improvement), **Later** (foundations and large
-features). 10 + 16 + 14 + 9 = 49 items.
+features). 10 + 16 + 13 + 9 = 48 items.
 
 ## Now
 
@@ -66,7 +66,6 @@ features). 10 + 16 + 14 + 9 = 49 items.
 - **Gextto UI — operational state that is easy to misread**: starting a cycle only shows a toast that expires, and the two log viewers refresh differently. Gate: the operator picks which of the two remaining indicators to land first.
 - **gx-torrent daemon — inspect and scrape block the request**: the peers tab does a settings read, a lock and a GeoIP lookup per peer, and a scrape holds the HTTP handler for up to 30 seconds. Gate: resolve the GeoIP source once per request and put scrapes behind a bounded worker with a short timeout.
 - **gx-torrent daemon — torrent creation is synchronous**: the REST handler hashes the whole path inline while the compatible API already uses a bounded worker. Gate: route both through the same worker and measure a large folder.
-- **gx-torrent daemon — title search ignores the kind**: the add-title search suggests series names first and falls back to movie names only when no release carries an episode number, so with Movie chosen a title that is both a film saga and a set of series lists only the series. Gate: pass the kind to the search and, for a movie, suggest the clean names with their year from the releases without an episode number.
 - **gx-torrent daemon — wanted page rescans sessions per title**: the page compiles a regex per call, copies every view and copies both ledger maps for each title, and the poll repeats it. Gate: build one name-to-episode index per cycle and query the ledger by key.
 
 ## Later

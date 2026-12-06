@@ -465,6 +465,11 @@ type wantedSearchSeries struct {
 	Name     string                `json:"name"`
 	Total    int                   `json:"total"`
 	Episodes []wantedSearchEpisode `json:"episodes,omitempty"`
+	// A movie carries how many releases were found, with their qualities
+	// and languages, instead of episodes.
+	Releases  int      `json:"releases,omitempty"`
+	Qualities []string `json:"qualities,omitempty"`
+	Languages []string `json:"languages,omitempty"`
 }
 
 // wantedEpisodeChoice is the archived release kept for one (season, episode):
@@ -563,6 +568,9 @@ func (d *Daemon) handleUIWantedSearch(w http.ResponseWriter, r *http.Request) {
 	// A /regex/ title is searched by its literal words.
 	query := titleSearchText(r.URL.Query().Get("q"))
 	langFilters := splitList(r.URL.Query().Get("language"))
+	// A movie is searched as a movie: its names come with the year, from the
+	// releases without an episode number, instead of the series names.
+	movie := strings.EqualFold(strings.TrimSpace(r.URL.Query().Get("kind")), "movie")
 	qualityFilter := strings.TrimSpace(r.URL.Query().Get("quality"))
 	if len([]rune(query)) < 2 {
 		writeJSON(w, http.StatusOK, wantedSearchResult{Names: []string{}})
@@ -580,9 +588,9 @@ func (d *Daemon) handleUIWantedSearch(w http.ResponseWriter, r *http.Request) {
 	indexers := d.indexers()
 	// The feeds are fetched once: the automatic indexer pass reuses them.
 	feedItems := d.wantedRSSItems(ctx)
-	result, archiveEntries, terms := d.wantedSearchOnce(ctx, query, langFilters, qualityFilter, indexers, feedItems, live)
+	result, archiveEntries, terms := d.wantedSearchOnce(ctx, query, langFilters, qualityFilter, indexers, feedItems, live, movie)
 	if len(result.Names) == 0 && !live && len(indexers) > 0 {
-		result, archiveEntries, terms = d.wantedSearchOnce(ctx, query, langFilters, qualityFilter, indexers, feedItems, true)
+		result, archiveEntries, terms = d.wantedSearchOnce(ctx, query, langFilters, qualityFilter, indexers, feedItems, true, movie)
 		result.AutoLive = true
 	}
 	if len(result.Names) == 0 && len(langFilters) > 0 {
@@ -596,9 +604,12 @@ func (d *Daemon) handleUIWantedSearch(w http.ResponseWriter, r *http.Request) {
 			result.LanguageHidden = len(names)
 		}
 	}
-	// Every suggested title also carries the episodes the archive already
-	// holds, with the resolution and the language the add dialog can copy.
-	result.Series = wantedSearchSeriesList(result.Names, archiveEntries, terms)
+	// Every suggested series also carries the episodes the archive already
+	// holds, with the resolution and the language the add dialog can copy; a
+	// movie already carries its releases.
+	if !movie {
+		result.Series = wantedSearchSeriesList(result.Names, archiveEntries, terms)
+	}
 	writeJSON(w, http.StatusOK, result)
 }
 
@@ -1239,7 +1250,7 @@ func wantedKindDefaults(list []wantedEntry) map[string]string {
 // when live (their results are archived), the feeds, then the archive. It
 // returns the suggested names, the archive entries read and the query terms.
 // feedItems is the current content of the feeds, fetched by the caller.
-func (d *Daemon) wantedSearchOnce(ctx context.Context, query string, langFilters []string, qualityFilter string, indexers []torznab.Indexer, feedItems []rss.Item, live bool) (wantedSearchResult, []archiveEntry, []string) {
+func (d *Daemon) wantedSearchOnce(ctx context.Context, query string, langFilters []string, qualityFilter string, indexers []torznab.Indexer, feedItems []rss.Item, live, movie bool) (wantedSearchResult, []archiveEntry, []string) {
 	result := wantedSearchResult{Names: []string{}, Indexers: len(indexers)}
 	var items []rss.Item
 	if live && len(indexers) > 0 {
@@ -1276,6 +1287,13 @@ func (d *Daemon) wantedSearchOnce(ctx context.Context, query string, langFilters
 	for _, entry := range archiveEntries {
 		items = append(items, archiveItemToRSS(entry))
 	}
+	if movie {
+		result.Series = movieNameSuggestions(query, items, langFilters, qualityFilter, 20)
+		for _, m := range result.Series {
+			result.Names = append(result.Names, m.Name)
+		}
+		return result, archiveEntries, terms
+	}
 	result.Names = filterSuggestions(query, items, langFilters, qualityFilter, 20)
 	// Season packs ("Show S01", "Show Season 2") are series too, without an
 	// episode marker: their names join the list.
@@ -1289,4 +1307,93 @@ func (d *Daemon) wantedSearchOnce(ctx context.Context, query string, langFilters
 		}
 	}
 	return result, archiveEntries, terms
+}
+
+// releaseYearAfterName finds the year a movie release carries right after its
+// name ("Name.1999.1080p", "Name (1999)").
+var releaseYearAfterName = regexp.MustCompile(`(?:^|[\s._\-(\[])((?:19|20)\d{2})(?:$|[\s._\-)\]])`)
+
+// movieNameSuggestions returns the movies among the matching releases: those
+// without an episode number or a season marker, one per name and year, the
+// most found first. The name carries the year, so a saga's films stay apart
+// and the title matches only that film; each one says how many releases were
+// found and with which qualities and languages.
+func movieNameSuggestions(query string, items []rss.Item, includeLang []string, quality string, limit int) []wantedSearchSeries {
+	terms := strings.Fields(strings.ToLower(strings.TrimSpace(query)))
+	type movieFound struct {
+		name      string
+		releases  int
+		qualities map[string]bool
+		languages map[string]bool
+		order     int
+	}
+	found := map[string]*movieFound{}
+	// The same release can come from a feed and from the archive: it counts once.
+	seen := map[string]bool{}
+	for _, item := range items {
+		lower := strings.ToLower(item.Title)
+		if seen[lower] || !titleHasAllTerms(lower, terms) || !wantedQualityMatch(quality, lower) {
+			continue
+		}
+		seen[lower] = true
+		ok := true
+		for _, term := range includeLang {
+			if term = strings.TrimSpace(term); term != "" && !rss.HasTerm(item.Title, term) {
+				ok = false
+				break
+			}
+		}
+		if !ok {
+			continue
+		}
+		if _, _, _, episode := rss.FindEpisode(item.Title); episode {
+			continue
+		}
+		name, pack := releaseBaseName(item.Title, terms...)
+		if pack || len([]rune(name)) < 2 || !titleHasAllTerms(name, terms) {
+			continue
+		}
+		if m := releaseYearAfterName.FindStringSubmatch(item.Title); m != nil {
+			name += " " + m[1]
+		}
+		entry := found[name]
+		if entry == nil {
+			entry = &movieFound{name: name, qualities: map[string]bool{}, languages: map[string]bool{}, order: len(found)}
+			found[name] = entry
+		}
+		entry.releases++
+		if q := titleQuality(item.Title); q != "" {
+			entry.qualities[q] = true
+		}
+		for _, l := range titleLanguageTerms(item.Title) {
+			entry.languages[l] = true
+		}
+	}
+	list := make([]*movieFound, 0, len(found))
+	for _, entry := range found {
+		list = append(list, entry)
+	}
+	sort.Slice(list, func(i, j int) bool {
+		if list[i].releases != list[j].releases {
+			return list[i].releases > list[j].releases
+		}
+		return list[i].order < list[j].order
+	})
+	if len(list) > limit {
+		list = list[:limit]
+	}
+	keys := func(set map[string]bool) []string {
+		out := make([]string, 0, len(set))
+		for k := range set {
+			out = append(out, k)
+		}
+		sort.Strings(out)
+		return out
+	}
+	out := make([]wantedSearchSeries, 0, len(list))
+	for _, entry := range list {
+		out = append(out, wantedSearchSeries{Name: titleCase(entry.name), Releases: entry.releases,
+			Qualities: keys(entry.qualities), Languages: keys(entry.languages)})
+	}
+	return out
 }

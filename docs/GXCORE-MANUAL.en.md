@@ -157,6 +157,12 @@ series.
   titles**; once a title is chosen the list closes on it and **Change title**
   opens it again. Under **Episodes** are the episodes already in the archive:
   picking one fills the title and the language from that release.
+- The search follows the chosen kind. With **Series** it suggests the series;
+  with **Movie** it suggests the movies, taken from the releases without an
+  episode number, each with its year (*Title 1999*) and how many releases were
+  found, in which qualities and languages. The year stays in the title, so the
+  title takes only that film and not the other films of the same saga. If you
+  change the kind with results on screen, the search runs again.
 - The search reads the archive first; when it finds no title it asks the
   indexers by itself and says so. When titles match but none in the language
   written in the *Language* field, the message explains it.

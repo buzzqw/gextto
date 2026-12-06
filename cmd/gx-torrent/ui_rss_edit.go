@@ -466,7 +466,9 @@ func titleMatchRegex(title string) string {
 	if len(quoted) == 0 {
 		return ""
 	}
-	return "(?i)" + strings.Join(quoted, `[\s._\-]+`)
+	// Brackets count as separators too: a movie title with its year
+	// ("Name 1999") must match "Name (1999)" as well as "Name.1999".
+	return "(?i)" + strings.Join(quoted, `[\s._\-()\[\]]+`)
 }
 
 // titleRegexPattern recognizes a title written as a regular expression:

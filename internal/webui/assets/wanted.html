@@ -394,7 +394,9 @@ function syncKind(){
     el.value=v;el.dataset.auto=v?'1':'';
   });
 }
-$$('input[name=kind]',form).forEach(function(r){r.addEventListener('change',syncKind);});
+$$('input[name=kind]',form).forEach(function(r){r.addEventListener('change',function(){syncKind();
+  // The search follows the kind: results already shown are asked again.
+  if($('#wanted-results').children.length)search();});});
 ['category','savepath'].forEach(function(n){form.elements[n].addEventListener('input',function(){this.dataset.auto='';});});
 
 // The kind hint: when the releases found clearly belong to the other kind,
@@ -410,7 +412,7 @@ function showKindHint(hint){
 }
 $('#wanted-kind-switch').addEventListener('click',function(){
   var kind=this.dataset.kind;$$('input[name=kind]',form).forEach(function(r){r.checked=r.value===kind;if(r.checked)r.focus();});
-  $('#wanted-kind-hint').hidden=true;syncKind();previewWanted();
+  $('#wanted-kind-hint').hidden=true;syncKind();previewWanted();if($('#wanted-results').children.length)search();
 });
 
 // The profile is a set of accepted qualities, not "only the best": say what
@@ -618,8 +620,10 @@ var pickShown=5;
 function pickMeta(s){
   var eps=s.episodes||[],q={},l={};
   eps.forEach(function(ep){if(ep.quality)q[ep.quality]=1;(ep.language||'').split(',').forEach(function(x){x=x.trim();if(x)l[x]=1;});});
+  (s.qualities||[]).forEach(function(x){q[x]=1;});(s.languages||[]).forEach(function(x){l[x]=1;});
   var parts=[];
   if(s.total)parts.push(s.total+' '+t('episodes in the archive'));
+  if(s.releases)parts.push(s.releases+' '+t('releases in the archive'));
   var qs=Object.keys(q),ls=Object.keys(l);
   if(qs.length)parts.push(qs.join(', '));
   if(ls.length)parts.push(ls.join(', '));
@@ -688,7 +692,7 @@ function search(){
   var box=$('#wanted-results'),hint=$('#wanted-search-source'),name=form.elements.name.value.trim();
   if(name.length<2){hint.textContent=t('type at least two characters');return;}
   box.textContent='';hint.textContent=t('Searching…');
-  var p=new URLSearchParams({q:name,language:form.elements.language.value});if($('#wanted-live').checked)p.set('live','1');
+  var p=new URLSearchParams({q:name,language:form.elements.language.value,kind:form.elements.kind.value==='movie'?'movie':'series'});if($('#wanted-live').checked)p.set('live','1');
   fetch('/ui/wanted-search?'+p.toString(),{cache:'no-store'}).then(function(r){return r.ok?r.json():Promise.reject();}).then(function(res){
     res=res||{};var names=res.names||[];
     var counts=t('Archive')+' '+(res.archive_hits||0)+' · '+t('Feed')+' '+(res.feed_hits||0)+' · '+t('Indexer')+' '+(res.indexer_hits||0);

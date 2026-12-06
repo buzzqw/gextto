@@ -484,3 +484,64 @@ func TestUIWantedSearchAsksTheIndexersWhenTheArchiveHasNothing(t *testing.T) {
 		t.Fatalf("names %v, language hidden %d: want none and a count of the hidden titles", result.Names, result.LanguageHidden)
 	}
 }
+
+// TestUIWantedSearchFollowsTheKind: a title that is both a film saga and a set
+// of series lists the series under Series and the films, each with its year,
+// under Movie; a film's name carries the year so it matches only that film.
+func TestUIWantedSearchFollowsTheKind(t *testing.T) {
+	d := feedDaemon(t, "")
+	titles := []string{
+		"Space Saga 1977 1080p ITA ENG BluRay x264",
+		"Space.Saga.1977.2160p.ITA.ENG.UHD.BluRay",
+		"Space Saga (1980) 720p ITA BDRip",
+		"Space Saga Rebels S01E01 1080p ITA WEB",
+		"Space Saga Rebels S01E02 1080p ITA WEB",
+		"Space Saga Rebels S02 COMPLETE 1080p ITA WEB",
+	}
+	items := make([]rss.Item, 0, len(titles))
+	for i, title := range titles {
+		items = append(items, rss.Item{Title: title, Magnet: fmt.Sprintf("magnet:?xt=urn:btih:%040x", i+1)})
+	}
+	if _, err := d.archive().record("feedA", items, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	// The same releases archived a second time, from a search: counted once.
+	if _, err := d.archive().record("search:space saga", items[:2], time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(d.routes())
+	defer srv.Close()
+	get := func(query string) wantedSearchResult {
+		t.Helper()
+		resp, err := http.Get(srv.URL + "/ui/wanted-search?" + query)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		var result wantedSearchResult
+		if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+	series := get("q=space+saga&kind=series")
+	if len(series.Names) != 1 || series.Names[0] != "Space Saga Rebels" {
+		t.Fatalf("series names = %v, want the series only", series.Names)
+	}
+	movies := get("q=space+saga&kind=movie")
+	if strings.Join(movies.Names, "|") != "Space Saga 1977|Space Saga 1980" {
+		t.Fatalf("movie names = %v, want the two films with their year, the most found first", movies.Names)
+	}
+	first := movies.Series[0]
+	if first.Releases != 2 || strings.Join(first.Qualities, ",") != "1080p,2160p" || len(first.Languages) == 0 {
+		t.Fatalf("first movie = %+v, want 2 releases in 1080p and 2160p with their languages", first)
+	}
+	// The name with the year matches that film's releases, in either form.
+	w := wantedEntry{Name: "Space Saga 1980", Kind: "movie"}
+	if !w.matches("Space Saga (1980) 720p ITA BDRip", time.Now()) || w.matches("Space Saga 1977 1080p ITA ENG BluRay x264", time.Now()) {
+		t.Fatalf("the film name with its year must match that film only")
+	}
+	if got := get("q=space+saga&kind=movie&language=eng").Names; strings.Join(got, "|") != "Space Saga 1977" {
+		t.Fatalf("movie names in English = %v, want only the film with an English release", got)
+	}
+}

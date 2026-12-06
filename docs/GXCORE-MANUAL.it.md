@@ -159,6 +159,12 @@ serie vera.
   scelto un titolo l'elenco si chiude su quello e **Cambia titolo** lo riapre.
   Sotto **Episodi** ci sono le puntate già in archivio: sceglierne una compila
   titolo e lingua da quella release.
+- La ricerca segue il tipo scelto. Con **Serie** propone le serie; con **Film**
+  propone i film, presi dalle release senza numero di episodio, ognuno con il suo
+  anno (*Titolo 1999*) e con quante release ci sono, in quali qualità e lingue.
+  L'anno resta nel titolo: così il titolo prende solo quel film e non gli altri
+  film della stessa saga. Se cambi tipo con dei risultati a schermo, la ricerca
+  viene rifatta.
 - La ricerca legge prima l'archivio; se non trova nessun titolo interroga da sola
   anche gli indexer e lo dice. Quando i titoli ci sono ma nessuno nella lingua
   scritta nel campo *Lingua*, il messaggio lo spiega.
