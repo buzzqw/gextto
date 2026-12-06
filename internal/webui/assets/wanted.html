@@ -449,12 +449,12 @@ $('#wanted-seasons').addEventListener('input',function(){this.dataset.manual='1'
 
 // Language quick picks toggle a term in the field.
 function syncLang(){var terms=($('#wanted-language').value||'').toLowerCase().split(',').map(function(s){return s.trim();});$$('[data-lang]').forEach(function(b){b.setAttribute('aria-pressed',terms.indexOf(b.dataset.lang)>=0?'true':'false');});}
-$$('[data-lang]').forEach(function(b){b.addEventListener('click',function(){var input=$('#wanted-language'),terms=input.value.split(',').map(function(s){return s.trim();}).filter(Boolean),i=terms.map(function(x){return x.toLowerCase();}).indexOf(b.dataset.lang);if(i>=0)terms.splice(i,1);else terms.push(b.dataset.lang);input.value=terms.join(', ');syncLang();});});
+$$('[data-lang]').forEach(function(b){b.addEventListener('click',function(){var input=$('#wanted-language'),terms=input.value.split(',').map(function(s){return s.trim();}).filter(Boolean),i=terms.map(function(x){return x.toLowerCase();}).indexOf(b.dataset.lang);if(i>=0)terms.splice(i,1);else terms.push(b.dataset.lang);input.value=terms.join(', ');syncLang();input.dispatchEvent(new Event('input',{bubbles:true}));});});
 $('#wanted-language').addEventListener('input',syncLang);
 
 // Subtitles quick picks toggle a term in the field (matched on the release name).
 function syncSub(){var terms=($('#wanted-subtitles').value||'').toLowerCase().split(',').map(function(s){return s.trim();});$$('[data-sub]').forEach(function(b){b.setAttribute('aria-pressed',terms.indexOf(b.dataset.sub)>=0?'true':'false');});}
-$$('[data-sub]').forEach(function(b){b.addEventListener('click',function(){var input=$('#wanted-subtitles'),terms=input.value.split(',').map(function(s){return s.trim();}).filter(Boolean),i=terms.map(function(x){return x.toLowerCase();}).indexOf(b.dataset.sub);if(i>=0)terms.splice(i,1);else terms.push(b.dataset.sub);input.value=terms.join(', ');syncSub();});});
+$$('[data-sub]').forEach(function(b){b.addEventListener('click',function(){var input=$('#wanted-subtitles'),terms=input.value.split(',').map(function(s){return s.trim();}).filter(Boolean),i=terms.map(function(x){return x.toLowerCase();}).indexOf(b.dataset.sub);if(i>=0)terms.splice(i,1);else terms.push(b.dataset.sub);input.value=terms.join(', ');syncSub();input.dispatchEvent(new Event('input',{bubbles:true}));});});
 $('#wanted-subtitles').addEventListener('input',syncSub);
 
 function openEditor(data,index){
