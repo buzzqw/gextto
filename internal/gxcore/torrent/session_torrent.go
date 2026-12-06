@@ -107,7 +107,9 @@ func (t *Torrent) InfoHash() InfoHash {
 // has arrived.
 func (t *Torrent) AltHash() (InfoHash, bool) {
 	info := t.torrent.info()
-	if info == nil || !info.HasV2 || info.MetaVersion < 2 || info.NumPieces == 0 {
+	// V2 marks a v2-only torrent (no v1 pieces); a hybrid carries both and is
+	// the only kind with an "other half".
+	if info == nil || !info.HasV2 || info.V2 {
 		return InfoHash{}, false
 	}
 	var v2 InfoHash
@@ -121,6 +123,24 @@ func (t *Torrent) AltHash() (InfoHash, bool) {
 		return v2, true
 	}
 	return InfoHash{}, false
+}
+
+// MagnetXTH is the xt topic of the link that names this torrent: the v1 info
+// hash for a v1 torrent or a hybrid (its v1 side is the portable one), the full
+// SHA-256 multihash for a v2-only one. The 20-byte identity is not enough for
+// v2: it is the truncated form used on the wire, and a btih link built from it
+// names no torrent. It reads the metadata only, never the run loop.
+func (t *Torrent) MagnetXTH() string {
+	if info := t.torrent.info(); info != nil {
+		switch {
+		case info.V2 && info.V2Hash != ([32]byte{}):
+			return "urn:btmh:1220" + hex.EncodeToString(info.V2Hash[:])
+		case info.HasV2 && !info.V2:
+			return "urn:btih:" + hex.EncodeToString(info.Hash[:])
+		}
+	}
+	ih := t.InfoHash()
+	return "urn:btih:" + ih.String()
 }
 
 // AddedAt is the add time.

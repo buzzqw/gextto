@@ -50,6 +50,70 @@ func makeHybridTorrent(t *testing.T, dir, name string, size int) ([]byte, string
 	return bencode(map[string]any{"info": info}), hex.EncodeToString(v1[:]), magnet
 }
 
+// TestMagnetFollowsTheTorrentVersion: the link a client copies must name the
+// torrent. The 20-byte identity of a v2 torrent is the truncated SHA-256 used
+// on the wire: a btih magnet built from it names no torrent, so the copied and
+// exported links carry btmh with the full digest. A hybrid lists both topics,
+// v1 first, and a v1 torrent keeps btih.
+func TestMagnetFollowsTheTorrentVersion(t *testing.T) {
+	d := newTestDaemon(t)
+	src := t.TempDir()
+
+	// v1: btih with the info hash.
+	v1Data, v1Hash := makeTorrentWithHash(t, src, "v1.bin", 100)
+	if _, _, err := d.add(addRequest{TorrentData: v1Data, Destination: src, SeedRatio: -1, SeedDays: -1}); err != nil {
+		t.Fatalf("v1 add: %v", err)
+	}
+	if view, ok := findInfo(d, v1Hash); !ok || view.MagnetXTH != "urn:btih:"+v1Hash {
+		t.Fatalf("v1 xt = %q, want btih %s", view.MagnetXTH, v1Hash)
+	}
+	v1Torrent, _ := d.findLocked(v1Hash)
+	if link, err := v1Torrent.Magnet(); err != nil || !strings.HasPrefix(link, "magnet:?xt=urn:btih:"+v1Hash) {
+		t.Fatalf("v1 magnet = %q, %v", link, err)
+	}
+
+	// hybrid: both topics, v1 first.
+	hybridData, hybridV1, _ := makeHybridTorrent(t, src, "hybrid.bin", 100)
+	if _, _, err := d.add(addRequest{TorrentData: hybridData, Destination: src, SeedRatio: -1, SeedDays: -1}); err != nil {
+		t.Fatalf("hybrid add: %v", err)
+	}
+	if view, ok := findInfo(d, hybridV1); !ok || view.MagnetXTH != "urn:btih:"+hybridV1 {
+		t.Fatalf("hybrid xt = %q, want btih %s", view.MagnetXTH, hybridV1)
+	}
+	hybridTorrent, _ := d.findLocked(hybridV1)
+	if link, err := hybridTorrent.Magnet(); err != nil ||
+		!strings.HasPrefix(link, "magnet:?xt=urn:btih:"+hybridV1) || !strings.Contains(link, "&xt=urn:btmh:1220") {
+		t.Fatalf("hybrid magnet = %q, %v", link, err)
+	}
+
+	// v2-only: btmh with the full digest, never the truncated btih.
+	v2Data := makeV2TorrentMulti(t, []v2FileSpec{{name: "a.bin", data: v2Payload(1000, 1)}}, v2BlockSize)
+	digest := strings.TrimPrefix(v2MagnetFromTorrent(t, v2Data), "magnet:?xt=urn:btmh:1220")
+	if len(digest) != 64 {
+		t.Fatalf("v2 digest = %q", digest)
+	}
+	hash, _, err := d.add(addRequest{TorrentData: v2Data, Destination: src, SeedRatio: -1, SeedDays: -1})
+	if err != nil {
+		t.Fatalf("v2 add: %v", err)
+	}
+	if strings.EqualFold(hash, digest) {
+		t.Fatal("the v2 identity must be the truncated digest, not the full one")
+	}
+	view, ok := findInfo(d, hash)
+	v2Torrent, _ := d.findLocked(hash)
+	if !ok || view.MagnetXTH != "urn:btmh:1220"+digest {
+		t.Fatalf("v2 xt = %q, want btmh %s", view.MagnetXTH, digest)
+	}
+	if link, err := v2Torrent.Magnet(); err != nil || !strings.HasPrefix(link, "magnet:?xt=urn:btmh:1220"+digest) {
+		t.Fatalf("v2 magnet = %q, %v", link, err)
+	}
+	// The compatible API exports the same link.
+	exported := qbitView(view).MagnetURI
+	if !strings.HasPrefix(exported, "magnet:?xt=urn:btmh:1220"+digest) {
+		t.Fatalf("magnet_uri = %q, want the btmh link", exported)
+	}
+}
+
 // TestHybridAddedByV1ThenByV2IsOneTorrent: a hybrid added by its .torrent (the
 // v1 identity) must not be added again by a magnet that carries only the v2
 // half. Without the other half in the lookup index the daemon saw two different

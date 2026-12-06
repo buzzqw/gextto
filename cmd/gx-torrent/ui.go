@@ -358,7 +358,6 @@ type uiDetailData struct {
 	SeedingSeconds  int64
 	SeedingStr      string
 	PiecesPercent   float64
-	Magnet          string
 
 	// Counts for the tab labels, valid on every tab: the lists themselves are
 	// loaded only for the tab being shown, so a count from the list would read
@@ -2257,8 +2256,6 @@ func (d *Daemon) uiDetailData(hash, tab, lang string) (uiDetailData, error) {
 			data.PiecesHave = have
 		}
 	}
-	// Magnet link for the "copy magnet" button.
-	data.Magnet = magnetLink(data.Hash, data.Name, trackers)
 	return data, nil
 }
 
@@ -2291,11 +2288,16 @@ func sourceName(source torrent.PeerSource) string {
 	}
 }
 
-// magnetLink rebuilds a magnet from the info hash, name and trackers.
-func magnetLink(hash, name string, trackers []torrent.Tracker) string {
+// magnetLink rebuilds a magnet from the torrent's xt topic, name and trackers.
+// The topic comes from the view (btih, or btmh with the full digest for a v2
+// torrent): the 20-byte info hash alone would name no torrent on v2.
+func magnetLink(xt, hash, name string, trackers []torrent.Tracker) string {
+	if strings.TrimSpace(xt) == "" {
+		xt = "urn:btih:" + strings.ToLower(strings.TrimSpace(hash))
+	}
 	var b strings.Builder
-	b.WriteString("magnet:?xt=urn:btih:")
-	b.WriteString(hash)
+	b.WriteString("magnet:?xt=")
+	b.WriteString(xt)
 	if strings.TrimSpace(name) != "" {
 		b.WriteString("&dn=")
 		b.WriteString(url.QueryEscape(name))

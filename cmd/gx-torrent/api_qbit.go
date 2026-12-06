@@ -616,7 +616,7 @@ func qbitView(v torrentInfo) qbitTorrent {
 		FLPiecePrio:       v.FirstLast,
 		ForceStart:        v.Pinned,
 		AutoTMM:           v.AutoTMM,
-		MagnetURI:         magnetLink(strings.ToLower(v.Hash), v.Name, nil),
+		MagnetURI:         magnetLink(v.MagnetXTH, v.Hash, v.Name, nil),
 		LastActivity:      v.LastActive,
 		MaxRatio:          qbitRatioLimitOut(v.SeedRatio),
 		MaxSeedingTime:    qbitSeedingTimeLimitOut(v.SeedDays, v.seedMinutes),
@@ -1644,7 +1644,7 @@ func (d *Daemon) handleQbitProperties(w http.ResponseWriter, r *http.Request) {
 		"last_seen":            v.LastActive,
 		"nb_connections":       v.NumPeers,
 		"nb_connections_limit": 0,
-		"magnet_uri":           magnetLink(strings.ToLower(v.Hash), v.Name, nil),
+		"magnet_uri":           magnetLink(v.MagnetXTH, v.Hash, v.Name, nil),
 		"comment":              qbitTorrentComment(d, v.Hash),
 		"created_by":           "",
 	})

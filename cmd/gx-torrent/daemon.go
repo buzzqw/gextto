@@ -1773,6 +1773,9 @@ type torrentInfo struct {
 	Slow           bool   `json:"slow"`
 	Private        bool   `json:"private"`
 	TorrentVersion string `json:"torrent_version"`
+	// MagnetXTH is the xt topic of the magnet that names this torrent: btih for
+	// a v1 torrent or a hybrid, btmh with the full SHA-256 for a v2-only one.
+	MagnetXTH string `json:"magnet_xth"`
 	// BEP 38 hints (see bep38.go): the collections the torrent belongs to and
 	// the info hashes of torrents that might share files, both read-only.
 	Collections     []string `json:"collections,omitempty"`
@@ -1906,6 +1909,7 @@ func (d *Daemon) infoLocked(t *torrent.Torrent, stats torrent.Stats, trackers in
 		Slow:             rt.slow,
 		Private:          stats.Private,
 		TorrentVersion:   torrentVersion,
+		MagnetXTH:        t.MagnetXTH(),
 		Collections:      t.Collections(),
 		Similar:          similarHex(t.SimilarTorrents()),
 		PiecesTotal:      stats.Pieces.Total,

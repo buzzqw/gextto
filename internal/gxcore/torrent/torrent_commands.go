@@ -176,6 +176,21 @@ func (t *torrent) magnet() (string, error) {
 		Trackers: t.getTieredTrackers(),
 		Peers:    t.fixedPeers,
 	}
+	// The 20-byte identity is the truncated form used on the wire: it cannot be
+	// rendered as a link on its own. A v2-only torrent is named by its full
+	// SHA-256, a hybrid by both topics (v1 first, as every client expects), a
+	// v1 torrent by its info hash.
+	if info := t.info(); info != nil {
+		switch {
+		case info.V2 && info.V2Hash != ([32]byte{}):
+			m.HasV2, m.V2InfoHash = true, info.V2Hash
+		case info.HasV2 && !info.V2:
+			m.HasV1, m.InfoHash = true, info.Hash
+			m.HasV2, m.V2InfoHash = true, info.V2Hash
+		default:
+			m.HasV1 = true
+		}
+	}
 	return m.String(), nil
 }
 

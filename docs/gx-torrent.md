@@ -2162,7 +2162,10 @@ A **hybrid** answers to both of its hashes. It is added under the one the
 `urn:btmh:`-only magnet), and the lookup index keeps the other half too, so the
 same payload arriving a second time with the other hash is refused as
 existing; Gextto's own identity for a magnet is the same truncated v2 hash, so
-a v2-only download is followed, renamed and archived like a v1 one. The
+a v2-only download is followed, renamed and archived like a v1 one. The magnet
+a client copies (`/ui/magnet` and the compatible API's `magnet_uri`) names the
+same topic: `btmh` with the full digest for a v2-only torrent, both topics for
+a hybrid, `btih` for a v1 torrent. The
 reserved **v2** bit (byte 7, `0x10`) is announced in the handshake only for a torrent
 with v2 identity, so libtorrent peers accept the `hash request`. The seed
 responds to the **piece layer** requests (`base = piece layer`) from its
