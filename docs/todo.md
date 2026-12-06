@@ -18,7 +18,7 @@ here.
 The four sections are the triage: **Now** (clear value, low cost), **Measure**
 (clear value, but a number or a refactor comes first), **Plan** (medium value: a
 product decision or a UX improvement), **Later** (foundations and large
-features). 10 + 16 + 13 + 8 = 47 items.
+features). 10 + 16 + 15 + 9 = 50 items.
 
 ## Now
 
@@ -66,6 +66,8 @@ features). 10 + 16 + 13 + 8 = 47 items.
 - **Gextto UI — operational state that is easy to misread**: starting a cycle only shows a toast that expires, and the two log viewers refresh differently. Gate: the operator picks which of the two remaining indicators to land first.
 - **gx-torrent daemon — inspect and scrape block the request**: the peers tab does a settings read, a lock and a GeoIP lookup per peer, and a scrape holds the HTTP handler for up to 30 seconds. Gate: resolve the GeoIP source once per request and put scrapes behind a bounded worker with a short timeout.
 - **gx-torrent daemon — torrent creation is synchronous**: the REST handler hashes the whole path inline while the compatible API already uses a bounded worker. Gate: route both through the same worker and measure a large folder.
+- **gx-torrent daemon — movie preview counts every match as taken**: for a movie the add-title preview marks every release that passes the filters «Would be taken» (275 for one film), while the automatic take picks one; the «Best» profile reads as "only the best" but is the list of accepted resolutions. Gate: for a movie show the one release that would be taken and group the others as alternatives with the reason they rank lower, and rename or describe the profile as a set of accepted qualities.
+- **gx-torrent daemon — add-title dialog does not follow the kind**: Series is preselected and the same search runs as a series or as a movie with nothing pointing out the mismatch (releases with no episode number under a series, a film under Series), and the category and save path hints stay on `tv` for a movie. Gate: suggest the kind from the archive matches (year, no episode numbers) and make category and save path follow the chosen kind; then review the whole standalone acquisition page for wording that only makes sense to its author.
 - **gx-torrent daemon — wanted page rescans sessions per title**: the page compiles a regex per call, copies every view and copies both ledger maps for each title, and the poll repeats it. Gate: build one name-to-episode index per cycle and query the ledger by key.
 
 ## Later
@@ -78,3 +80,4 @@ features). 10 + 16 + 13 + 8 = 47 items.
 - **Movies — editions**: model director's cuts, extended editions and different-language cuts as distinct versions of the same movie instead of forcing them into one upgrade ladder. Gate: metadata and database migration, library naming rules and a decision on whether to keep multiple editions side by side.
 - **gx-core — block prefill removes from a slice by shifting**: `Prefill` searches and shifts the remaining-block slice for every reused block. Gate: measure on a piece with many prefilled blocks before indexing it.
 - **gx-torrent daemon — immutable views and per-rid diffs**: copy-on-write publication and diffs for the qBittorrent sync snapshot, replacing the copied view slice and the retained full maps. Gate: a measured need at the product's realistic size, not at thousands of torrents.
+- **gx-torrent — repository of its own** *(decision)*: gx-torrent lives inside a repository that presents itself as a media-acquisition tool, and the engine under `internal/` cannot be imported by other Go projects, so the standalone client is hard to find and to adopt. Gate: the standalone interface first (the two gx-torrent items in *Plan*); then a public repository with its own README and releases, mirrored from this one, and only if it draws users a real split of the module (engine as a public package, shared packages such as `rss`, `torznab` and `settings` moved or exported, Gextto pinning a gx-torrent version).
