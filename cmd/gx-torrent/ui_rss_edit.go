@@ -433,11 +433,20 @@ func seriesSuggestions(items []rss.Item, limit int) []string {
 }
 
 // titleCase upper-cases the first letter of every word.
+// titleRomanNumerals are the numerals titleCase writes in capitals. "vi" and
+// "x" are left out: they are common words too.
+var titleRomanNumerals = map[string]bool{"ii": true, "iii": true, "iv": true, "vii": true, "viii": true, "ix": true, "xi": true, "xii": true, "xiii": true}
+
 func titleCase(value string) string {
 	words := strings.Fields(value)
 	for i, word := range words {
 		runes := []rune(word)
 		if len(runes) == 0 {
+			continue
+		}
+		// Roman numerals of a saga stay numerals ("Episode II", not "Ii").
+		if titleRomanNumerals[strings.ToLower(word)] {
+			words[i] = strings.ToUpper(word)
 			continue
 		}
 		words[i] = strings.ToUpper(string(runes[0])) + string(runes[1:])

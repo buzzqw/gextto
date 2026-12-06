@@ -144,11 +144,12 @@ serie vera.
 ![Serie e film](screenshots/gx-core/it/wanted.png)
 
 - Filtri per stato: tutti, con mancanti, in download, aggiornati, in pausa.
-- Il campo accanto ad **Aggiungi titolo** filtra i titoli che segui, non cerca
-  titoli nuovi: se nessun titolo seguito corrisponde, offre **Cerca «…» per
-  aggiungerlo**, che apre *Aggiungi titolo* con quelle parole e avvia la
-  ricerca. **Controlla ora i miei titoli** cerca subito nuove release per i
-  titoli seguiti. Finché non segui nessun titolo, questi controlli non compaiono.
+- In cima alla pagina c'è un solo campo, **Trova una serie o un film**. Mentre
+  scrivi fa due cose insieme: filtra i titoli che segui nell'elenco qui sotto e
+  mostra, sotto il campo, i titoli nuovi da seguire. Accanto, **Lingua** filtra
+  le release e diventa la lingua del titolo salvato; resta impostata per il
+  prossimo. **Controlla ora i miei titoli** cerca subito nuove release per i
+  titoli seguiti e compare solo quando ne segui almeno uno.
 - Una sola azione principale per riga; tutto il resto è nel menu **Altro**.
 - **Perché no?** apre le release trovate e il verdetto di ciascuna.
 - Le regole RSS non sono più una pagina a parte: stanno in **Avanzate: regole
@@ -157,44 +158,44 @@ serie vera.
   titolo rivendica. Le regole già salvate sono state disattivate una volta e la
   pagina lo dice, così puoi ricrearle come titoli o riattivarle.
 - **Episodi** apre la griglia per stagione, con lo stato di ogni episodio.
-- **Aggiungi titolo** è una procedura guidata in tre passi: **1 · Titolo**
-  (serie o film, il titolo come lo conosci, la lingua; **Avanti** cerca),
-  **2 · Titolo esatto** (scegli tra i titoli trovati; il passo viene saltato se
-  ne esiste uno solo, e «Nessuno di questi» usa il titolo come l'hai scritto),
-  **3 · Cosa prendere** (la copia che verrebbe presa, con le altre impostazioni
-  chiuse sotto). **Indietro** torna al passo precedente. In quel passo **Scarica
-  subito questa copia** scarica solo quella release, mentre **Aggiungi titolo**
-  salva il titolo e lo segue. Modificando un titolo già salvato la finestra
-  mostra tutto insieme.
-- La ricerca, nella finestra *Aggiungi titolo*, mostra i titoli trovati come
-  righe da scegliere, i più vicini a quello scritto per primi: ogni riga dice
-  quanti episodi ci sono in archivio, con qualità e lingue, e ha il pulsante
-  **Scegli**. Si vedono i primi cinque, gli altri con **Mostra altri titoli**;
-  scelto un titolo l'elenco si chiude su quello e **Cambia titolo** lo riapre.
-  Sotto **Episodi** ci sono le puntate già in archivio: sceglierne una compila
-  titolo e lingua da quella release.
-- La ricerca segue il tipo scelto. Con **Serie** propone le serie; con **Film**
-  propone i film, presi dalle release senza numero di episodio, ognuno con il suo
-  anno (*Titolo 1999*) e con quante release ci sono, in quali qualità e lingue.
-  L'anno resta nel titolo: così il titolo prende solo quel film e non gli altri
-  film della stessa saga. Se cambi tipo con dei risultati a schermo, la ricerca
-  viene rifatta.
-- La ricerca legge prima l'archivio; se non trova nessun titolo interroga da sola
-  anche gli indexer e lo dice. Quando i titoli ci sono ma nessuno nella lingua
-  scritta nel campo *Lingua*, il messaggio lo spiega.
+- I titoli nuovi sono schede, serie e film insieme, ognuna con il suo tipo: non
+  devi dire prima se cerchi una serie o un film. Un film ha il suo anno nel
+  titolo (*Titolo 1999*), così prende solo quel film e non gli altri della stessa
+  saga. Ogni scheda dice già cosa succederà: per un film **Migliore ora** con la
+  copia che verrebbe presa, per una serie **Partono ora** con gli episodi che
+  partirebbero subito, oppure che è già tutto scaricato o che non c'è ancora
+  nulla.
+- Su un film, **Scarica** salva il titolo e scarica subito la copia migliore; se
+  non c'è ancora nessuna copia il pulsante dice **Segui** e il film verrà preso
+  appena compare. **Altre copie** elenca le altre release valide, ognuna con
+  **Scarica solo questa copia**, che la scarica senza seguire il titolo.
+- Su una serie, **Segui** apre un riepilogo sulla scheda: gli episodi che
+  partono, la lingua, la qualità e la cartella. **Conferma e segui** la salva,
+  **Annulla** chiude il riepilogo.
+- Un titolo salvato da una scheda prende categoria, cartella, profilo di qualità
+  e sottotitoli dall'ultimo titolo dello stesso tipo. **Opzioni…** apre invece
+  la finestra completa prima di salvare: stagioni, qualità, sottotitoli,
+  cartella, esclusioni. La stessa finestra si apre con **Modifica** su un titolo
+  già seguito.
+- La ricerca legge subito l'archivio e intanto interroga gli indexer: i titoli
+  che trovano si aggiungono alle schede appena arrivano, e la riga sopra le
+  schede lo dice. I titoli che segui già non sono ripetuti tra le schede: la
+  stessa riga dice quanti sono, nell'elenco sotto.
+- Se non trova nulla, nemmeno negli indexer, lo dice e offre **Segui come
+  serie** e **Segui come film**: il titolo viene salvato come l'hai scritto e
+  preso appena compare.
 - La qualità di un titolo si sceglie **solo dal profilo**: la finestra ha un
   unico campo *Profilo di qualità* e sotto un collegamento **Crea o modifica i
   profili** che apre la scheda *Libreria* delle impostazioni. Senza profilo il
   titolo accetta qualsiasi risoluzione. Sotto il campo una riga spiega il profilo
   scelto: un profilo è l'insieme delle qualità accettate, e tra le copie che
   passano i filtri viene presa la migliore.
-- Il passo **3 · Cosa verrebbe preso ora** mostra cosa verrebbe preso: **una sola
+- L'anteprima nella finestra, *Cosa verrebbe preso ora*, mostra cosa verrebbe preso: **una sola
   copia per film o per episodio**, la migliore (sciame sano, poi qualità, poi
   PROPER/REPACK, poi seed), come fa il download automatico. Sotto, chiusi, ci
   sono due gruppi con il loro conteggio: *Altre copie che passano i filtri*, con
   il motivo per cui valgono meno (qualità più bassa, meno seeder…), e *Scartate
-  dai filtri*, con il filtro che le esclude. Finché c'è un elenco di titoli da
-  scegliere, il passo 3 aspetta la scelta invece di mostrare release.
+  dai filtri*, con il filtro che le esclude.
 - Se le release trovate non corrispondono al tipo scelto (un film cercato come
   serie, senza numeri di episodio, o il contrario) la finestra lo dice e offre
   **Passa a Film** o **Passa a Serie**. Per un titolo nuovo, categoria e cartella

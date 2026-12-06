@@ -54,19 +54,32 @@ func (d *Daemon) handleUIWanted(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = r.ParseForm()
+	// The page's find field saves without leaving the page: it asks for a
+	// JSON answer (X-GX-Fetch) instead of the redirect, and gets the index of
+	// the title it saved.
+	fetchMode := r.Header.Get("X-GX-Fetch") != ""
+	lang := d.uiLang(r)
+	fail := func(msg string) {
+		if fetchMode {
+			writeJSON(w, http.StatusOK, map[string]any{"ok": false, "msg": uiTr(lang, msg)})
+			return
+		}
+		d.renderWanted(w, r, msg)
+	}
+	savedName := ""
 	list := d.wantedList()
 	switch strings.TrimSpace(r.FormValue("op")) {
 	case "remove":
 		index, err := parseFormIndex(r.FormValue("index"))
 		if err != nil || index < 0 || index >= len(list) {
-			d.renderWanted(w, r, "The wanted title to remove does not exist anymore.")
+			fail("The wanted title to remove does not exist anymore.")
 			return
 		}
 		list = append(list[:index], list[index+1:]...)
 	case "toggle-pause", "pause":
 		index, err := parseFormIndex(r.FormValue("index"))
 		if err != nil || index < 0 || index >= len(list) {
-			d.renderWanted(w, r, "The wanted title to pause or resume does not exist anymore.")
+			fail("The wanted title to pause or resume does not exist anymore.")
 			return
 		}
 		list[index].Paused = !list[index].Paused
@@ -86,22 +99,28 @@ func (d *Daemon) handleUIWanted(w http.ResponseWriter, r *http.Request) {
 			Paused:        formBool(r, "paused"),
 		}
 		if entry.Name == "" {
-			d.renderWanted(w, r, "A wanted title needs a name.")
+			fail("A wanted title needs a name.")
 			return
 		}
+		// defaults=1: what the form leaves empty comes from the last saved
+		// title of the same kind (the find field saves with one click).
+		if formBool(r, "defaults") {
+			entry = wantedWithKindDefaults(list, entry)
+		}
+		savedName = entry.Name
 		if pattern, ok := titleRegexPattern(entry.Name); ok {
 			if _, err := regexp.Compile("(?i)" + pattern); err != nil {
-				d.renderWanted(w, r, "The title regular expression is not valid.")
+				fail("The title regular expression is not valid.")
 				return
 			}
 		}
 		if _, err := rss.ParseEpisodeFilter(entry.episodeFilter()); err != nil {
-			d.renderWanted(w, r, err.Error())
+			fail(err.Error())
 			return
 		}
 		if index, err := parseFormIndex(r.FormValue("index")); err == nil && index >= 0 {
 			if index >= len(list) {
-				d.renderWanted(w, r, "The wanted title to edit does not exist anymore.")
+				fail("The wanted title to edit does not exist anymore.")
 				return
 			}
 			entry = keepLegacyQuality(r, entry, list[index].Quality)
@@ -122,10 +141,20 @@ func (d *Daemon) handleUIWanted(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if err := d.saveWanted(list); err != nil {
-		d.renderWanted(w, r, "Cannot save the wanted list: "+err.Error())
+		fail("Cannot save the wanted list: " + err.Error())
 		return
 	}
 	d.pokeFeeds()
+	if fetchMode {
+		index := -1
+		for i := range list {
+			if savedName != "" && strings.EqualFold(list[i].Name, savedName) {
+				index = i
+			}
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "index": index})
+		return
+	}
 	http.Redirect(w, r, "/ui/wanted", http.StatusSeeOther)
 }
 
@@ -465,6 +494,8 @@ type wantedSearchSeries struct {
 	Name     string                `json:"name"`
 	Total    int                   `json:"total"`
 	Episodes []wantedSearchEpisode `json:"episodes,omitempty"`
+	// Kind is set by a kind=auto search: "series" or "movie".
+	Kind string `json:"kind,omitempty"`
 	// A movie carries how many releases were found, with their qualities
 	// and languages, instead of episodes.
 	Releases  int      `json:"releases,omitempty"`
@@ -570,7 +601,15 @@ func (d *Daemon) handleUIWantedSearch(w http.ResponseWriter, r *http.Request) {
 	langFilters := splitList(r.URL.Query().Get("language"))
 	// A movie is searched as a movie: its names come with the year, from the
 	// releases without an episode number, instead of the series names.
-	movie := strings.EqualFold(strings.TrimSpace(r.URL.Query().Get("kind")), "movie")
+	kind := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("kind")))
+	movie := kind == "movie"
+	// kind=auto answers with series and movies together, each marked with its
+	// kind: the page's find field does not ask the kind first.
+	auto := kind == "auto"
+	// quick=1 is the search-as-you-type of the find field: the archive only,
+	// no feed download and no indexer; the indexers are asked by a second,
+	// separate request (live=1).
+	quick := r.URL.Query().Get("quick") == "1"
 	qualityFilter := strings.TrimSpace(r.URL.Query().Get("quality"))
 	if len([]rune(query)) < 2 {
 		writeJSON(w, http.StatusOK, wantedSearchResult{Names: []string{}})
@@ -587,9 +626,40 @@ func (d *Daemon) handleUIWantedSearch(w http.ResponseWriter, r *http.Request) {
 	live := strings.TrimSpace(r.URL.Query().Get("live")) == "1"
 	indexers := d.indexers()
 	// The feeds are fetched once: the automatic indexer pass reuses them.
-	feedItems := d.wantedRSSItems(ctx)
-	result, archiveEntries, terms := d.wantedSearchOnce(ctx, query, langFilters, qualityFilter, indexers, feedItems, live, movie)
-	if len(result.Names) == 0 && !live && len(indexers) > 0 {
+	var feedItems []rss.Item
+	if !quick {
+		feedItems = d.wantedRSSItems(ctx)
+	}
+	if auto {
+		result, archiveEntries, terms := d.wantedSearchOnce(ctx, query, langFilters, qualityFilter, indexers, feedItems, live && !quick, false)
+		// A series is a name with episodes or season packs in the archive: the
+		// fallback names of wantedSearchOnce (no episode at all) are movies,
+		// and those come from movieNameSuggestions below.
+		var series []wantedSearchSeries
+		for _, one := range wantedSearchSeriesList(result.Names, archiveEntries, terms) {
+			if one.Total > 0 {
+				one.Kind = "series"
+				series = append(series, one)
+			}
+		}
+		var items []rss.Item
+		for _, entry := range archiveEntries {
+			items = append(items, archiveItemToRSS(entry))
+		}
+		movies := movieNameSuggestions(query, items, langFilters, qualityFilter, 20)
+		for i := range movies {
+			movies[i].Kind = "movie"
+		}
+		result.Series = append(series, movies...)
+		result.Names = result.Names[:0]
+		for _, s := range result.Series {
+			result.Names = append(result.Names, s.Name)
+		}
+		writeJSON(w, http.StatusOK, result)
+		return
+	}
+	result, archiveEntries, terms := d.wantedSearchOnce(ctx, query, langFilters, qualityFilter, indexers, feedItems, live && !quick, movie)
+	if len(result.Names) == 0 && !live && !quick && len(indexers) > 0 {
 		result, archiveEntries, terms = d.wantedSearchOnce(ctx, query, langFilters, qualityFilter, indexers, feedItems, true, movie)
 		result.AutoLive = true
 	}
@@ -951,7 +1021,7 @@ func (d *Daemon) uiWantedRowsHTML(lang string) string {
 	tr := func(phrase string) string { return uiTr(lang, phrase) }
 	list := d.wantedList()
 	if len(list) == 0 {
-		return `<li class="empty"><svg class="i wanted-empty-icon"><use href="/assets/icons.svg#i-tv"/></svg><h3>` + tr("Nothing wanted yet") + `</h3><p>` + tr("Add a series or a movie: gx-torrent watches the feeds and the indexers for it and downloads what is missing.") + `</p><button type="button" class="primary sm" onclick="document.getElementById('add-wanted').click()" title="` + tr("Add a series or a movie to the wanted list") + `">` + tr("Add title") + `</button></li>`
+		return `<li class="empty"><svg class="i wanted-empty-icon"><use href="/assets/icons.svg#i-tv"/></svg><h3>` + tr("Nothing wanted yet") + `</h3><p>` + tr("Add a series or a movie: gx-torrent watches the feeds and the indexers for it and downloads what is missing.") + `</p><button type="button" class="primary sm" onclick="document.getElementById('wanted-find').focus()" title="` + tr("Type the title in the field at the top: what is found appears under it, with one button to follow it") + `">` + tr("Find a series or movie") + `</button></li>`
 	}
 	var b strings.Builder
 	now := time.Now()
@@ -1242,6 +1312,11 @@ func wantedKindDefaults(list []wantedEntry) map[string]string {
 		if savePath := strings.TrimSpace(w.SavePath); savePath != "" {
 			out[kind+"SavePath"] = savePath
 		}
+		if profile := strings.TrimSpace(w.Profile); profile != "" {
+			out[kind+"Profile"] = profile
+		}
+		// The language of the last title saved: the find field starts with it.
+		out["language"] = strings.TrimSpace(w.Language)
 	}
 	return out
 }
@@ -1396,4 +1471,33 @@ func movieNameSuggestions(query string, items []rss.Item, includeLang []string, 
 			Qualities: keys(entry.qualities), Languages: keys(entry.languages)})
 	}
 	return out
+}
+
+// wantedWithKindDefaults fills what entry leaves empty — category, save path,
+// quality profile, subtitles, language — from the last saved title of the
+// same kind, so a title saved with one click lands like the previous ones.
+func wantedWithKindDefaults(list []wantedEntry, entry wantedEntry) wantedEntry {
+	for i := len(list) - 1; i >= 0; i-- {
+		last := list[i]
+		if last.kind() != entry.kind() {
+			continue
+		}
+		if entry.Category == "" {
+			entry.Category = last.Category
+		}
+		if entry.SavePath == "" {
+			entry.SavePath = last.SavePath
+		}
+		if entry.Profile == "" && entry.Quality == "" {
+			entry.Profile = last.Profile
+		}
+		if entry.Subtitles == "" {
+			entry.Subtitles = last.Subtitles
+		}
+		if entry.Language == "" {
+			entry.Language = last.Language
+		}
+		break
+	}
+	return entry
 }

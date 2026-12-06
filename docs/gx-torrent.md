@@ -422,10 +422,11 @@ The standalone pages follow the same structure:
   (downloaded / downloading / missing, with a legend), a click marks one
   **downloaded** or **missing**, an episode in the session carries a **link to
   its torrent**, an episode can be added as missing, and **Force download
-  missing** searches the indexers again for what is missing. *Add title* is a guided
-  dialog: series or movie, the title with a search that shows how it is named in
-  the archive, feeds and indexers (pick one to use it) and the episodes of it
-  already in the archive, which fill the language when picked, then seasons,
+  missing** searches the indexers again for what is missing. A title is added from the **Find a series or movie** field at the top: it filters
+  the followed titles and lists the new ones as cards (series and movies together,
+  each with what it would take now) with one action each — *Download* for a movie,
+  *Follow* with a summary to confirm for a series; *Options…* opens the full
+  dialog: series or movie, the title, then seasons,
   language (with quick picks `ita` and `eng`, and any code typed by hand),
   subtitles (terms matched on the release name,
   with quick picks like `sub ita`) and the **quality profile** — the only quality

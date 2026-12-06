@@ -142,11 +142,13 @@ series.
 ![Series & movies](screenshots/gx-core/en/wanted.png)
 
 - State filters: all, with missing, downloading, up to date, paused.
-- The field next to **Add title** filters the titles you follow, it does not
-  look for new titles: when no followed title matches, it offers **Search «…»
-  to add it**, which opens *Add title* with those words and starts the search.
-  **Check my titles now** looks for new releases of the followed titles at once.
-  Until you follow a title, these controls are not shown.
+- At the top of the page there is a single field, **Find a series or movie**.
+  As you type it does two things: it filters the titles you follow in the list
+  below, and it shows, under the field, the new titles you could follow. Next to
+  it, **Language** filters the releases and becomes the language of the saved
+  title; it stays set for the next one. **Check my titles now** looks for new
+  releases of the followed titles at once, and is shown only when you follow at
+  least one.
 - One primary action per row; everything else is in the **More** menu.
 - **Why not?** opens the releases found and each verdict.
 - RSS rules are no longer a separate page: they live in **Advanced: feed rules**
@@ -155,43 +157,43 @@ series.
   switched off once and the page says so, so you can recreate them as titles or
   re-enable them.
 - **Episodes** opens the per-season grid with the state of every episode.
-- **Add title** is a guided procedure in three steps: **1 · Title** (series or
-  movie, the title as you know it, the language; **Continue** searches),
-  **2 · Exact title** (choose among the titles found; the step is skipped when
-  only one is found, and «None of these» uses the title as you wrote it),
-  **3 · What to take** (the copy that would be taken, with the other settings
-  closed below). **Back** returns to the previous step. In that step **Download
-  this copy now** downloads only that release, while **Add title** saves the
-  title and follows it. Editing a saved title shows everything at once.
-- The search, in the *Add title* dialog, shows the titles found as rows to
-  choose from, the closest to what you typed first: each row says how many
-  episodes the archive holds, with qualities and languages, and has a
-  **Choose** button. The first five are shown, the others with **Show more
-  titles**; once a title is chosen the list closes on it and **Change title**
-  opens it again. Under **Episodes** are the episodes already in the archive:
-  picking one fills the title and the language from that release.
-- The search follows the chosen kind. With **Series** it suggests the series;
-  with **Movie** it suggests the movies, taken from the releases without an
-  episode number, each with its year (*Title 1999*) and how many releases were
-  found, in which qualities and languages. The year stays in the title, so the
-  title takes only that film and not the other films of the same saga. If you
-  change the kind with results on screen, the search runs again.
-- The search reads the archive first; when it finds no title it asks the
-  indexers by itself and says so. When titles match but none in the language
-  written in the *Language* field, the message explains it.
+- The new titles are cards, series and movies together, each with its kind: you
+  do not have to say first whether you are looking for a series or a movie. A
+  movie carries its year in the title (*Title 1999*), so it takes only that film
+  and not the others of the same saga. Each card already says what will happen:
+  for a movie **Best now** with the copy that would be taken, for a series
+  **Starts now** with the episodes that would start at once, or that everything
+  is already downloaded, or that nothing is there yet.
+- On a movie, **Download** saves the title and downloads the best copy at once;
+  when no copy exists yet the button reads **Follow** and the movie is taken as
+  soon as it appears. **Other copies** lists the other valid releases, each with
+  **Download only this copy**, which downloads it without following the title.
+- On a series, **Follow** opens a summary on the card: the episodes that start,
+  the language, the quality and the folder. **Confirm and follow** saves it,
+  **Cancel** closes the summary.
+- A title saved from a card takes category, folder, quality profile and
+  subtitles from the last title of the same kind. **Options…** opens the full
+  dialog instead, before saving: seasons, quality, subtitles, folder,
+  exclusions. The same dialog opens with **Edit** on a title you follow.
+- The search reads the archive at once and asks the indexers meanwhile: the
+  titles they find join the cards as they arrive, and the line above the cards
+  says so. Titles you already follow are not repeated among the cards: the same
+  line says how many there are, in the list below.
+- When nothing is found, not even on the indexers, it says so and offers
+  **Follow as a series** and **Follow as a movie**: the title is saved as you
+  wrote it and taken as soon as it appears.
 - A title's quality is chosen **only through the profile**: the dialog has a
   single *Quality profile* field and, below it, a **Create or edit profiles**
   link that opens the *Library* tab of the settings. Without a profile the title
   accepts any resolution. A line below the field explains the chosen profile: a
   profile is the set of accepted qualities, and of the copies that pass the
   filters the best one is taken.
-- Step **3 · What would be taken now** shows what would be taken: **one copy
+- The preview in the dialog, *What would be taken now*, shows what would be taken: **one copy
   per movie or episode**, the best one (healthy swarm, then quality, then
   PROPER/REPACK, then seeders), as the automatic download does. Below it, closed,
   two groups with their counts: *Other copies that pass the filters*, with the
   reason they rank lower (lower quality, fewer seeders…), and *Left out by the
-  filters*, with the filter that excludes them. While a list of titles waits for
-  a choice, step 3 waits too instead of showing releases.
+  filters*, with the filter that excludes them.
 - When the releases found do not match the chosen kind (a movie searched as a
   series, with no episode numbers, or the reverse) the dialog says so and offers
   **Switch to Movie** or **Switch to Series**. For a new title, category and save

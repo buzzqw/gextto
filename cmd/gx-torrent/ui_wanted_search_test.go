@@ -545,3 +545,97 @@ func TestUIWantedSearchFollowsTheKind(t *testing.T) {
 		t.Fatalf("movie names in English = %v, want only the film with an English release", got)
 	}
 }
+
+// TestUIWantedSearchAutoListsSeriesAndMovies: the find field asks with
+// kind=auto and gets the series and the movies together, each with its kind;
+// quick=1 reads the archive only.
+func TestUIWantedSearchAutoListsSeriesAndMovies(t *testing.T) {
+	d := feedDaemon(t, "")
+	titles := []string{
+		"Space Saga 1977 1080p ITA BluRay",
+		"Space Saga Episode II 2002 1080p ITA BluRay",
+		"Space Saga Rebels S01E01 1080p ITA WEB",
+	}
+	items := make([]rss.Item, 0, len(titles))
+	for i, title := range titles {
+		items = append(items, rss.Item{Title: title, Magnet: fmt.Sprintf("magnet:?xt=urn:btih:%040x", i+1)})
+	}
+	if _, err := d.archive().record("feedA", items, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(d.routes())
+	defer srv.Close()
+	resp, err := http.Get(srv.URL + "/ui/wanted-search?q=space+saga&kind=auto&quick=1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var result wantedSearchResult
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, s := range result.Series {
+		got[s.Name] = s.Kind
+	}
+	want := map[string]string{"Space Saga Rebels": "series", "Space Saga 1977": "movie", "Space Saga Episode II 2002": "movie"}
+	if len(got) != len(want) {
+		t.Fatalf("candidates = %v, want %v", got, want)
+	}
+	for name, kind := range want {
+		if got[name] != kind {
+			t.Errorf("%s: kind %q, want %q (all: %v)", name, got[name], kind, got)
+		}
+	}
+}
+
+// TestUIWantedSavesWithKindDefaultsAndAnswersJSON: the find field saves with
+// one click (X-GX-Fetch, defaults=1): the answer is JSON with the index, and
+// what the form left empty comes from the last title of the same kind.
+func TestUIWantedSavesWithKindDefaultsAndAnswersJSON(t *testing.T) {
+	d := feedDaemon(t, "")
+	if err := d.saveWanted([]wantedEntry{
+		{Name: "Old Show", Kind: "series", Category: "tv", SavePath: "/srv/tv"},
+		{Name: "Old Movie 1999", Kind: "movie", Category: "films", SavePath: "/srv/films", Profile: "HD", Subtitles: "sub ita", Language: "ita"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(d.routes())
+	defer srv.Close()
+	form := strings.NewReader("name=New+Movie+2026&kind=movie&defaults=1")
+	req, _ := http.NewRequest(http.MethodPost, srv.URL+"/ui/wanted", form)
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("X-GX-Fetch", "1")
+	req.Header.Set("Origin", srv.URL)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var out struct {
+		OK    bool `json:"ok"`
+		Index int  `json:"index"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		t.Fatal(err)
+	}
+	// The save wakes the feed loop: let that pass end before the temporary
+	// folders are removed.
+	time.Sleep(150 * time.Millisecond)
+	d.feedMu.Lock()
+	d.feedMu.Unlock() //nolint:staticcheck // waits for the running pass
+	list := d.wantedList()
+	if !out.OK || out.Index != 2 || len(list) != 3 {
+		t.Fatalf("answer %+v, list %d: want ok, index 2, three titles", out, len(list))
+	}
+	got := list[2]
+	if got.Category != "films" || got.SavePath != "/srv/films" || got.Profile != "HD" || got.Subtitles != "sub ita" || got.Language != "ita" {
+		t.Fatalf("new movie = %+v, want the last movie's defaults", got)
+	}
+}
+
+func TestTitleCaseKeepsRomanNumerals(t *testing.T) {
+	if got := titleCase("saga episode ii the clones"); got != "Saga Episode II The Clones" {
+		t.Fatalf("titleCase = %q", got)
+	}
+}
