@@ -237,7 +237,7 @@ looks like a series the clean name of the matching releases is proposed, cut at 
 resolution and source/codec tags, never a raw release title. A season pack counts as
 its whole season. Even with no feed configured the page drives the indexers, records in
 `state.json` what appeared and what was taken, and runs a throttled **gap search** for
-missing episodes; **Search all now** forces a check. When several releases of an
+missing episodes; **Check my titles now** forces a check. When several releases of an
 episode match, the healthiest and best one is taken; a download that never
 moves is replaced with another release; a movie is not taken from a cinema
 recording; with the real episode list a release of an episode not aired yet is

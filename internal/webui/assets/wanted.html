@@ -144,12 +144,12 @@ details.hint summary{cursor:pointer}
 </p>
 </details>
 
-<div class="toolbar2">
+<div class="toolbar2" id="wanted-toolbar">
   <button type="button" class="primary" id="add-wanted" title="{{tr "Add a series or a movie to the list"}}"><svg class="i"><use href="/assets/icons.svg#i-plus"/></svg>{{tr "Add title"}}</button>
-  <button type="button" id="wanted-poll-all" title="{{tr "Search configured indexers and feeds for all titles now"}}"><svg class="i"><use href="/assets/icons.svg#i-search"/></svg>{{tr "Search all now"}}</button>
-  <input type="search" id="wanted-filter" placeholder="{{tr "Filter titles…"}}" autocomplete="off" aria-label="{{tr "Filter titles"}}" title="{{tr "Filter the titles by name"}}">
+  <button type="button" id="wanted-poll-all" data-needs-titles title="{{tr "Look for new releases of every title you follow now, without waiting for the next automatic check"}}"><svg class="i"><use href="/assets/icons.svg#i-search"/></svg>{{tr "Check my titles now"}}</button>
+  <input type="search" id="wanted-filter" data-needs-titles placeholder="{{tr "Filter the titles you follow…"}}" autocomplete="off" aria-label="{{tr "Filter titles"}}" title="{{tr "Shows only the titles you follow whose name contains these words: it does not look for new titles, Add title does"}}">
 </div>
-<div class="toolbar2" role="group" aria-label="{{tr "Filter by state"}}">
+<div class="toolbar2" data-needs-titles role="group" aria-label="{{tr "Filter by state"}}">
   <button type="button" class="sm" data-wanted-state="all" aria-pressed="true" title="{{tr "Show every title"}}">{{tr "All"}} <span class="n">{{.WANTEDCOUNT}}</span></button>
   <button type="button" class="sm" data-wanted-state="missing" aria-pressed="false" title="{{tr "Titles with episodes found but not downloaded"}}">{{tr "With missing"}} <span class="n">{{.WANTEDMISSING}}</span></button>
   <button type="button" class="sm" data-wanted-state="downloading" aria-pressed="false" title="{{tr "Titles with a download in progress"}}">{{tr "Downloading"}} <span class="n">{{.WANTEDDOWNLOADING}}</span></button>
@@ -167,7 +167,7 @@ details.hint summary{cursor:pointer}
 
 <h2 class="sr-only" id="wanted-list-title">{{tr "Series & movies list"}}</h2>
 <ul class="items" id="wanted-list" aria-labelledby="wanted-list-title">{{.WANTEDROWS}}</ul>
-<p class="hint" id="wanted-filter-empty" hidden>{{tr "No title matches this filter."}}</p>
+<p class="hint" id="wanted-filter-empty" role="status" hidden>{{tr "No title you follow matches this filter."}} <button type="button" class="sm" id="wanted-filter-add" title="{{tr "Open Add title with these words and look for them in the archive and the indexers"}}"></button></p>
 {{.WANTEDUPCOMING}}
 
 {{.RULESNOTICE}}
@@ -862,7 +862,17 @@ function applyWantedView(){
   rows.forEach(function(li){$('#wanted-list').appendChild(li);});
   var shown=rows.filter(function(li){return !li.hidden;}).length;
   var empty=$('#wanted-filter-empty');if(empty)empty.hidden=shown>0||rows.length===0;
+  // A filter that matches nothing is often a title to add: offer the search.
+  var add=$('#wanted-filter-add');
+  if(add){add.hidden=!q;add.textContent=t('Search «{q}» to add it').replace('{q}',$('#wanted-filter').value.trim());}
+  // With no title followed, the controls that work on the titles have nothing
+  // to work on: they are hidden, and Add title is the only way forward.
+  $$('[data-needs-titles]').forEach(function(el){el.hidden=rows.length===0;});
 }
+$('#wanted-filter-add').addEventListener('click',function(){
+  var q=$('#wanted-filter').value.trim();
+  openEditor(null);form.elements.name.value=q;search();
+});
 $('#wanted-filter').addEventListener('input',applyWantedView);
 $('#wanted-sort').addEventListener('change',applyWantedView);
 $$('button[data-wanted-state]').forEach(function(btn){btn.addEventListener('click',function(){

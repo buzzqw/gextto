@@ -1253,7 +1253,7 @@ seen season is complete. With **no feed and no indexer** configured the page
 says so at the top, with an *Add a source* button to *RSS & indexers*: until
 then no search can find anything.
 
-At the top of the page, **Search all now** triggers an immediate manual search
+At the top of the page, **Check my titles now** triggers an immediate manual search
 across indexers, RSS feeds and the archive for all configured titles and gap
 searches missing episodes, displaying real-time feedback with items added and
 status. Each row provides its primary action, and the **More** menu with

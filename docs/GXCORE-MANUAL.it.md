@@ -144,6 +144,11 @@ serie vera.
 ![Serie e film](screenshots/gx-core/it/wanted.png)
 
 - Filtri per stato: tutti, con mancanti, in download, aggiornati, in pausa.
+- Il campo accanto ad **Aggiungi titolo** filtra i titoli che segui, non cerca
+  titoli nuovi: se nessun titolo seguito corrisponde, offre **Cerca «…» per
+  aggiungerlo**, che apre *Aggiungi titolo* con quelle parole e avvia la
+  ricerca. **Controlla ora i miei titoli** cerca subito nuove release per i
+  titoli seguiti. Finché non segui nessun titolo, questi controlli non compaiono.
 - Una sola azione principale per riga; tutto il resto è nel menu **Altro**.
 - **Perché no?** apre le release trovate e il verdetto di ciascuna.
 - Le regole RSS non sono più una pagina a parte: stanno in **Avanzate: regole

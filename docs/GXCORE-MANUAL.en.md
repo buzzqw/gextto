@@ -142,6 +142,11 @@ series.
 ![Series & movies](screenshots/gx-core/en/wanted.png)
 
 - State filters: all, with missing, downloading, up to date, paused.
+- The field next to **Add title** filters the titles you follow, it does not
+  look for new titles: when no followed title matches, it offers **Search «…»
+  to add it**, which opens *Add title* with those words and starts the search.
+  **Check my titles now** looks for new releases of the followed titles at once.
+  Until you follow a title, these controls are not shown.
 - One primary action per row; everything else is in the **More** menu.
 - **Why not?** opens the releases found and each verdict.
 - RSS rules are no longer a separate page: they live in **Advanced: feed rules**
