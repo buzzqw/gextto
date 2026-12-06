@@ -356,6 +356,268 @@ type missingSearchOutcome struct {
 	MetadataReady bool
 }
 
+// missingSearchUnit is one step of a whole-series search, as the interface
+// shows it while the job runs: the series metadata, the local archive and the
+// feeds, one episode on the remote sources, one season on eD2k.
+type missingSearchUnit struct {
+	// ID identifies the step within one search ("metadata", "local", "ep:3:7",
+	// "ed2k:3"). The display form is built from Kind and the season/episode.
+	ID string
+	// Kind is "metadata", "local", "episode" or "ed2k".
+	Kind string
+	// Season and Episode are zero for the steps that cover no episode.
+	Season  int64
+	Episode int64
+	// State is "pending", "running", "done" or "stopped".
+	State string
+	// Done and Total count the sources that answered for one episode; both stay
+	// zero for the steps with nothing to count.
+	Done  int
+	Total int
+	// Found is how many usable releases the step added.
+	Found int
+	// Source names the provider that answered last (webSearchSourceName marks
+	// the group of web engines, which answers as one).
+	Source string
+}
+
+// missingSearchUpdate is the live state of a whole-series search: the plan, how
+// far it got and the releases found so far. It is published on every change, so
+// the interface can show results while the search still runs.
+type missingSearchUpdate struct {
+	Units    []missingSearchUnit
+	Results  []gh2EpisodeResult
+	Done     int
+	Total    int
+	Phase    string
+	Revision int64
+}
+
+// missingSearchPublishInterval keeps a burst of source answers from rebuilding
+// the whole snapshot for every one of them: the panel polls every two seconds.
+const missingSearchPublishInterval = 300 * time.Millisecond
+
+// missingSearchReporter owns the live state of one search and hands immutable
+// updates to the caller. A nil reporter is valid and does nothing, so the
+// synchronous API (no progress observer) needs no special cases.
+type missingSearchReporter struct {
+	emit     missingSearchProgress
+	cfg      *Config
+	mu       sync.Mutex
+	units    []missingSearchUnit
+	index    map[string]int
+	gaps     [][2]int64
+	perGap   [][]episodeSource
+	done     int
+	total    int
+	phase    string
+	revision int64
+	last     time.Time
+}
+
+func newMissingSearchReporter(emit missingSearchProgress, cfg *Config) *missingSearchReporter {
+	if emit == nil {
+		return nil
+	}
+	return &missingSearchReporter{emit: emit, cfg: cfg, index: map[string]int{}}
+}
+
+// plan sets the steps of the search and the gaps they cover.
+func (r *missingSearchReporter) plan(gaps [][2]int64, units []missingSearchUnit) {
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	r.gaps = gaps
+	r.perGap = make([][]episodeSource, len(gaps))
+	r.units = append([]missingSearchUnit(nil), units...)
+	r.index = make(map[string]int, len(units))
+	for index := range r.units {
+		r.index[r.units[index].ID] = index
+	}
+	r.total = len(gaps)
+	r.mu.Unlock()
+	r.publish(true)
+}
+
+// addUnits appends the steps discovered while the search runs: the eD2k seasons
+// that still have a gap once the torrents have answered.
+func (r *missingSearchReporter) addUnits(units ...missingSearchUnit) {
+	if r == nil || len(units) == 0 {
+		return
+	}
+	r.mu.Lock()
+	for _, unit := range units {
+		if _, exists := r.index[unit.ID]; exists {
+			continue
+		}
+		r.index[unit.ID] = len(r.units)
+		r.units = append(r.units, unit)
+	}
+	r.mu.Unlock()
+	r.publish(false)
+}
+
+func (r *missingSearchReporter) updateUnit(id string, update func(*missingSearchUnit)) {
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	if index, ok := r.index[id]; ok {
+		update(&r.units[index])
+	}
+	r.mu.Unlock()
+}
+
+func (r *missingSearchReporter) start(id string) {
+	r.updateUnit(id, func(unit *missingSearchUnit) { unit.State = "running" })
+	r.publish(false)
+}
+
+// sources records how many sources of one episode have answered and which one
+// answered last.
+func (r *missingSearchReporter) sources(id string, done, total int, source string) {
+	r.updateUnit(id, func(unit *missingSearchUnit) {
+		unit.Done, unit.Total, unit.Source = done, total, source
+	})
+	r.publish(false)
+}
+
+// finish closes one step: done, or stopped when the caller cancelled and the
+// step did not answer.
+func (r *missingSearchReporter) finish(id string, found int, complete bool) {
+	r.updateUnit(id, func(unit *missingSearchUnit) {
+		unit.Found = found
+		if complete {
+			unit.State = "done"
+		} else {
+			unit.State = "stopped"
+		}
+	})
+	r.publish(true)
+}
+
+func (r *missingSearchReporter) episodes(done int) {
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	r.done = done
+	r.mu.Unlock()
+	r.publish(false)
+}
+
+func (r *missingSearchReporter) setPhase(phase string) {
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	r.phase = phase
+	r.mu.Unlock()
+	r.publish(true)
+}
+
+// results publishes the accepted releases of one gap: they replace what the same
+// gap showed before, because the eD2k fallback and the last resort arrive later.
+func (r *missingSearchReporter) results(gap int, list []episodeSource) {
+	if r == nil || gap < 0 {
+		return
+	}
+	r.mu.Lock()
+	if gap < len(r.perGap) {
+		r.perGap[gap] = append([]episodeSource(nil), list...)
+		r.revision++
+	}
+	r.mu.Unlock()
+	r.publish(false)
+}
+
+// final publishes the definitive list, already ordered and deduplicated by the
+// caller as the answer of the search.
+func (r *missingSearchReporter) final(results []gh2EpisodeResult) {
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	r.revision++
+	update := missingSearchUpdate{
+		Units:    append([]missingSearchUnit(nil), r.units...),
+		Results:  results,
+		Done:     r.done,
+		Total:    r.total,
+		Phase:    r.phase,
+		Revision: r.revision,
+	}
+	r.mu.Unlock()
+	r.emit(update)
+}
+
+func (r *missingSearchReporter) publish(force bool) {
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	if !force && time.Since(r.last) < missingSearchPublishInterval {
+		r.mu.Unlock()
+		return
+	}
+	r.last = time.Now()
+	update := missingSearchUpdate{
+		Units:    append([]missingSearchUnit(nil), r.units...),
+		Results:  r.buildResultsLocked(),
+		Done:     r.done,
+		Total:    r.total,
+		Phase:    r.phase,
+		Revision: r.revision,
+	}
+	r.mu.Unlock()
+	r.emit(update)
+}
+
+// buildResultsLocked is the display list: the accepted releases of every gap,
+// deduplicated by release and origin and scored so the table can sort them.
+func (r *missingSearchReporter) buildResultsLocked() []gh2EpisodeResult {
+	seen := map[string]struct{}{}
+	results := []gh2EpisodeResult{}
+	for index, gap := range r.gaps {
+		for _, result := range r.perGap[index] {
+			key, ok := releaseDedupKey(&result.Release)
+			if !ok {
+				continue
+			}
+			key += ":" + result.Origin
+			if _, exists := seen[key]; exists {
+				continue
+			}
+			seen[key] = struct{}{}
+			results = append(results, gh2EpisodeResult{
+				Release: result.Release,
+				Origin:  result.Origin,
+				Season:  gap[0],
+				Episode: gap[1],
+			})
+		}
+	}
+	if r.cfg != nil {
+		for index := range results {
+			results[index].Release.Score = r.cfg.ReleaseScore(&results[index].Release)
+		}
+	}
+	return results
+}
+
+// missingSearchEpisodeUnit is the plan step of one gap: its episode on every
+// configured source.
+func missingSearchEpisodeUnit(season, episode int64) string {
+	return fmt.Sprintf("ep:%d:%d", season, episode)
+}
+
+// missingSearchSeasonUnit is the plan step of the eD2k fallback for a season,
+// which answers for every gap of it at once.
+func missingSearchSeasonUnit(season int64) string {
+	return fmt.Sprintf("ed2k:%d", season)
+}
+
 // searchMissingEpisodes searches every missing episode of one series: the
 // local archive and feeds first, then each episode on the indexers, then eD2k
 // per season when the operator enabled the fallback. There is no cap: a series
@@ -377,6 +639,10 @@ func searchMissingEpisodes(ctx context.Context, s *AppState, cfg *Config, series
 // that season lists what it would list in the missing search.
 func searchSeriesEpisodes(ctx context.Context, s *AppState, cfg *Config, series *SeriesConfig, upgradeSeason int64, progress missingSearchProgress) missingSearchOutcome {
 	outcome := missingSearchOutcome{UpgradeSeason: upgradeSeason}
+	// The interface follows the plan while the search runs: what has answered,
+	// what is being interrogated now and what still has to be asked.
+	reporter := newMissingSearchReporter(progress, cfg)
+	reporter.plan(nil, []missingSearchUnit{{ID: "metadata", Kind: "metadata", State: "running"}})
 	// A newly added series may not have season counts yet. Populate them before
 	// calculating gaps so the first manual search does not misleadingly report
 	// zero episodes just because the background refresh has not run.
@@ -388,6 +654,7 @@ func searchSeriesEpisodes(ctx context.Context, s *AppState, cfg *Config, series 
 			}
 		}
 	}
+	reporter.finish("metadata", 0, true)
 	// The Missing tab and this search must answer with the same list: an
 	// episode already in hand is not a gap, even while it is still seeding in
 	// the download folder and has no archive path yet.
@@ -420,17 +687,52 @@ func searchSeriesEpisodes(ctx context.Context, s *AppState, cfg *Config, series 
 	}
 	outcome.Gaps = gaps
 	outcome.TotalMissing = len(gaps)
-	if progress != nil {
-		progress(0, len(gaps), "episodes")
+	units := make([]missingSearchUnit, 0, len(gaps)+2)
+	units = append(units,
+		missingSearchUnit{ID: "metadata", Kind: "metadata", State: "done"},
+		missingSearchUnit{ID: "local", Kind: "local"},
+	)
+	for _, gap := range gaps {
+		units = append(units, missingSearchUnit{
+			ID:      missingSearchEpisodeUnit(gap[0], gap[1]),
+			Kind:    "episode",
+			Season:  gap[0],
+			Episode: gap[1],
+			State:   "pending",
+		})
 	}
-	liveReleases := make([][]models.Release, len(gaps))
+	reporter.plan(gaps, units)
+	reporter.episodes(0)
+	perGap := make([][]episodeSource, len(gaps))
+	accepted := make([][]episodeSource, len(gaps))
+	accept := func(index int) []episodeSource {
+		list := finalizeEpisodeSearchResults(perGap[index], cfg, series)
+		if held, ok := owned[gaps[index]]; ok {
+			list = betterThanOwned(list, held, cfg)
+		}
+		return list
+	}
+	// The local archive and the rows the feeds already brought answer without
+	// any network traffic: they are published at once, while the online search
+	// is starting, so the operator sees something in the first second.
+	reporter.start("local")
+	localFound := 0
+	for index, gap := range gaps {
+		perGap[index] = append(perGap[index], gh2StoredSeriesEpisodeSources(s, series, gap[0], gap[1])...)
+		accepted[index] = accept(index)
+		localFound += len(accepted[index])
+		reporter.results(index, accepted[index])
+	}
+	reporter.finish("local", localFound, true)
 	searchedGaps := make([]bool, len(gaps))
 	if s.engine == nil {
 		// Nothing to ask online (dry run or a deliberately engine-less daemon):
 		// the gaps were covered by the archive and the stored results.
 		for index := range searchedGaps {
 			searchedGaps[index] = true
+			reporter.finish(missingSearchEpisodeUnit(gaps[index][0], gaps[index][1]), len(accepted[index]), true)
 		}
+		reporter.episodes(len(gaps))
 	}
 	if s.engine != nil && len(gaps) > 0 {
 		// A generic title query can return only recent episodes and miss an old
@@ -451,37 +753,32 @@ func searchSeriesEpisodes(ctx context.Context, s *AppState, cfg *Config, series 
 				defer recoverGoroutine("search missing episode")
 				defer wg.Done()
 				defer func() { <-sem }()
-				liveReleases[index] = s.engine.SearchSeriesEpisode(ctx, cfg, series, season, episode, true)
-				if ctx.Err() == nil {
+				unitID := missingSearchEpisodeUnit(season, episode)
+				reporter.start(unitID)
+				// The panel names the source that answered last, so a long wait
+				// shows what is being interrogated instead of a bare spinner.
+				searchCtx := withSearchProgress(ctx, func(state searchProgress) {
+					reporter.sources(unitID, state.Done, state.Total, state.Source)
+				})
+				for _, release := range s.engine.SearchSeriesEpisode(searchCtx, cfg, series, season, episode, true) {
+					if gh2ReleaseMatchesSeriesEpisode(&release, series, season, episode) {
+						perGap[index] = append(perGap[index], episodeSource{Release: release, Origin: episodeOriginIndexer})
+					}
+				}
+				accepted[index] = accept(index)
+				reporter.results(index, accepted[index])
+				complete := ctx.Err() == nil
+				if complete {
 					searchedGaps[index] = true
 				}
-				if progress != nil {
-					progress(int(done.Add(1)), len(gaps), "episodes")
-				}
+				reporter.finish(unitID, len(accepted[index]), complete)
+				reporter.episodes(int(done.Add(1)))
 			}(index, gap[0], gap[1])
 		}
 		wg.Wait()
 	}
 	cancelled := ctx.Err() != nil
 	results := []gh2EpisodeResult{}
-	perGap := make([][]episodeSource, len(gaps))
-	for index, gap := range gaps {
-		season, episode := gap[0], gap[1]
-		episodeResults := gh2StoredSeriesEpisodeSources(s, series, season, episode)
-		for releaseIndex := range liveReleases[index] {
-			if gh2ReleaseMatchesSeriesEpisode(&liveReleases[index][releaseIndex], series, season, episode) {
-				episodeResults = append(episodeResults, episodeSource{Release: liveReleases[index][releaseIndex], Origin: episodeOriginIndexer})
-			}
-		}
-		perGap[index] = episodeResults
-	}
-	accepted := make([][]episodeSource, len(gaps))
-	for index := range gaps {
-		accepted[index] = finalizeEpisodeSearchResults(perGap[index], cfg, series)
-		if held, ok := owned[gaps[index]]; ok {
-			accepted[index] = betterThanOwned(accepted[index], held, cfg)
-		}
-	}
 	// Nothing usable from the torrent plane for some gaps: ask eD2k/Kad too, on
 	// the same explicit switch as the automatic fallback. The check uses the
 	// filtered results, so a stored release rejected by quality or language
@@ -511,13 +808,15 @@ func searchSeriesEpisodes(ctx context.Context, s *AppState, cfg *Config, series 
 				continue
 			}
 			searched[season] = true
-			if progress != nil {
-				progress(len(gaps), len(gaps), "ed2k")
-			}
+			unitID := missingSearchSeasonUnit(season)
+			reporter.addUnits(missingSearchUnit{ID: unitID, Kind: "ed2k", Season: season, State: "running"})
+			reporter.setPhase("ed2k")
 			candidates := ed2kManualSeasonFallback(ctx, s.engine, cfg, series, season)
 			if len(candidates) == 0 {
+				reporter.finish(unitID, 0, true)
 				continue
 			}
+			added := 0
 			for index, candidateGap := range gaps {
 				if _, inHand := owned[candidateGap]; inHand || candidateGap[0] != season || len(accepted[index]) != 0 {
 					continue
@@ -528,8 +827,12 @@ func searchSeriesEpisodes(ctx context.Context, s *AppState, cfg *Config, series 
 					}
 				}
 				accepted[index] = finalizeEpisodeSearchResults(perGap[index], cfg, series)
+				added += len(accepted[index])
+				reporter.results(index, accepted[index])
 			}
+			reporter.finish(unitID, added, true)
 		}
+		reporter.setPhase("")
 	}
 	for index, gap := range gaps {
 		season, episode := gap[0], gap[1]
@@ -571,6 +874,9 @@ func searchSeriesEpisodes(ctx context.Context, s *AppState, cfg *Config, series 
 	sort.SliceStable(results, func(i, j int) bool {
 		return results[i].Release.Score > results[j].Release.Score
 	})
+	// The definitive list is published before the write, so the operator gets
+	// the answer while the archive is storing it.
+	reporter.final(results)
 	// Persist what the search found, exactly like a single-episode search: the
 	// archive can then answer the next click locally instead of throwing the
 	// result away with this response.

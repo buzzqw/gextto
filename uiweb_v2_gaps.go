@@ -119,11 +119,37 @@ func v2GapsViewFrom(gaps []libraryGap, filter string) v2GapsView {
 	return view
 }
 
-// v2GapSearchProgress is what the status fragment shows while the job runs.
+// v2GapSearchUnit is one step of the search plan as the panel prints it.
+type v2GapSearchUnit struct {
+	// Code is the display code ("S03E07", "S03") of an episode or season step.
+	Code string
+	// Kind is "metadata", "local", "episode" or "ed2k": the template turns it
+	// into a translated label.
+	Kind string
+	// State is "pending", "running", "done" or "stopped".
+	State  string
+	Done   int
+	Total  int
+	Found  int
+	Source string
+	// WebSource is set when the last answer came from the group of web engines.
+	WebSource bool
+}
+
+// v2GapSearchProgress is the live state of a running whole-series search: how
+// many episodes are done, the plan step by step and the releases found so far.
 type v2GapSearchProgress struct {
 	Done  int
 	Total int
 	Phase string
+	// Units are the steps that started or finished; Pending the ones still
+	// waiting, so the panel can name what remains without listing every row
+	// twice.
+	Units        []v2GapSearchUnit
+	Pending      []v2GapSearchUnit
+	PendingCount int
+	Results      []v2SourceRow
+	Revision     int64
 }
 
 // v2GapSearchResult is the outcome shown next to a series after "Cerca
@@ -141,6 +167,17 @@ type v2GapSearchResult struct {
 	Filter   string
 	Slot     string
 	Progress v2GapSearchProgress
+	// Units and Live are the same plan and results while the job runs: they are
+	// read from Progress and kept separate so the template stays readable.
+	Units        []v2GapSearchUnit
+	Pending      []v2GapSearchUnit
+	PendingCount int
+	Live         []v2SourceRow
+	LiveRev      int64
+	LiveChanged  bool
+	// Stopped marks a search the operator cancelled: the results it had already
+	// found stay on the page, without the bulk action they cannot justify.
+	Stopped bool
 	// Season is the season of a search for better versions (zero for the
 	// missing-episode search): the result and the bulk button speak of
 	// better versions instead of missing episodes.
@@ -155,6 +192,68 @@ type v2GapSearchResult struct {
 	// Unshared counts the releases the bulk action leaves out because the
 	// indexer says nobody shares them.
 	Unshared int
+}
+
+// v2GapSearchUnitFrom turns one step of the plan into what the panel prints.
+func v2GapSearchUnitFrom(unit missingSearchUnit) v2GapSearchUnit {
+	view := v2GapSearchUnit{
+		Kind:   unit.Kind,
+		State:  unit.State,
+		Done:   unit.Done,
+		Total:  unit.Total,
+		Found:  unit.Found,
+		Source: unit.Source,
+	}
+	switch unit.Kind {
+	case "episode":
+		view.Code = fmt.Sprintf("S%02dE%02d", unit.Season, unit.Episode)
+	case "ed2k":
+		view.Code = fmt.Sprintf("S%02d", unit.Season)
+	}
+	if view.Source == webSearchSourceName {
+		view.Source = ""
+		view.WebSource = true
+	}
+	return view
+}
+
+// v2GapSearchProgressFromUpdate is what the job carries while the search runs.
+func v2GapSearchProgressFromUpdate(update missingSearchUpdate) v2GapSearchProgress {
+	progress := v2GapSearchProgress{
+		Done:     update.Done,
+		Total:    update.Total,
+		Phase:    update.Phase,
+		Revision: update.Revision,
+	}
+	// A series with a hundred gaps would print a hundred finished rows: the
+	// panel keeps the phases, the steps that are working and the three episodes
+	// finished last, and summarises the ones still to query under the list.
+	finished := make([]v2GapSearchUnit, 0, len(update.Units))
+	for _, unit := range update.Units {
+		view := v2GapSearchUnitFrom(unit)
+		switch {
+		case view.State == "pending":
+			progress.Pending = append(progress.Pending, view)
+		case view.Kind == "episode" && view.State == "done":
+			finished = append(finished, view)
+		default:
+			progress.Units = append(progress.Units, view)
+		}
+	}
+	if len(finished) > 3 {
+		finished = finished[len(finished)-3:]
+	}
+	progress.Units = append(progress.Units, finished...)
+	progress.PendingCount = len(progress.Pending)
+	if len(update.Results) > 0 {
+		progress.Results = make([]v2SourceRow, 0, len(update.Results))
+		for index := range update.Results {
+			result := &update.Results[index]
+			progress.Results = append(progress.Results,
+				v2SourceRowFromRelease(&result.Release, result.Origin, result.Season, result.Episode))
+		}
+	}
+	return progress
 }
 
 // v2GapPick is one release the bulk action queues and the missing episodes it
@@ -451,17 +550,24 @@ func V2SeriesGapsSearch(w http.ResponseWriter, r *http.Request, s *AppState) {
 			view.Error = "Ricerca non avviata."
 		} else if created {
 			if err := s.jobs.Start(job.ID, func(ctx context.Context, jobID string) {
-				outcome := searchSeriesEpisodes(ctx, s, cfg, series, upgradeSeason, func(done, total int, phase string) {
+				outcome := searchSeriesEpisodes(ctx, s, cfg, series, upgradeSeason, func(update missingSearchUpdate) {
 					progress := 0.0
-					if phase == "ed2k" {
+					if update.Phase == "ed2k" {
 						progress = 0.99
-					} else if total > 0 {
-						progress = float64(done) / float64(total)
+					} else if update.Total > 0 {
+						progress = float64(update.Done) / float64(update.Total)
 					}
-					s.jobs.SetProgress(jobID, progress, phase)
-					s.jobs.SetResult(jobID, v2GapSearchProgress{Done: done, Total: total, Phase: phase})
+					s.jobs.SetProgress(jobID, progress, update.Phase)
+					s.jobs.SetResult(jobID, v2GapSearchProgressFromUpdate(update))
 				})
 				if ctx.Err() != nil {
+					// The operator stopped the search: keep what it had already
+					// found, so the results they were reading do not vanish.
+					partial := v2GapSearchResultFromOutcome(outcome, redirect, series.Name)
+					partial.Stopped = true
+					partial.picks, partial.Picks = nil, 0
+					partial.Unshared = 0
+					s.jobs.SetResult(jobID, partial)
 					return
 				}
 				s.jobs.SetResult(jobID, v2GapSearchResultFromOutcome(outcome, redirect, series.Name))
@@ -478,11 +584,11 @@ func V2SeriesGapsSearch(w http.ResponseWriter, r *http.Request, s *AppState) {
 			}
 			view.Running = true
 			view.JobID = job.ID
-			view.Progress = v2GapSearchProgress{}
 			view.Queued = current.State == JobQueued
 			if current.State == JobRunning {
 				if progress, ok := current.Result.(v2GapSearchProgress); ok {
 					view.Progress = progress
+					v2GapSearchApplyLive(&view, progress)
 				}
 			}
 		}
@@ -490,9 +596,19 @@ func V2SeriesGapsSearch(w http.ResponseWriter, r *http.Request, s *AppState) {
 	v2Render(w, http.StatusOK, "v2_gap_search_result", view, s)
 }
 
-// V2SeriesGapsSearchStatus is GET /series/gaps/search/status: it renders the
-// running progress or, once the job is done, the same result table.
-func V2SeriesGapsSearchStatus(w http.ResponseWriter, r *http.Request, s *AppState) {
+// v2GapSearchApplyLive copies the plan and the partial results of a running job
+// into the view the panel renders.
+func v2GapSearchApplyLive(view *v2GapSearchResult, progress v2GapSearchProgress) {
+	view.Units = progress.Units
+	view.Pending = progress.Pending
+	view.PendingCount = len(progress.Pending)
+	view.Live = progress.Results
+	view.LiveRev = progress.Revision
+}
+
+// v2GapSearchStatusView is the state of one search, as the polling fragment and
+// the cancel button render it.
+func v2GapSearchStatusView(r *http.Request, s *AppState) v2GapSearchResult {
 	filter := strings.TrimSpace(r.FormValue("filter"))
 	slot := strings.TrimSpace(r.FormValue("slot"))
 	view := v2GapSearchResult{
@@ -504,48 +620,80 @@ func V2SeriesGapsSearchStatus(w http.ResponseWriter, r *http.Request, s *AppStat
 	job, ok := s.jobs.Get(id)
 	if !ok {
 		view.Error = "Ricerca non trovata o scaduta."
-	} else {
-		switch job.State {
-		case JobQueued, JobRunning:
-			view.Running = true
-			view.Queued = job.State == JobQueued
+		return view
+	}
+	switch job.State {
+	case JobQueued, JobRunning:
+		view.Running = true
+		view.Queued = job.State == JobQueued
+		view.JobID = job.ID
+		if progress, ok := job.Result.(v2GapSearchProgress); ok {
+			view.Progress = progress
+			v2GapSearchApplyLive(&view, progress)
+		}
+		// The results are sent again only when there is something new: the
+		// block is replaced out of band, so a Download button the operator
+		// reached with the keyboard is not thrown away by every poll.
+		clientRev, _ := strconv.ParseInt(strings.TrimSpace(r.FormValue("rev")), 10, 64)
+		view.LiveChanged = view.LiveRev != clientRev
+	case JobSucceeded:
+		if result, ok := job.Result.(v2GapSearchResult); ok {
+			view = result
+			view.Filter = filter
+			view.Slot = slot
+			// The bulk button needs the job to read the chosen releases.
 			view.JobID = job.ID
-			if progress, ok := job.Result.(v2GapSearchProgress); ok {
-				view.Progress = progress
-			}
-		case JobSucceeded:
-			if result, ok := job.Result.(v2GapSearchResult); ok {
-				view = result
-				view.Filter = filter
-				view.Slot = slot
-				// The bulk button needs the job to read the chosen releases.
-				view.JobID = job.ID
-				// The redirect was decided when the job started: the Missing
-				// tab comes back to the tab, the series page to the series.
-				view.Running = false
-			} else {
-				view.Error = "Ricerca non riuscita."
-			}
-		case JobFailed:
-			view.Error = job.Error
-			if view.Error == "" {
-				view.Error = "Ricerca non riuscita."
-			}
-		default:
+			// The redirect was decided when the job started: the Missing
+			// tab comes back to the tab, the series page to the series.
+			view.Running = false
+		} else {
+			view.Error = "Ricerca non riuscita."
+		}
+	case JobFailed:
+		view.Error = job.Error
+		if view.Error == "" {
+			view.Error = "Ricerca non riuscita."
+		}
+	case JobCanceled:
+		if result, ok := job.Result.(v2GapSearchResult); ok {
+			view = result
+			view.Filter = filter
+			view.Slot = slot
+			view.JobID = job.ID
+			view.Running = false
+			view.Stopped = true
+			view.picks, view.Picks = nil, 0
+			view.Unshared = 0
+		} else {
 			view.Error = "Ricerca annullata."
 		}
+	default:
+		view.Error = "Ricerca annullata."
 	}
-	v2Render(w, http.StatusOK, "v2_gap_search_result", view, s)
+	return view
+}
+
+// V2SeriesGapsSearchStatus is GET /series/gaps/search/status: it renders the
+// running plan and results or, once the job is done, the same result table. The
+// response replaces the polled fragment; the results block is updated out of
+// band and only when it changed.
+func V2SeriesGapsSearchStatus(w http.ResponseWriter, r *http.Request, s *AppState) {
+	view := v2GapSearchStatusView(r, s)
+	name := "v2_gap_search_final"
+	if view.Running {
+		name = "v2_gap_search_status"
+	}
+	v2Render(w, http.StatusOK, name, view, s)
 }
 
 // V2SeriesGapsSearchCancel is POST /series/gaps/search/cancel: it asks the job
-// to stop and renders the status again, which shows the cancellation when the
-// worker has observed it.
+// to stop and renders the search again, which shows the partial results when
+// the worker has observed the cancellation.
 func V2SeriesGapsSearchCancel(w http.ResponseWriter, r *http.Request, s *AppState) {
 	if id := strings.TrimSpace(r.FormValue("job")); id != "" {
 		s.jobs.Cancel(id)
 	}
-	V2SeriesGapsSearchStatus(w, r, s)
+	v2Render(w, http.StatusOK, "v2_gap_search_result", v2GapSearchStatusView(r, s), s)
 }
 
 // v2GapDownloadBestResult is the answer of the bulk action: a toast, because

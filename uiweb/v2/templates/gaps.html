@@ -53,7 +53,7 @@
           <a class="btn sm" href="/?view=series&amp;series={{$s.PathName}}" {{trTitle "Apri la scheda della serie"}}>{{tr "Apri la serie"}}</a>
           <span id="v2-gap-busy-{{$i}}" class="htmx-indicator muted">{{tr "Avvio della ricerca…"}}</span>
         </form>
-        <div id="v2-gap-result-{{$i}}" class="v2-gap-result" role="status" aria-live="polite"></div>
+        <div id="v2-gap-result-{{$i}}" class="v2-gap-result"></div>
         {{range $s.Seasons}}
         <div class="v2-gap-season">
           <span class="v2-gap-season-label"><span>{{tr "Stagione"}}</span> {{tr .Season}}</span>
@@ -67,9 +67,28 @@
 {{end}}
 
 {{define "v2_gap_search_result"}}
-{{if .Running}}
-<div data-v2-poll hx-get="/series/gaps/search/status?job={{.JobID}}&amp;filter={{.Filter | urlquery}}&amp;slot={{.Slot}}" hx-trigger="every 2s [window.gexttoCanPoll()], v2wake" hx-swap="outerHTML">
+{{if .Running}}{{template "v2_gap_search_running" .}}{{else}}{{template "v2_gap_search_final" .}}{{end}}
+{{end}}
+
+{{/* While the job runs: the results found so far above, the plan and the cancel
+     button below. The results block has its own element so it is replaced only
+     when there is something new, leaving the focus where the operator put it. */}}
+{{define "v2_gap_search_running"}}
+<div id="v2-gap-live-{{.Slot}}" class="v2-gap-live">{{if .Live}}{{template "v2_sources_rows" (dict "Results" .Live "Redirect" .Sources.Redirect "ShowEpisode" true)}}{{end}}</div>
+{{template "v2_gap_search_status_body" .}}
+{{end}}
+
+{{/* The polling answer: it replaces the fragment only, and carries the results
+     out of band when the revision moved on. */}}
+{{define "v2_gap_search_status"}}
+{{if .LiveChanged}}<div id="v2-gap-live-{{.Slot}}" class="v2-gap-live" hx-swap-oob="innerHTML">{{if .Live}}{{template "v2_sources_rows" (dict "Results" .Live "Redirect" .Sources.Redirect "ShowEpisode" true)}}{{end}}</div>{{end}}
+{{template "v2_gap_search_status_body" .}}
+{{end}}
+
+{{define "v2_gap_search_status_body"}}
+<div data-v2-poll hx-get="/series/gaps/search/status?job={{.JobID}}&amp;filter={{.Filter | urlquery}}&amp;slot={{.Slot}}&amp;rev={{.LiveRev}}" hx-trigger="every 2s [window.gexttoCanPoll()], v2wake" hx-swap="outerHTML">
   <p class="muted" role="status" aria-live="polite">{{if .Queued}}<span>{{tr "Ricerca in coda…"}}</span>{{else if eq .Progress.Phase "ed2k"}}<span>{{tr "Ricerca in corso: controllo eD2k/Kad delle stagioni…"}}</span>{{else}}<span>{{tr "Ricerca in corso:"}}</span> {{.Progress.Done}}/{{.Progress.Total}} <span>{{tr "puntate…"}}</span>{{end}}</p>
+  {{template "v2_gap_search_units" .}}
   {{/* Kept across the two-second refresh: replacing it would take the keyboard
        focus away from «Annulla» while the search runs. */}}
   <form id="v2-gap-cancel-{{.JobID}}" hx-preserve="true" hx-post="/series/gaps/search/cancel" hx-target="#v2-gap-result-{{.Slot}}" hx-swap="innerHTML">
@@ -79,8 +98,31 @@
     <button class="btn sm" type="submit" {{trTitle "Ferma la ricerca in corso"}}>{{tr "Annulla"}}</button>
   </form>
 </div>
-{{else if .Error}}<p class="err">{{tr .Error}}</p>{{else if not .Episodes}}<p class="ok">{{if .Season}}{{tr "Nessuna puntata da cercare in questa stagione."}}{{else}}{{tr "Nessuna puntata mancante da cercare."}}{{end}}</p>{{else}}
-<p class="ok"><span>{{tr "Risultati:"}}</span> {{.Results}} · <span>{{tr "Puntate cercate:"}}</span> {{.Episodes}}.</p>
+{{end}}
+
+{{define "v2_gap_search_units"}}
+{{if .Units}}
+<ul class="v2-gap-plan">
+  {{range .Units}}<li class="v2-gap-plan-step v2-gap-plan-{{.State}}">
+    <span class="v2-gap-plan-state">{{if eq .State "running"}}<span class="v2-spinner" aria-hidden="true"></span> <span>{{tr "in corso"}}</span>{{else if eq .State "stopped"}}<span>{{tr "interrotto"}}</span>{{else}}<span>{{tr "fatto"}}</span>{{end}}</span>
+    <span class="v2-gap-plan-label">{{if eq .Kind "metadata"}}<span>{{tr "Metadati della serie"}}</span>{{else if eq .Kind "local"}}<span>{{tr "Archivio e feed"}}</span>{{else if eq .Kind "ed2k"}}<span>{{tr "eD2k"}}</span> <span>{{.Code}}</span>{{else}}<span>{{.Code}}</span>{{end}}</span>
+    {{if and (eq .Kind "episode") .Total}}<small class="muted">{{.Done}}/{{.Total}} <span>{{tr "fonti"}}</span></small>{{end}}
+    {{if eq .Kind "episode"}}{{if .WebSource}}<small class="muted">· <span>{{tr "motori web"}}</span></small>{{else if .Source}}<small class="muted">· {{.Source}}</small>{{end}}{{end}}
+    {{if .Found}}<span class="badge ok">{{.Found}} <span>{{tr "risultati"}}</span></span>{{end}}
+  </li>{{end}}
+</ul>
+{{end}}
+{{if .PendingCount}}<div class="muted v2-gap-pending"><span>{{tr "Da interrogare:"}}</span> {{.PendingCount}} <span>{{tr "puntate"}}</span>
+  <details><summary>{{tr "vedi l'elenco"}}</summary><span>{{range .Pending}}{{.Code}} {{end}}</span></details>
+</div>{{end}}
+{{end}}
+
+{{define "v2_gap_search_final"}}
+<div id="v2-gap-live-{{.Slot}}" hx-swap-oob="innerHTML"></div>
+{{if .Error}}<p class="err">{{tr .Error}}</p>{{else}}
+{{if .Stopped}}<p class="alert" role="status"><span>{{tr "Ricerca interrotta:"}}</span> <span>{{tr "i risultati trovati finora restano qui."}}</span></p>{{end}}
+{{if not .Episodes}}<p class="ok">{{if .Season}}{{tr "Nessuna puntata da cercare in questa stagione."}}{{else}}{{tr "Nessuna puntata mancante da cercare."}}{{end}}</p>{{else}}
+<p class="ok" role="status" aria-live="polite"><span>{{tr "Risultati:"}}</span> {{.Results}} · <span>{{tr "Puntate cercate:"}}</span> {{.Episodes}}.</p>
 {{if .Sources.Results}}
 {{if .Picks}}<div class="toolbar v2-gap-best">
   <form method="post" action="/series/gaps/download-best" hx-post="/series/gaps/download-best" hx-swap="none" hx-disabled-elt="find button[type=submit]">
@@ -92,7 +134,7 @@
 {{template "v2_sources_rows" .Sources}}
 <p class="hint"><span>{{tr "Nessun download automatico: scegli un risultato e premi «Scarica», oppure aggiungi in un colpo solo le copie migliori."}}</span></p>
 {{else if .Season}}<p class="muted">{{tr "Nessuna versione migliore di quelle che hai."}}</p>{{else}}<p class="muted">{{tr "Nessun risultato trovato."}}</p>{{end}}
-{{end}}
+{{end}}{{end}}
 {{end}}
 
 {{define "v2_gap_download_best_result"}}

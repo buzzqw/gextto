@@ -504,10 +504,15 @@ not in the library, grouped by series and season:
 - **one click on an episode** searches for it, first in the local archive and
   then online, and shows the results with **Download**;
 - **Search missing** searches for every missing episode of a series in the
-  background: the tab shows the progress, you can cancel, and at the end it
-  lists the results with **Download**. It downloads nothing on its own, and the
-  list stays open after each download: you can take more than one without
-  running the search again;
+  background: results appear as they arrive, with **Download** already active on
+  each row, and below it you see what it is querying — the series metadata, the
+  archive and the feeds, then each episode with how many sources have answered
+  and which one answered last — and how many episodes are still to query.
+  **Cancel** stops the search without throwing away the work done: the results
+  found so far stay, marked as partial, and the bulk action is not offered on an
+  unfinished search. At the end it lists the results with **Download**. It
+  downloads nothing on its own, and the list stays open after each download:
+  you can take more than one without running the search again;
 - **Add the best missing episodes** appears above the results and queues the
   best copy of every episode found: first the copies someone is sharing, then
   the highest score, then the most seeders. A copy the indexer reports with

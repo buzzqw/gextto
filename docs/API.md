@@ -124,9 +124,9 @@ change. `/ui` is not served. For operational checks use
 | POST | `/subtitles/apply` | SSR/HTMX confirmed subtitle apply; with torrent_hash and file_index it answers with the active-torrent result fragment instead of the modal |
 | POST | `/subtitles/test` | SSR/HTMX provider check using the values currently in the settings form, without saving |
 | POST | `/subtitles/test` | SSR/HTMX provider connection check using the values in the settings form, without saving them |
-| POST | `/series/gaps/search` | Series → Missing tab: start the background search of every missing episode of one series (form field series); with the form field season, the search for better versions of that season from the series page: every episode, the archived ones keeping only the copies that would replace them |
-| GET | `/series/gaps/search/status` | Series → Missing tab: progress or result of that search (form field job) |
-| POST | `/series/gaps/search/cancel` | Series → Missing tab: cancel that search (form field job) |
+| POST | `/series/gaps/search` | Series → Missing tab: start the background search of every missing episode of one series (form field series); with the form field season, the search for better versions of that season from the series page: every episode, the archived ones keeping only the copies that would replace them. The archive and the feed rows are published at once, then the plan step by step and the results as the sources answer |
+| GET | `/series/gaps/search/status` | Series → Missing tab: the plan and the results found so far while the search runs, or its result once it is done (form fields job, filter, slot, rev; the results block is sent again only when rev is older than the search's revision) |
+| POST | `/series/gaps/search/cancel` | Series → Missing tab: cancel that search (form field job); the results already found are kept and shown as partial |
 | POST | `/series/gaps/download-best` | Series → Missing tab: queue the best copy of every missing episode the search found, as a background job (form field job) |
 | GET | `/library/bulk/profile` | Series/Movies "Edit selected" panel: the value fields filled from a quality profile (?profile=ID&view=) |
 | POST | `/library/bulk` | Series/Movies "Edit selected" panel: apply the ticked values to the ticked rows |

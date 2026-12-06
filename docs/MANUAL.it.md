@@ -511,9 +511,15 @@ onda che non sono in libreria, raggruppate per serie e per stagione:
 - **un clic su una puntata** la cerca, prima nell'archivio locale e poi online,
   e mostra i risultati con **Scarica**;
 - **Cerca mancanti** cerca tutte le puntate mancanti di una serie in background:
-  la scheda mostra l'avanzamento, puoi annullare, e alla fine elenca i
-  risultati con **Scarica**. Non scarica nulla da sola, e la lista resta aperta
-  dopo ogni download: puoi prenderne più di uno senza rifare la ricerca;
+  i risultati compaiono man mano, con **Scarica** già attivo su ogni riga, e
+  sotto vedi cosa sta interrogando — i metadati della serie, l'archivio e i
+  feed, poi ogni puntata con quante fonti hanno risposto e quale ha risposto per
+  ultima — e quante puntate restano da interrogare. **Annulla** ferma la
+  ricerca senza buttare il lavoro fatto: i risultati trovati fino a lì restano,
+  segnalati come parziali, e l'aggiunta in blocco non viene offerta su una
+  ricerca incompleta. Alla fine elenca i risultati con **Scarica**. Non scarica
+  nulla da sola, e la lista resta aperta dopo ogni download: puoi prenderne più
+  di uno senza rifare la ricerca;
 - **Aggiungi le migliori puntate mancanti** compare sopra i risultati e mette in
   scarico la copia migliore di ogni puntata trovata: prima le copie che qualcuno
   condivide, poi il punteggio più alto, poi più seed. Una copia che

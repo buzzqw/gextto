@@ -807,11 +807,21 @@ func (e *Engine) SearchQueryIDs(ctx context.Context, cfg *Config, query string, 
 	return searchOneWithDB(ctx, cfg, query, externalIDs, nil, e.db, false)
 }
 
-// searchProgress is how many sources of one search have answered so far.
+// searchProgress is how many sources of one search have answered so far, and
+// which one answered last: a panel that waits for a whole series can then say
+// what it is interrogating instead of only counting.
 type searchProgress struct {
 	Done  int
 	Total int
+	// Source is the provider that answered. The web engines answer as one
+	// group, so they report webSearchSourceName, which the interface prints as
+	// a translated label.
+	Source string
 }
+
+// webSearchSourceName marks the group of web search engines in searchProgress:
+// a provider name cannot contain a NUL, so it never collides with a lane.
+const webSearchSourceName = "\x00web"
 
 // searchProgressContextKey carries the observer of a running search.
 type searchProgressContextKey struct{}
@@ -1055,7 +1065,7 @@ func searchOneWithDBType(
 	progress := searchProgressObserver(ctx)
 	var progressMu sync.Mutex
 	answered := 0
-	noteAnswer := func() {
+	noteAnswer := func(source string) {
 		if progress == nil || answeredTotal == 0 {
 			return
 		}
@@ -1064,7 +1074,7 @@ func searchOneWithDBType(
 		// so the panel could show the progress going backwards.
 		progressMu.Lock()
 		answered++
-		progress(searchProgress{Done: answered, Total: answeredTotal})
+		progress(searchProgress{Done: answered, Total: answeredTotal, Source: source})
 		progressMu.Unlock()
 	}
 	// An interactive search does not queue behind the cycle's: it skips the
@@ -1078,7 +1088,7 @@ func searchOneWithDBType(
 			defer recoverGoroutine("indexer search")
 			defer indexerWG.Done()
 			result := indexerResult{Name: lane.health, Query: query}
-			defer func() { indexerResults[index] = result; noteAnswer() }()
+			defer func() { indexerResults[index] = result; noteAnswer(lane.health) }()
 			if !interactive {
 				release, err := acquireLane(ctx, lane)
 				if errors.Is(err, errLaneBusy) {
@@ -1114,7 +1124,7 @@ func searchOneWithDBType(
 		go func() {
 			defer recoverGoroutine("web search")
 			defer webWG.Done()
-			defer noteAnswer()
+			defer noteAnswer(webSearchSourceName)
 			webResults = SearchWithTimeout(ctx, cfg, query, webTimeout)
 			logging.Debug("web search completed", "query", query, "results", len(webResults))
 		}()

@@ -307,9 +307,11 @@ func RedownloadEpisode(w http.ResponseWriter, r *http.Request, s *AppState) {
 	})
 }
 
-// missingSearchProgress reports how many episodes the live search has
-// finished and which phase is running ("episodes" or "ed2k").
-type missingSearchProgress func(done, total int, phase string)
+// missingSearchProgress receives the live state of the whole-series search: the
+// plan of steps, how many episodes are done and the releases found so far. The
+// interface shows them while the job runs instead of waiting for the last
+// source. A nil callback (the synchronous JSON API) does nothing.
+type missingSearchProgress func(missingSearchUpdate)
 
 // missingSearchSyncBudget is how long the synchronous API call waits before
 // answering with the episodes it has already searched. The UI runs the same

@@ -2652,6 +2652,17 @@ html.settings-only-modified .settings-panel:not(:has(.setting-modified-row)):not
 .v2-gap-season-label { flex: none; min-width: 92px; padding-top: 6px; color: var(--muted); font-size: 0.86rem; }
 .v2-gap-episodes { display: flex; flex-wrap: wrap; gap: 6px; }
 .v2-gap-ep { cursor: pointer; font-variant-numeric: tabular-nums; }
+/* The whole-series search while it runs: the results found so far, then the
+   plan of what has answered, what is being interrogated and what is left. */
+.v2-gap-live { margin: 0 0 10px; }
+.v2-gap-plan { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; padding: 0; list-style: none; }
+.v2-gap-plan-step { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 4px 8px; border: 1px solid var(--line-soft); border-radius: var(--radius-sm); background: var(--surface); font-size: 0.9rem; }
+.v2-gap-plan-step.v2-gap-plan-running { border-color: var(--accent); }
+.v2-gap-plan-state { flex: none; min-width: 92px; color: var(--muted); }
+.v2-gap-plan-label { font-variant-numeric: tabular-nums; }
+.v2-gap-pending { margin: 4px 0 8px; }
+.v2-gap-pending > details > summary { cursor: pointer; }
+.v2-gap-pending > details > span { font-variant-numeric: tabular-nums; }
 
 /* A .torrent file dragged over Downloads: the page shows it will accept it. */
 body.v2-drop-active main {
