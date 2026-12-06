@@ -177,7 +177,8 @@ serie vera.
 - Un titolo salvato da una scheda prende categoria, cartella, profilo di qualità
   e sottotitoli dall'ultimo titolo dello stesso tipo. **Opzioni…** apre invece
   la finestra completa prima di salvare: lingua, stagioni, profilo di qualità,
-  sottotitoli, parole da escludere, filtro episodi, categoria e cartella. La stessa finestra si apre con **Modifica** su un titolo
+  sottotitoli, parole da escludere, filtro episodi, categoria e cartella; in
+  fondo, sotto le impostazioni, c'è l'anteprima di cosa verrebbe preso. La stessa finestra si apre con **Modifica** su un titolo
   già seguito.
 - La ricerca legge subito l'archivio e intanto interroga gli indexer: i titoli
   che trovano si aggiungono alle schede appena arrivano, e la riga sopra le
