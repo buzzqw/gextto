@@ -401,6 +401,7 @@ func (d *Daemon) renderWanted(w http.ResponseWriter, r *http.Request, errKey str
 		"WANTEDCOMPLETE":    strconv.Itoa(completeCount),
 		"WANTEDPAUSED":      strconv.Itoa(pausedCount),
 		"PROFILE_OPTIONS":   template.HTML(d.wantedProfileOptions(lang, "")),
+		"KINDDEFAULTS":      wantedKindDefaults(wanteds),
 		"WANTEDROWS":        template.HTML(d.uiWantedRowsHTML(lang)),
 		"WANTEDUPCOMING":    template.HTML(d.uiWantedUpcomingHTML(lang)),
 		"SOURCEWARN":        template.HTML(d.uiWantedSourceWarnHTML(lang)),
@@ -1240,4 +1241,21 @@ func (d *Daemon) uiWantedSourceWarnHTML(lang string) string {
 	return `<div class="notice warn" id="wanted-no-source" role="status"><b>` + tr("No feed and no indexer yet.") + `</b> ` +
 		tr("The titles below cannot be found until a source is added: an indexer answers the searches, a feed brings the new releases.") +
 		` <a class="btn sm primary" href="/ui/rss#indexers" title="` + tr("Open RSS & indexers to add an indexer or a feed") + `">` + tr("Add a source") + `</a></div>`
+}
+
+// wantedKindDefaults are the category and save path the add dialog fills in
+// for each kind: those of the last saved title of that kind that has them, so
+// a new movie lands with the other movies and a new series with the series.
+func wantedKindDefaults(list []wantedEntry) map[string]string {
+	out := map[string]string{}
+	for _, w := range list {
+		kind := w.kind()
+		if category := strings.TrimSpace(w.Category); category != "" {
+			out[kind+"Category"] = category
+		}
+		if savePath := strings.TrimSpace(w.SavePath); savePath != "" {
+			out[kind+"SavePath"] = savePath
+		}
+	}
+	return out
 }

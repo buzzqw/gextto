@@ -376,3 +376,168 @@ func TestWantedPreviewRefusesAPackOverTakenEpisodes(t *testing.T) {
 		}
 	}
 }
+
+// wantedPreviewFor reads /ui/wanted-preview for the query q.
+func wantedPreviewFor(t *testing.T, srvURL string, q url.Values) (out struct {
+	Take     int    `json:"take"`
+	KindHint string `json:"kind_hint"`
+	Counts   []struct {
+		Verdict string `json:"verdict"`
+		Count   int    `json:"count"`
+	} `json:"counts"`
+	Releases []struct {
+		Title   string `json:"title"`
+		Verdict string `json:"verdict"`
+		Why     string `json:"why"`
+		Take    bool   `json:"take"`
+	} `json:"releases"`
+}) {
+	t.Helper()
+	resp, err := http.Get(srvURL + "/ui/wanted-preview?" + q.Encode())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// TestWantedPreviewMovieTakesOneCopy: a movie is taken once, the best copy.
+// Every other copy that passes the filters is an alternative with the reason
+// it ranks lower, not a second "would be taken" (the preview used to mark all
+// of them, so a film looked like it would download hundreds of releases).
+func TestWantedPreviewMovieTakesOneCopy(t *testing.T) {
+	d := feedDaemon(t, "")
+	srv := httptest.NewServer(d.routes())
+	defer srv.Close()
+	archiveItems(t, d, "feedA",
+		"Example Movie 2026 1080p ITA WEB-DL",
+		"Example Movie 2026 2160p ITA WEB-DL",
+		"Example Movie 2026 720p ITA WEB-DL",
+		"Example Movie 2026 2160p ENG WEB-DL",
+	)
+	out := wantedPreviewFor(t, srv.URL, url.Values{"name": {"Example Movie"}, "kind": {"movie"}, "language": {"ita"}, "profile": {"Best"}})
+	if out.Take != 1 {
+		t.Fatalf("take = %d, want 1", out.Take)
+	}
+	want := map[string][2]string{
+		"Example Movie 2026 2160p ITA WEB-DL": {verdictTake, ""},
+		"Example Movie 2026 1080p ITA WEB-DL": {verdictAlternative, whyLowerQual},
+		"Example Movie 2026 720p ITA WEB-DL":  {verdictAlternative, whyLowerQual},
+		"Example Movie 2026 2160p ENG WEB-DL": {verdictLanguage, ""},
+	}
+	takes := 0
+	for _, r := range out.Releases {
+		if got := [2]string{r.Verdict, r.Why}; got != want[r.Title] {
+			t.Errorf("%s: verdict %v, want %v", r.Title, got, want[r.Title])
+		}
+		if r.Take {
+			takes++
+		}
+	}
+	if takes != 1 || out.Releases[0].Verdict != verdictTake {
+		t.Fatalf("%d releases marked as taken, first %q: want one, listed first", takes, out.Releases[0].Verdict)
+	}
+	counts := map[string]int{}
+	for _, c := range out.Counts {
+		counts[c.Verdict] = c.Count
+	}
+	if counts[verdictTake] != 1 || counts[verdictAlternative] != 2 {
+		t.Fatalf("counts = %v, want 1 taken and 2 alternatives", counts)
+	}
+	if out.Counts[0].Verdict != verdictTake || out.Counts[1].Verdict != verdictAlternative {
+		t.Fatalf("badges %v: what would be taken leads, then its alternatives", out.Counts)
+	}
+	if out.KindHint != "" {
+		t.Fatalf("kind hint %q for a movie with movie releases", out.KindHint)
+	}
+}
+
+// TestWantedPreviewSeriesTakesOneCopyPerEpisode: two copies of the same
+// episode are one take and one alternative, like the automatic take.
+func TestWantedPreviewSeriesTakesOneCopyPerEpisode(t *testing.T) {
+	d := feedDaemon(t, "")
+	srv := httptest.NewServer(d.routes())
+	defer srv.Close()
+	archiveItems(t, d, "feedA",
+		"Show Name S01E01 1080p ITA WEB",
+		"Show Name S01E01 REPACK 1080p ITA WEB",
+		"Show Name S01E02 1080p ITA WEB",
+	)
+	out := wantedPreviewFor(t, srv.URL, url.Values{"name": {"Show Name"}, "kind": {"series"}, "language": {"ita"}})
+	want := map[string][2]string{
+		"Show Name S01E01 REPACK 1080p ITA WEB": {verdictTake, ""},
+		"Show Name S01E01 1080p ITA WEB":        {verdictAlternative, whyNotProper},
+		"Show Name S01E02 1080p ITA WEB":        {verdictTake, ""},
+	}
+	if out.Take != 2 {
+		t.Fatalf("take = %d, want 2 episodes", out.Take)
+	}
+	for _, r := range out.Releases {
+		if got := [2]string{r.Verdict, r.Why}; got != want[r.Title] {
+			t.Errorf("%s: verdict %v, want %v", r.Title, got, want[r.Title])
+		}
+	}
+}
+
+// TestWantedPreviewSuggestsTheKind: a film searched as a series (no episode
+// numbers in its releases) gets the hint to switch to Movie, and the reverse.
+func TestWantedPreviewSuggestsTheKind(t *testing.T) {
+	d := feedDaemon(t, "")
+	srv := httptest.NewServer(d.routes())
+	defer srv.Close()
+	archiveItems(t, d, "feedA",
+		"Example Movie 2026 1080p ITA WEB-DL",
+		"Example Movie 2026 2160p ITA WEB-DL",
+		"Example Movie 2026 720p ITA WEB-DL",
+		"Show Name S01E01 1080p ITA WEB",
+		"Show Name S01E02 1080p ITA WEB",
+		"Show Name S01 COMPLETE 1080p ITA WEB",
+	)
+	if got := wantedPreviewFor(t, srv.URL, url.Values{"name": {"Example Movie"}, "kind": {"series"}}).KindHint; got != "movie" {
+		t.Errorf("movie searched as a series: hint %q, want movie", got)
+	}
+	if got := wantedPreviewFor(t, srv.URL, url.Values{"name": {"Show Name"}, "kind": {"movie"}}).KindHint; got != "series" {
+		t.Errorf("series searched as a movie: hint %q, want series", got)
+	}
+	if got := wantedPreviewFor(t, srv.URL, url.Values{"name": {"Show Name"}, "kind": {"series"}}).KindHint; got != "" {
+		t.Errorf("series searched as a series: hint %q, want none", got)
+	}
+}
+
+func TestWantedKindHintNeedsEnoughReleases(t *testing.T) {
+	cases := []struct {
+		kind              string
+		matched, episodic int
+		want              string
+	}{
+		{"series", 2, 0, ""},
+		{"series", 10, 2, "movie"},
+		{"series", 10, 3, ""},
+		{"movie", 10, 8, "series"},
+		{"movie", 10, 7, ""},
+	}
+	for _, c := range cases {
+		if got := wantedKindHint(c.kind, c.matched, c.episodic); got != c.want {
+			t.Errorf("wantedKindHint(%s, %d, %d) = %q, want %q", c.kind, c.matched, c.episodic, got, c.want)
+		}
+	}
+}
+
+// TestWantedKindDefaultsFollowTheKind: the dialog offers the category and path
+// of the last saved title of the same kind.
+func TestWantedKindDefaultsFollowTheKind(t *testing.T) {
+	got := wantedKindDefaults([]wantedEntry{
+		{Name: "A", Kind: "series", Category: "tv", SavePath: "/srv/tv"},
+		{Name: "B", Kind: "movie", Category: "films", SavePath: "/srv/films"},
+		{Name: "C", Kind: "series", Category: "anime"},
+	})
+	want := map[string]string{"seriesCategory": "anime", "seriesSavePath": "/srv/tv", "movieCategory": "films", "movieSavePath": "/srv/films"}
+	for k, v := range want {
+		if got[k] != v {
+			t.Errorf("%s = %q, want %q", k, got[k], v)
+		}
+	}
+}

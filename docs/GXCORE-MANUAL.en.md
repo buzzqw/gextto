@@ -156,7 +156,19 @@ series.
 - A title's quality is chosen **only through the profile**: the dialog has a
   single *Quality profile* field and, below it, a **Create or edit profiles**
   link that opens the *Library* tab of the settings. Without a profile the title
-  accepts any resolution.
+  accepts any resolution. A line below the field explains the chosen profile: a
+  profile is the set of accepted qualities, and of the copies that pass the
+  filters the best one is taken.
+- The dialog's **preview** shows what would be taken: **one copy per movie or
+  episode**, the best one (healthy swarm, then quality, then PROPER/REPACK, then
+  seeders), as the automatic download does. The other copies that pass the
+  filters are marked *Another copy is better*, with the reason (lower quality,
+  fewer seeders…).
+- When the releases found do not match the chosen kind (a movie searched as a
+  series, with no episode numbers, or the reverse) the dialog says so and offers
+  **Switch to Movie** or **Switch to Series**. For a new title, category and save
+  path are those of the last saved title of the same kind, until you type your
+  own.
 
 ![Episodes](screenshots/gx-core/en/wanted-episodes.png)
 

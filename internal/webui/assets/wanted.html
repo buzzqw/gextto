@@ -156,7 +156,7 @@ details.hint summary{cursor:pointer}
 </details>
 
 <dialog id="dlg-wanted" class="wide" aria-labelledby="dlg-wanted-title">
-  <form method="post" action="/ui/wanted" id="wanted-form">
+  <form method="post" action="/ui/wanted" id="wanted-form" data-series-category="{{.KINDDEFAULTS.seriesCategory}}" data-series-savepath="{{.KINDDEFAULTS.seriesSavePath}}" data-movie-category="{{.KINDDEFAULTS.movieCategory}}" data-movie-savepath="{{.KINDDEFAULTS.movieSavePath}}">
     <input type="hidden" name="op" value="add"><input type="hidden" name="index" id="wanted-index">
     <div class="dlg-head"><h2 id="dlg-wanted-title">{{tr "Add title"}}</h2><button type="button" class="ghost icon" data-close aria-label="{{tr "Close"}}"><svg class="i"><use href="/assets/icons.svg#i-x"/></svg></button></div>
     <div class="dlg-body">
@@ -166,6 +166,7 @@ details.hint summary{cursor:pointer}
           <label title="{{tr "A TV series: missing episodes are tracked"}}"><input type="radio" name="kind" value="series" checked><svg class="i"><use href="/assets/icons.svg#i-tv"/></svg> {{tr "Series"}}</label>
           <label title="{{tr "A movie: one release is taken"}}"><input type="radio" name="kind" value="movie"><svg class="i"><use href="/assets/icons.svg#i-film"/></svg> {{tr "Movie"}}</label>
         </div>
+        <div class="notice warn" id="wanted-kind-hint" role="status" aria-live="polite" hidden><span id="wanted-kind-hint-text"></span> <button type="button" class="sm" id="wanted-kind-switch"></button></div>
         <label class="field">{{tr "Title"}}
           <div class="searchrow">
             <input type="text" name="name" id="wanted-name" list="series-list" placeholder="{{tr "Title"}}" autocomplete="off" required aria-describedby="wanted-regex-hint" title="{{tr "Series or movie title to search for"}}">
@@ -194,6 +195,7 @@ details.hint summary{cursor:pointer}
           </label>
           <input type="hidden" name="quality" id="wanted-quality" value="">
           <div class="field"><label for="wanted-profile">{{tr "Quality profile"}}</label><select name="profile" id="wanted-profile" title="{{tr "Quality profile for this title: it decides the accepted qualities and the upgrade cutoff"}}">{{.PROFILE_OPTIONS}}</select>
+            <span class="hint" id="wanted-profile-hint" aria-live="polite"></span>
             <a class="hint" href="/ui/settings#quality-profiles" target="_blank" rel="noopener">{{tr "Create or edit profiles"}}</a></div>
           <label class="field">{{tr "Category"}}<input type="text" name="category" placeholder="tv" autocomplete="off" title="{{tr "Category assigned to added torrents"}}"></label>
           <label class="field">{{tr "Save path"}}<input type="text" name="savepath" placeholder="/srv/tv" autocomplete="off" title="{{tr "Folder on disk where files will be saved"}}"></label>
@@ -361,8 +363,50 @@ document.addEventListener('click',function(e){var c=e.target.closest('[data-clos
 document.addEventListener('submit',function(e){var q=e.target.getAttribute('data-confirm');if(q&&!window.confirm(t(q)))e.preventDefault();});
 
 // Series show seasons; a movie has none.
-function syncKind(){var movie=form.elements.kind.value==='movie';$('#seasons-field').hidden=movie;}
+// Category and save path follow the kind: a new title gets those of the last
+// saved title of the same kind, until the operator types their own; the
+// examples in the empty fields follow the kind too.
+var kindExamples={series:{category:'tv',savepath:'/srv/tv'},movie:{category:'movies',savepath:'/srv/movies'}};
+function syncKind(){
+  var movie=form.elements.kind.value==='movie',kind=movie?'movie':'series';
+  $('#seasons-field').hidden=movie;
+  var editing=$('#wanted-index').value!=='';
+  ['category','savepath'].forEach(function(n){
+    var el=form.elements[n];el.placeholder=kindExamples[kind][n];
+    if(editing||(el.value&&el.dataset.auto!=='1'))return;
+    var v=form.dataset[kind+(n==='category'?'Category':'Savepath')]||'';
+    el.value=v;el.dataset.auto=v?'1':'';
+  });
+}
 $$('input[name=kind]',form).forEach(function(r){r.addEventListener('change',syncKind);});
+['category','savepath'].forEach(function(n){form.elements[n].addEventListener('input',function(){this.dataset.auto='';});});
+
+// The kind hint: when the releases found clearly belong to the other kind,
+// say so and offer the switch (a film searched as a series, or the reverse).
+function showKindHint(hint){
+  var box=$('#wanted-kind-hint'),current=form.elements.kind.value==='movie'?'movie':'series';
+  if(!hint||hint===current){box.hidden=true;return;}
+  var movie=hint==='movie',btn=$('#wanted-kind-switch');
+  $('#wanted-kind-hint-text').textContent=movie?t('The releases found for this title have no episode numbers: it looks like a movie.'):t('The releases found for this title carry episode numbers: it looks like a series.');
+  btn.textContent=movie?t('Switch to Movie'):t('Switch to Series');
+  btn.title=movie?t('Treat it as a movie: one copy is taken, the best one, with no seasons or episodes'):t('Treat it as a series: every episode is taken once and the missing ones are tracked');
+  btn.dataset.kind=hint;box.hidden=false;
+}
+$('#wanted-kind-switch').addEventListener('click',function(){
+  var kind=this.dataset.kind;$$('input[name=kind]',form).forEach(function(r){r.checked=r.value===kind;if(r.checked)r.focus();});
+  $('#wanted-kind-hint').hidden=true;syncKind();previewWanted();
+});
+
+// The profile is a set of accepted qualities, not "only the best": say what
+// it accepts and that the best copy among them is the one taken.
+function syncProfile(){
+  var sel=$('#wanted-profile'),opt=sel.options[sel.selectedIndex],hint=$('#wanted-profile-hint');
+  if(!opt||!opt.value){hint.textContent=t('Every quality is accepted; of the copies that pass the filters, the best one is taken.');return;}
+  var text=t('Accepts {q}; of the copies that pass the filters, the best one is taken.').replace('{q}',opt.dataset.qualities||'');
+  if(opt.dataset.cutoff)text+=' '+t('Upgrades to a better copy stop at {c}.').replace('{c}',opt.dataset.cutoff);
+  hint.textContent=text;
+}
+$('#wanted-profile').addEventListener('change',syncProfile);
 
 // Seasons: the two numbers cover the common cases (from season N on, a range,
 // one season) and fill the advanced text field; a complex saved value stays in
@@ -415,6 +459,7 @@ $('#wanted-subtitles').addEventListener('input',syncSub);
 
 function openEditor(data,index){
   form.reset();$('#wanted-index').value=index===undefined?'':index;$('#wanted-results').textContent='';
+  form.elements.category.dataset.auto='';form.elements.savepath.dataset.auto='';$('#wanted-kind-hint').hidden=true;
   $('#wanted-search-source').textContent=t('Search to see how the title is named in the feeds and pick the right one.');
   if(data){
     form.elements.name.value=data.name||'';$$('input[name=kind]',form).forEach(function(r){r.checked=r.value===(data.kind||'series');});
@@ -435,7 +480,7 @@ function openEditor(data,index){
   if(editing&&(data.kind||'series')!=='movie'){mgr.hidden=false;mgr.open=true;loadEpisodes(index);}
   else{mgr.hidden=true;mgr.open=false;currentIndex=null;$('#wanted-episodes-body').textContent='';}
   $('#dlg-wanted-title').textContent=editing?t('Edit title'):t('Add title');$('#wanted-submit').textContent=editing?t('Save title'):t('Add title');
-  syncKind();syncLang();syncSub();openDialog(dlg);form.elements.name.focus();previewWanted();
+  syncKind();syncProfile();syncLang();syncSub();openDialog(dlg);form.elements.name.focus();previewWanted();
 }
 $('#add-wanted').addEventListener('click',function(){openEditor(null);});
 $$('[data-wanted-edit]').forEach(function(btn){btn.addEventListener('click',function(){var d={};['name','kind','seasons','language','subtitles','quality','profile','exclude','episode','category','savepath','paused'].forEach(function(k){d[k]=btn.getAttribute('data-'+k)||'';});openEditor(d,btn.getAttribute('data-index'));});});
@@ -581,7 +626,7 @@ form.elements.name.addEventListener('keydown',function(e){if(e.key==='Enter'&&!e
 // What the title would take: asked while the fields change (debounced), and
 // per row from the Releases button. Every release carries its verdict.
 var previewTimer=null,previewSeq=0;
-function verdictClass(v){return v==='Would be taken'?'b-seeding':(v==='Taken'||v==='Already in the client')?'b-downloading':'b-paused';}
+function verdictClass(v){return v==='Would be taken'?'b-seeding':v==='Another copy is better'?'b-checking_files':(v==='Taken'||v==='Already in the client')?'b-downloading':'b-paused';}
 // addRelease takes one release from the preview: source is the magnet or the
 // .torrent URL the item carries, the category and the path are the wanted
 // title's own, so a hand-picked release lands where the automatic one would.
@@ -625,7 +670,7 @@ function renderReleases(res,sum,counts,list,reload){
     if(it.size){var sz=document.createElement('span');sz.className='ep';sz.textContent=humanSize(it.size);r.appendChild(sz);}
     if(it.seeders){var s=document.createElement('span');s.className='ep';s.textContent=it.seeders+' '+t('Seeds');r.appendChild(s);}
     if(it.source){var so=document.createElement('span');so.className='ep muted';so.textContent=it.source;r.appendChild(so);}
-    var v=document.createElement('span');v.className='v badge '+verdictClass(it.verdict);v.textContent=t(it.verdict);r.appendChild(v);
+    var v=document.createElement('span');v.className='v badge '+verdictClass(it.verdict);v.textContent=t(it.verdict)+(it.why?': '+t(it.why):'');r.appendChild(v);
     var saved=res.index!==undefined&&res.index>=0;
     var other=it.verdict!=='Taken'&&it.verdict!=='Already in the client';
     if(it.download&&(it.take||(saved&&other))){
@@ -640,8 +685,8 @@ function renderReleases(res,sum,counts,list,reload){
 function previewParams(){var p=new URLSearchParams();['name','kind','seasons','language','subtitles','quality','profile','exclude','episode_filter'].forEach(function(n){var el=form.elements[n];if(!el)return;p.set(n,el.value||'');});if($('#wanted-live')&&$('#wanted-live').checked)p.set('live','1');return p;}
 function previewWanted(){
   var seq=++previewSeq,sum=$('#wanted-preview-sum');
-  if((form.elements.name.value||'').trim().length<2){sum.textContent=t('Type a title to see which releases in the archive it would take, and why the others are left out.');$('#wanted-preview-counts').textContent='';$('#wanted-preview-list').textContent='';return;}
-  fetch('/ui/wanted-preview?'+previewParams().toString(),{cache:'no-store'}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||r.status);return j;});}).then(function(res){if(seq===previewSeq)renderReleases(res,sum,$('#wanted-preview-counts'),$('#wanted-preview-list'),previewWanted);}).catch(function(e){if(seq===previewSeq)sum.textContent=t('Error')+': '+e.message;});
+  if((form.elements.name.value||'').trim().length<2){$('#wanted-kind-hint').hidden=true;sum.textContent=t('Type a title to see which releases in the archive it would take, and why the others are left out.');$('#wanted-preview-counts').textContent='';$('#wanted-preview-list').textContent='';return;}
+  fetch('/ui/wanted-preview?'+previewParams().toString(),{cache:'no-store'}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||r.status);return j;});}).then(function(res){if(seq===previewSeq){renderReleases(res,sum,$('#wanted-preview-counts'),$('#wanted-preview-list'),previewWanted);showKindHint(res.kind_hint);}}).catch(function(e){if(seq===previewSeq)sum.textContent=t('Error')+': '+e.message;});
 }
 form.addEventListener('input',function(e){if(e.target.closest('#wanted-episodes-mgr'))return;clearTimeout(previewTimer);previewTimer=setTimeout(previewWanted,450);});
 form.addEventListener('change',function(e){if(e.target.closest('#wanted-episodes-mgr'))return;clearTimeout(previewTimer);previewTimer=setTimeout(previewWanted,150);});

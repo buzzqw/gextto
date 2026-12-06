@@ -43,7 +43,57 @@ const (
 	// verdictSeasonTaken marks a season pack refused because episodes of that
 	// season were already taken: taking it would download them again.
 	verdictSeasonTaken = "The season already has episodes"
+	// verdictAlternative marks a release that passes every filter while a
+	// better copy of the same movie or episode is the one taken: the automatic
+	// take adds one copy, the best (wantedReleaseRank), and skips the rest.
+	verdictAlternative = "Another copy is better"
 )
+
+// Why an alternative ranks below the copy that is taken, in the order
+// releaseRank.better compares them. The labels are catalog keys.
+const (
+	whyWeakerSwarm = "too few seeders to be safe"
+	whyLowerQual   = "lower quality"
+	whyNotProper   = "the chosen copy is a PROPER/REPACK"
+	whyFewerSeeds  = "fewer seeders"
+	whyListedLater = "same rank, found later"
+)
+
+// alternativeReason says why a ranks below the chosen copy best.
+func alternativeReason(a, best releaseRank) string {
+	switch {
+	case a.healthy != best.healthy:
+		return whyWeakerSwarm
+	case a.quality != best.quality:
+		return whyLowerQual
+	case a.proper != best.proper:
+		return whyNotProper
+	case a.seeders != best.seeders:
+		return whyFewerSeeds
+	}
+	return whyListedLater
+}
+
+// wantedKindHint suggests the other kind when the releases matching the title
+// clearly belong to it: a series whose releases carry no episode or season
+// number is a movie, a movie whose releases all carry one is a series. Few
+// matches say nothing; mixed results keep the operator's choice.
+func wantedKindHint(kind string, matched, episodic int) string {
+	if matched < wantedKindHintMin {
+		return ""
+	}
+	switch {
+	case kind != "movie" && episodic*5 <= matched:
+		return "movie"
+	case kind == "movie" && episodic*5 >= matched*4:
+		return "series"
+	}
+	return ""
+}
+
+// wantedKindHintMin is the number of matching releases below which the
+// preview does not suggest the other kind.
+const wantedKindHintMin = 3
 
 // wantedVerdict is the first reason a release is not taken for w, or one of
 // the taking verdicts. have holds the episodes already taken or in session.
@@ -182,9 +232,12 @@ func (d *Daemon) handleUIWantedPreview(w http.ResponseWriter, r *http.Request) {
 		Source  string `json:"source,omitempty"`
 		Episode string `json:"episode,omitempty"`
 		Verdict string `json:"verdict"`
-		Take    bool   `json:"take,omitempty"`
-		Magnet  string `json:"download,omitempty"`
-		rank    releaseRank
+		// Why is set on an alternative: why the copy taken is better.
+		Why    string `json:"why,omitempty"`
+		Take   bool   `json:"take,omitempty"`
+		Magnet string `json:"download,omitempty"`
+		rank   releaseRank
+		ep     wantedEpisode
 	}
 	out := map[string]any{"releases": []release{}, "total": 0}
 	text := titleSearchText(entry.Name)
@@ -233,6 +286,9 @@ func (d *Daemon) handleUIWantedPreview(w http.ResponseWriter, r *http.Request) {
 	counts := map[string]int{}
 	var releases []release
 	willTake := map[wantedEpisode]bool{}
+	// matched/episodic feed the kind hint: how many releases carry the title,
+	// and how many of them an episode or season number.
+	matched, episodic := 0, 0
 	for _, item := range items {
 		if oneEpisode {
 			// Only the asked episode: the same list is used by the automatic
@@ -240,6 +296,14 @@ func (d *Daemon) handleUIWantedPreview(w http.ResponseWriter, r *http.Request) {
 			_, itemSeason, itemEpisode, ok := rss.FindEpisode(item.Title)
 			if !ok || itemSeason != season || itemEpisode != episode {
 				continue
+			}
+		}
+		if !oneEpisode && re.MatchString(item.Title) {
+			matched++
+			if _, _, _, ok := rss.FindEpisode(item.Title); ok {
+				episodic++
+			} else if _, _, ok := wantedPackSeason(item.Title); ok {
+				episodic++
 			}
 		}
 		verdict, ep := wantedVerdict(entry, re, item.Title, now, taken, inSession)
@@ -264,7 +328,7 @@ func (d *Daemon) handleUIWantedPreview(w http.ResponseWriter, r *http.Request) {
 		}
 		quality, _ := rss.QualityRank(item.Title)
 		rel := release{Title: item.Title, Size: item.Size, Seeders: item.Seeders, Quality: quality, Source: item.Source,
-			Verdict: verdict, Take: take, Magnet: item.Download(), rank: wantedReleaseRank(item)}
+			Verdict: verdict, Take: take, Magnet: item.Download(), rank: wantedReleaseRank(item), ep: ep}
 		if ep.season >= 0 {
 			if ep.episode == 0 {
 				rel.Episode = fmt.Sprintf("S%02d pack", ep.season)
@@ -274,16 +338,47 @@ func (d *Daemon) handleUIWantedPreview(w http.ResponseWriter, r *http.Request) {
 		}
 		releases = append(releases, rel)
 	}
-	// What would be taken first, then the rest; inside each group the best
-	// release first, in the order the automatic take would pick them.
+	// The automatic take adds one copy per movie or episode, the best ranked
+	// (the first one in archive order among equals): the other copies that
+	// pass the filters are alternatives, with the reason they rank lower.
+	best := map[wantedEpisode]int{}
+	for i := range releases {
+		if !releases[i].Take {
+			continue
+		}
+		if j, ok := best[releases[i].ep]; !ok || releases[i].rank.better(releases[j].rank) {
+			best[releases[i].ep] = i
+		}
+	}
+	for i := range releases {
+		if !releases[i].Take {
+			continue
+		}
+		chosen := best[releases[i].ep]
+		if chosen == i {
+			continue
+		}
+		releases[i].Take = false
+		releases[i].Verdict = verdictAlternative
+		releases[i].Why = alternativeReason(releases[i].rank, releases[chosen].rank)
+		counts[verdictTake]--
+		counts[verdictAlternative]++
+	}
+	if counts[verdictTake] == 0 {
+		delete(counts, verdictTake)
+	}
+	// What would be taken first, then its alternatives, then the rest; inside
+	// each group the best release first, in the order the take would pick them.
 	rank := func(v string) int {
 		switch v {
 		case verdictTake:
 			return 0
-		case verdictTaken, verdictHad:
+		case verdictAlternative:
 			return 1
+		case verdictTaken, verdictHad:
+			return 2
 		}
-		return 2
+		return 3
 	}
 	sort.SliceStable(releases, func(i, j int) bool {
 		if a, b := rank(releases[i].Verdict), rank(releases[j].Verdict); a != b {
@@ -316,7 +411,14 @@ func (d *Daemon) handleUIWantedPreview(w http.ResponseWriter, r *http.Request) {
 	for v, n := range counts {
 		byVerdict = append(byVerdict, count{Verdict: v, Count: n})
 	}
-	sort.Slice(byVerdict, func(i, j int) bool { return byVerdict[i].Count > byVerdict[j].Count })
+	// What would be taken leads the badges, then its alternatives, then the
+	// other verdicts by how many releases they hold.
+	sort.Slice(byVerdict, func(i, j int) bool {
+		if a, b := rank(byVerdict[i].Verdict), rank(byVerdict[j].Verdict); a != b && (a < 2 || b < 2) {
+			return a < b
+		}
+		return byVerdict[i].Count > byVerdict[j].Count
+	})
 	takeSummary := ""
 	if entry.kind() != "movie" {
 		var takePacks []int
@@ -341,6 +443,8 @@ func (d *Daemon) handleUIWantedPreview(w http.ResponseWriter, r *http.Request) {
 		"releases": releases, "total": total, "counts": byVerdict,
 		"take": len(willTake), "take_episodes": takeSummary,
 		"had": len(taken) + len(inSession), "movie": entry.kind() == "movie",
+		// kind_hint names the other kind when the releases clearly belong to it.
+		"kind_hint": wantedKindHint(entry.kind(), matched, episodic),
 		// The action a release taken from here gets, and how the live search
 		// went (the page adds a release with the title's own category and path).
 		"category": entry.Category, "savepath": entry.SavePath,

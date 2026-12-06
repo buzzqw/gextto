@@ -158,7 +158,19 @@ serie vera.
 - La qualità di un titolo si sceglie **solo dal profilo**: la finestra ha un
   unico campo *Profilo di qualità* e sotto un collegamento **Crea o modifica i
   profili** che apre la scheda *Libreria* delle impostazioni. Senza profilo il
-  titolo accetta qualsiasi risoluzione.
+  titolo accetta qualsiasi risoluzione. Sotto il campo una riga spiega il profilo
+  scelto: un profilo è l'insieme delle qualità accettate, e tra le copie che
+  passano i filtri viene presa la migliore.
+- L'**anteprima** della finestra mostra cosa verrebbe preso: **una sola copia per
+  film o per episodio**, la migliore (sciame sano, poi qualità, poi
+  PROPER/REPACK, poi seed), come fa il download automatico. Le altre copie che
+  passano i filtri sono segnate *Un'altra copia è migliore*, con il motivo
+  (qualità più bassa, meno seeder…).
+- Se le release trovate non corrispondono al tipo scelto (un film cercato come
+  serie, senza numeri di episodio, o il contrario) la finestra lo dice e offre
+  **Passa a Film** o **Passa a Serie**. Per un titolo nuovo, categoria e cartella
+  sono quelle dell'ultimo titolo salvato dello stesso tipo, finché non scrivi le
+  tue.
 
 ![Episodi](screenshots/gx-core/it/wanted-episodes.png)
 

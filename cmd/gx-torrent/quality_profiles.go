@@ -321,7 +321,10 @@ func (d *Daemon) wantedProfileOptions(lang, selected string) string {
 		if strings.EqualFold(profile.Name, selected) {
 			mark = " selected"
 		}
-		b.WriteString(`<option value="` + html.EscapeString(profile.Name) + `"` + mark + `>` + html.EscapeString(profile.Name) + ` — ` + html.EscapeString(strings.Join(profile.Qualities, "/")) + `</option>`)
+		// data-qualities/data-cutoff let the dialog explain the chosen profile.
+		b.WriteString(`<option value="` + html.EscapeString(profile.Name) + `"` + mark +
+			` data-qualities="` + html.EscapeString(strings.Join(profile.Qualities, ", ")) + `"` +
+			` data-cutoff="` + html.EscapeString(profile.Cutoff) + `">` + html.EscapeString(profile.Name) + ` — ` + html.EscapeString(strings.Join(profile.Qualities, "/")) + `</option>`)
 	}
 	return b.String()
 }
