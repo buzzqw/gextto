@@ -152,9 +152,16 @@ serie vera.
   titolo rivendica. Le regole già salvate sono state disattivate una volta e la
   pagina lo dice, così puoi ricrearle come titoli o riattivarle.
 - **Episodi** apre la griglia per stagione, con lo stato di ogni episodio.
-- **Cerca**, nella finestra *Aggiungi titolo*, elenca sotto ogni nome le puntate
-  già in archivio con risoluzione e lingua: sceglierne una compila titolo e
-  lingua da quella release.
+- **Cerca**, nella finestra *Aggiungi titolo*, mostra i titoli trovati come
+  righe da scegliere, i più vicini a quello scritto per primi: ogni riga dice
+  quanti episodi ci sono in archivio, con qualità e lingue, e ha il pulsante
+  **Scegli**. Si vedono i primi cinque, gli altri con **Mostra altri titoli**;
+  scelto un titolo l'elenco si chiude su quello e **Cambia titolo** lo riapre.
+  Sotto **Episodi** ci sono le puntate già in archivio: sceglierne una compila
+  titolo e lingua da quella release.
+- La ricerca legge prima l'archivio; se non trova nessun titolo interroga da sola
+  anche gli indexer e lo dice. Quando i titoli ci sono ma nessuno nella lingua
+  scritta nel campo *Lingua*, il messaggio lo spiega.
 - La qualità di un titolo si sceglie **solo dal profilo**: la finestra ha un
   unico campo *Profilo di qualità* e sotto un collegamento **Crea o modifica i
   profili** che apre la scheda *Libreria* delle impostazioni. Senza profilo il

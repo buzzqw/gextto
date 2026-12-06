@@ -46,9 +46,25 @@
 .quick{display:flex;gap:6px;flex-wrap:wrap}
 .quick button{height:24px;padding:0 9px;font-size:12px;border-radius:99px}
 .quick button[aria-pressed="true"]{background:var(--accent-soft);color:var(--accent-soft-fg);border-color:transparent}
-.pickgroup{display:flex;flex-direction:column;gap:4px}
-.pickgroup .pickname{width:100%}
-.pickeps{display:flex;flex-wrap:wrap;gap:4px;padding:0 2px}
+#wanted-results{max-height:none;overflow:visible;gap:8px}
+.picklist{display:flex;flex-direction:column;gap:6px}
+.pickintro{margin:0;font-size:13px;color:var(--text)}
+.pickgroup{display:flex;flex-direction:column;gap:4px;border:1px solid var(--border);border-radius:10px;padding:4px;background:var(--surface)}
+.pickgroup.chosen{border-color:var(--accent)}
+.pick .pickgroup .pickname{width:100%;display:flex;align-items:center;gap:12px;border:0;background:transparent;min-height:44px}
+.pick .pickgroup .pickname:hover{background:var(--surface-2)}
+.pick .pickgroup .pickname[aria-pressed="true"]{background:var(--accent-soft);color:var(--accent-soft-fg)}
+.pickname .pn{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.pickname .pn b{font-weight:600}
+.pickname .pm{font-size:12px;font-weight:400;color:var(--muted)}
+.pickname[aria-pressed="true"] .pm{color:inherit}
+.pickname .pgo{flex:none;display:inline-flex;align-items:center;gap:4px;padding:4px 12px;border-radius:99px;background:var(--accent);color:var(--accent-fg);font-size:13px;font-weight:600}
+.pickname[aria-pressed="true"] .pgo{background:transparent;color:inherit;padding-right:0}
+.pickepdet{padding:0 8px 4px}
+.pickepdet summary{font-size:12px;color:var(--muted);cursor:pointer}
+.pickfoot{display:flex;gap:8px;flex-wrap:wrap}
+.pickfoot button{width:auto;margin:0}
+.pickeps{display:flex;flex-wrap:wrap;gap:4px;padding:6px 2px 0}
 .pick .pickeps .epchoice{height:24px;min-height:0;padding:0 8px;font-size:12px;border-radius:99px;margin:0;margin-left:0;font-weight:400}
 .pickeps .epchoice .q{color:var(--subtle);margin-left:5px}
 .pickeps .epchoice .l{color:var(--accent);margin-left:5px}
@@ -576,37 +592,97 @@ $('#wanted-ep-search').addEventListener('click',function(){
 // quality and the language from a release that exists, and everything stays
 // editable afterwards.
 function epLabel(ep){return 'S'+String(ep.season).padStart(2,'0')+(ep.pack?'':'E'+String(ep.episode).padStart(2,'0'));}
-function markPicked(box,seriesName){
-  $$('.pickname',box).forEach(function(x){x.setAttribute('aria-pressed',x.getAttribute('data-name')===seriesName?'true':'false');});
+function markPicked(box,seriesName,quiet){
+  // The chosen title stays, the others close: «Change title» opens them again.
+  var found=false;
+  $$('.pickgroup',box).forEach(function(g){
+    var on=g.dataset.name===seriesName;found=found||on;
+    g.classList.toggle('chosen',on);g.hidden=!on;
+    var b=$('.pickname',g);b.setAttribute('aria-pressed',on?'true':'false');
+    var go=$('.pgo',b);if(go)go.textContent=on?'✓ '+t('Chosen'):t('Choose');
+  });
+  if(!found)return;
+  var intro=$('#wanted-pick-intro',box),more=$('#wanted-pick-more',box),change=$('#wanted-pick-change',box);
+  if(intro)intro.hidden=true;if(more)more.hidden=true;if(change){change.hidden=false;}
+  var chosen=$('.pickgroup.chosen .pickname',box);if(chosen&&!quiet)chosen.focus();
 }
 function pickEpisode(box,series,ep){
   form.elements.name.value=series.name;markPicked(box,series.name);
   if(ep.language){$('#wanted-language').value=ep.language;syncLang();}
 }
+// The candidates are rows to choose from: each says what the archive holds of
+// it and carries a visible «Choose». The first few are shown, the rest behind
+// «Show more» (no scrolling box inside the scrolling dialog); once one is
+// chosen the list closes on it, with «Change title» to open it again.
+var pickShown=5;
+function pickMeta(s){
+  var eps=s.episodes||[],q={},l={};
+  eps.forEach(function(ep){if(ep.quality)q[ep.quality]=1;(ep.language||'').split(',').forEach(function(x){x=x.trim();if(x)l[x]=1;});});
+  var parts=[];
+  if(s.total)parts.push(s.total+' '+t('episodes in the archive'));
+  var qs=Object.keys(q),ls=Object.keys(l);
+  if(qs.length)parts.push(qs.join(', '));
+  if(ls.length)parts.push(ls.join(', '));
+  return parts.join(' · ');
+}
 function renderPicks(box,res,current){
   box.textContent='';
-  var series=(res.series&&res.series.length)?res.series:(res.names||[]).map(function(n){return {name:n};});
-  series.forEach(function(s){
-    var group=document.createElement('div');group.className='pickgroup';group.setAttribute('role','group');group.setAttribute('aria-label',s.name);
+  var series=(res.series&&res.series.length)?res.series.slice():(res.names||[]).map(function(n){return {name:n};});
+  if(!series.length)return;
+  // The closest names first: the exact title, then those that start with it.
+  var q=current.toLowerCase().trim();
+  var score=function(n){n=n.toLowerCase();return n===q?0:(n.indexOf(q)===0?1:2);};
+  series=series.map(function(s,i){return {s:s,i:i};}).sort(function(a,b){return score(a.s.name)-score(b.s.name)||a.i-b.i;}).map(function(x){return x.s;});
+  var intro=document.createElement('p');intro.className='pickintro';intro.id='wanted-pick-intro';
+  intro.textContent=t('Choose the right title: the name is filled in and the preview below shows what it would take.');
+  box.appendChild(intro);
+  var list=document.createElement('div');list.className='picklist';list.setAttribute('role','group');list.setAttribute('aria-labelledby','wanted-pick-intro');box.appendChild(list);
+  series.forEach(function(s,idx){
+    var group=document.createElement('div');group.className='pickgroup';group.dataset.name=s.name;
+    if(idx>=pickShown)group.hidden=true;
     var b=document.createElement('button');b.type='button';b.className='pickname';b.setAttribute('data-name',s.name);
-    b.setAttribute('aria-pressed',s.name===current?'true':'false');b.title=s.name;b.textContent=s.name;
+    b.setAttribute('aria-pressed','false');b.title=t('Use this title: the preview below shows what it would take');
+    var pn=document.createElement('span');pn.className='pn';
+    var nm=document.createElement('b');nm.textContent=s.name;pn.appendChild(nm);
+    var meta=pickMeta(s);if(meta){var pm=document.createElement('span');pm.className='pm';pm.textContent=meta;pn.appendChild(pm);}
+    b.appendChild(pn);
+    var go=document.createElement('span');go.className='pgo';go.textContent=t('Choose');b.appendChild(go);
     b.onclick=function(){form.elements.name.value=s.name;markPicked(box,s.name);};group.appendChild(b);
     if(s.episodes&&s.episodes.length){
+      var det=document.createElement('details');det.className='pickepdet';
+      var sum=document.createElement('summary');sum.textContent=t('Episodes');sum.title=t('Episodes in the archive: choose one to copy its language');det.appendChild(sum);
       var eps=document.createElement('div');eps.className='pickeps';
       s.episodes.forEach(function(ep){
         var eb=document.createElement('button');eb.type='button';eb.className='epchoice';
         eb.appendChild(document.createTextNode(epLabel(ep)));
-        if(ep.quality){var q=document.createElement('span');q.className='q';q.textContent=ep.quality;eb.appendChild(q);}
+        if(ep.quality){var qq=document.createElement('span');qq.className='q';qq.textContent=ep.quality;eb.appendChild(qq);}
         if(ep.language){var l=document.createElement('span');l.className='l';l.textContent=ep.language;eb.appendChild(l);}
         eb.title=(ep.title?ep.title+' · ':'')+t('Use this episode: the name and the language are filled from it');
         eb.onclick=function(){pickEpisode(box,s,ep);};eps.appendChild(eb);
       });
       var rest=(s.total||0)-s.episodes.length;
       if(rest>0){var more=document.createElement('span');more.className='pickmore';more.textContent='+'+rest;more.title=rest+' '+t('other episodes in the archive');eps.appendChild(more);}
-      group.appendChild(eps);
+      det.appendChild(eps);group.appendChild(det);
     }
-    box.appendChild(group);
+    list.appendChild(group);
   });
+  var foot=document.createElement('div');foot.className='pickfoot';box.appendChild(foot);
+  var hiddenCount=series.length-pickShown;
+  if(hiddenCount>0){
+    var showMore=document.createElement('button');showMore.type='button';showMore.className='sm';showMore.id='wanted-pick-more';
+    showMore.textContent=t('Show {n} more titles').replace('{n}',hiddenCount);
+    showMore.onclick=function(){$$('.pickgroup',box).forEach(function(g){g.hidden=false;});showMore.hidden=true;};
+    foot.appendChild(showMore);
+  }
+  var change=document.createElement('button');change.type='button';change.className='sm';change.id='wanted-pick-change';change.hidden=true;
+  change.textContent=t('Change title');change.title=t('Show every title found again, to choose another one');
+  change.onclick=function(){
+    $$('.pickgroup',box).forEach(function(g,i){g.hidden=i>=pickShown;});
+    if(showMore)showMore.hidden=false;intro.hidden=false;change.hidden=true;
+    var first=$('.pickgroup .pickname',box);if(first)first.focus();
+  };
+  foot.appendChild(change);
+  if(series.some(function(s){return s.name===current;}))markPicked(box,current,true);
 }
 function search(){
   var box=$('#wanted-results'),hint=$('#wanted-search-source'),name=form.elements.name.value.trim();
@@ -617,6 +693,8 @@ function search(){
     res=res||{};var names=res.names||[];
     var counts=t('Archive')+' '+(res.archive_hits||0)+' · '+t('Feed')+' '+(res.feed_hits||0)+' · '+t('Indexer')+' '+(res.indexer_hits||0);
     hint.textContent=(names.length?names.length+' '+t('titles found')+' · ':t('No results')+' · ')+counts+(res.indexer_error?' · '+t('Error')+': '+res.indexer_error:'')+(!res.indexers?' · '+t('No indexers configured'):'');
+    if(res.auto_live)hint.textContent+=' · '+t('The archive suggested no title, so the indexers were searched too.');
+    if(!names.length&&res.language_hidden)hint.textContent+=' · '+t('{n} titles match, but none has a release in the chosen language: empty the Language field to see them.').replace('{n}',res.language_hidden);
     renderPicks(box,res,name);
   }).catch(function(){hint.textContent=t('Error');});
 }

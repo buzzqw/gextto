@@ -26,6 +26,7 @@ import (
 	"unicode"
 
 	"github.com/buzzqw/gextto/internal/rss"
+	"github.com/buzzqw/gextto/internal/torznab"
 )
 
 // wantedEpisodeListMax bounds how many episodes the Have/Missing list of a
@@ -437,6 +438,12 @@ type wantedSearchResult struct {
 	FeedHits     int                  `json:"feed_hits"`
 	ArchiveHits  int                  `json:"archive_hits"`
 	IndexerError string               `json:"indexer_error,omitempty"`
+	// AutoLive is set when the indexers were asked because the archive and
+	// the feeds suggested no title.
+	AutoLive bool `json:"auto_live,omitempty"`
+	// LanguageHidden counts the titles that match but have no release in the
+	// language asked for.
+	LanguageHidden int `json:"language_hidden,omitempty"`
 }
 
 // wantedSearchEpisode is one episode of a suggested title already in the
@@ -566,59 +573,27 @@ func (d *Daemon) handleUIWantedSearch(w http.ResponseWriter, r *http.Request) {
 
 	// The archive is the search index: the feeds and the periodic indexer polls
 	// keep it full, so a search answers at once. The indexers are queried live
-	// only when explicitly asked (live=1), because that is the slow path.
+	// when asked (live=1), and by themselves when the archive and the feeds
+	// suggest no title: the first search must not come back empty only
+	// because nobody asked the indexers for this title yet.
 	live := strings.TrimSpace(r.URL.Query().Get("live")) == "1"
-
-	result := wantedSearchResult{Names: []string{}}
-	var items []rss.Item
 	indexers := d.indexers()
-	result.Indexers = len(indexers)
-	if live && result.Indexers > 0 {
-		found, errs := searchIndexersLanguage(ctx, indexers, query, strings.Join(langFilters, " "))
-		// Every failing indexer is reported, also when the others answered:
-		// a silent failure made a search look complete when it was not.
-		var failed []string
-		for _, err := range errs {
-			failed = append(failed, err.Error())
-		}
-		result.IndexerError = strings.Join(failed, "; ")
-		result.IndexerHits = len(found)
-		items = append(items, found...)
-		// The live results are archived too, so the next search reads them from
-		// the archive instead of asking the indexer again.
-		if len(found) > 0 {
-			if _, aerr := d.archive().record("search:"+strings.ToLower(query), found, time.Now()); aerr != nil {
-				logfError("wanted search %q: cannot archive the indexer results: %v", query, aerr)
-			}
-		}
+	// The feeds are fetched once: the automatic indexer pass reuses them.
+	feedItems := d.wantedRSSItems(ctx)
+	result, archiveEntries, terms := d.wantedSearchOnce(ctx, query, langFilters, qualityFilter, indexers, feedItems, live)
+	if len(result.Names) == 0 && !live && len(indexers) > 0 {
+		result, archiveEntries, terms = d.wantedSearchOnce(ctx, query, langFilters, qualityFilter, indexers, feedItems, true)
+		result.AutoLive = true
 	}
-	// A feed hands over its whole current content, not a search: only the items
-	// that match the query count as hits, otherwise the counter looks full
-	// while nothing relevant was found.
-	terms := strings.Fields(strings.ToLower(query))
-	for _, item := range d.wantedRSSItems(ctx) {
-		if titleHasAllTerms(strings.ToLower(item.Title), terms) {
-			result.FeedHits++
-			items = append(items, item)
+	if len(result.Names) == 0 && len(langFilters) > 0 {
+		// Say when the language is what hides the matches: the releases found
+		// carry the title but none of them the language asked for.
+		var items []rss.Item
+		for _, entry := range archiveEntries {
+			items = append(items, archiveItemToRSS(entry))
 		}
-	}
-	archiveEntries := d.archiveWantedEntries(query, wantedArchiveScan)
-	result.ArchiveHits = len(archiveEntries)
-	archiveItems := make([]rss.Item, 0, len(archiveEntries))
-	for _, entry := range archiveEntries {
-		archiveItems = append(archiveItems, archiveItemToRSS(entry))
-	}
-	items = append(items, archiveItems...)
-	result.Names = filterSuggestions(query, items, langFilters, qualityFilter, 20)
-	// Season packs ("Show S01", "Show Season 2") are series too, without an
-	// episode marker: their names join the list.
-	result.Names = mergeNames(result.Names, baseNameSuggestions(query, items, langFilters, qualityFilter, true), 20)
-	if len(result.Names) == 0 {
-		// Nothing looks like a series (a movie, a special): suggest the clean
-		// names of the matching releases, never a raw release title.
-		result.Names = baseNameSuggestions(query, items, langFilters, qualityFilter, false)
-		if len(result.Names) > 20 {
-			result.Names = result.Names[:20]
+		if names := baseNameSuggestions(query, items, nil, qualityFilter, false); len(names) > 0 {
+			result.LanguageHidden = len(names)
 		}
 	}
 	// Every suggested title also carries the episodes the archive already
@@ -1258,4 +1233,60 @@ func wantedKindDefaults(list []wantedEntry) map[string]string {
 		}
 	}
 	return out
+}
+
+// wantedSearchOnce is one pass of the add dialog's title search: the indexers
+// when live (their results are archived), the feeds, then the archive. It
+// returns the suggested names, the archive entries read and the query terms.
+// feedItems is the current content of the feeds, fetched by the caller.
+func (d *Daemon) wantedSearchOnce(ctx context.Context, query string, langFilters []string, qualityFilter string, indexers []torznab.Indexer, feedItems []rss.Item, live bool) (wantedSearchResult, []archiveEntry, []string) {
+	result := wantedSearchResult{Names: []string{}, Indexers: len(indexers)}
+	var items []rss.Item
+	if live && len(indexers) > 0 {
+		found, errs := searchIndexersLanguage(ctx, indexers, query, strings.Join(langFilters, " "))
+		// Every failing indexer is reported, also when the others answered:
+		// a silent failure made a search look complete when it was not.
+		var failed []string
+		for _, err := range errs {
+			failed = append(failed, err.Error())
+		}
+		result.IndexerError = strings.Join(failed, "; ")
+		result.IndexerHits = len(found)
+		items = append(items, found...)
+		// The live results are archived too, so the next search reads them from
+		// the archive instead of asking the indexer again.
+		if len(found) > 0 {
+			if _, aerr := d.archive().record("search:"+strings.ToLower(query), found, time.Now()); aerr != nil {
+				logfError("wanted search %q: cannot archive the indexer results: %v", query, aerr)
+			}
+		}
+	}
+	// A feed hands over its whole current content, not a search: only the items
+	// that match the query count as hits, otherwise the counter looks full
+	// while nothing relevant was found.
+	terms := strings.Fields(strings.ToLower(query))
+	for _, item := range feedItems {
+		if titleHasAllTerms(strings.ToLower(item.Title), terms) {
+			result.FeedHits++
+			items = append(items, item)
+		}
+	}
+	archiveEntries := d.archiveWantedEntries(query, wantedArchiveScan)
+	result.ArchiveHits = len(archiveEntries)
+	for _, entry := range archiveEntries {
+		items = append(items, archiveItemToRSS(entry))
+	}
+	result.Names = filterSuggestions(query, items, langFilters, qualityFilter, 20)
+	// Season packs ("Show S01", "Show Season 2") are series too, without an
+	// episode marker: their names join the list.
+	result.Names = mergeNames(result.Names, baseNameSuggestions(query, items, langFilters, qualityFilter, true), 20)
+	if len(result.Names) == 0 {
+		// Nothing looks like a series (a movie, a special): suggest the clean
+		// names of the matching releases, never a raw release title.
+		result.Names = baseNameSuggestions(query, items, langFilters, qualityFilter, false)
+		if len(result.Names) > 20 {
+			result.Names = result.Names[:20]
+		}
+	}
+	return result, archiveEntries, terms
 }

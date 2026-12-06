@@ -150,9 +150,16 @@ series.
   switched off once and the page says so, so you can recreate them as titles or
   re-enable them.
 - **Episodes** opens the per-season grid with the state of every episode.
-- **Search**, in the *Add title* dialog, lists under every name the episodes
-  already in the archive with their resolution and language: picking one fills
-  the title and the language from that release.
+- **Search**, in the *Add title* dialog, shows the titles found as rows to
+  choose from, the closest to what you typed first: each row says how many
+  episodes the archive holds, with qualities and languages, and has a
+  **Choose** button. The first five are shown, the others with **Show more
+  titles**; once a title is chosen the list closes on it and **Change title**
+  opens it again. Under **Episodes** are the episodes already in the archive:
+  picking one fills the title and the language from that release.
+- The search reads the archive first; when it finds no title it asks the
+  indexers by itself and says so. When titles match but none in the language
+  written in the *Language* field, the message explains it.
 - A title's quality is chosen **only through the profile**: the dialog has a
   single *Quality profile* field and, below it, a **Create or edit profiles**
   link that opens the *Library* tab of the settings. Without a profile the title

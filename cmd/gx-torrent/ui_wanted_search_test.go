@@ -424,3 +424,63 @@ func TestUIWantedSearchCapsTheEpisodesButKeepsTheTotal(t *testing.T) {
 		t.Fatalf("total=%d shown=%d, want 20 and %d", result.Series[0].Total, len(result.Series[0].Episodes), wantedSearchEpisodesMax)
 	}
 }
+
+// TestUIWantedSearchAsksTheIndexersWhenTheArchiveHasNothing: the first search
+// of a title nobody searched before must not come back empty only because it
+// read the archive: with no suggestion from the archive and the feeds, the
+// indexers are asked by themselves, and the answer says so.
+func TestUIWantedSearchAsksTheIndexersWhenTheArchiveHasNothing(t *testing.T) {
+	var queries []string
+	indexer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if q := r.URL.Query().Get("q"); q != "" { // not the capabilities probe
+			queries = append(queries, q)
+		}
+		w.Header().Set("Content-Type", "application/xml")
+		_, _ = w.Write([]byte(wantedIndexerFeed))
+	}))
+	defer indexer.Close()
+
+	d := feedDaemon(t, "")
+	d.opts.Settings.Set(indexersSettingKey, `[{"name":"fake","url":"`+indexer.URL+`","apikey":"k"}]`)
+	// The archive holds the title, but only in English.
+	if _, err := d.archive().record("feedA", []rss.Item{{
+		Title:  "The Mandalorian 2019 1080p ENG WEB-DL",
+		Magnet: "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567",
+	}}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(d.routes())
+	defer srv.Close()
+
+	resp, err := http.Get(srv.URL + "/ui/wanted-search?q=mandalorian")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var result wantedSearchResult
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if len(queries) != 0 || result.AutoLive {
+		t.Fatalf("the archive suggested a title, yet the indexers were asked: %v %+v", queries, result)
+	}
+
+	// With the Italian language the English copy suggests nothing: the
+	// indexers are asked, and their answer (no language marker either) still
+	// leaves nothing, so the page is told the language hides the matches.
+	resp2, err := http.Get(srv.URL + "/ui/wanted-search?q=mandalorian&language=ita")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp2.Body.Close()
+	result = wantedSearchResult{}
+	if err := json.NewDecoder(resp2.Body).Decode(&result); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if len(queries) != 1 || !result.AutoLive || result.IndexerHits == 0 {
+		t.Fatalf("the indexers were not asked by themselves: queries %v, result %+v", queries, result)
+	}
+	if len(result.Names) != 0 || result.LanguageHidden == 0 {
+		t.Fatalf("names %v, language hidden %d: want none and a count of the hidden titles", result.Names, result.LanguageHidden)
+	}
+}
