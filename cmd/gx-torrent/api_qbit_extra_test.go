@@ -79,6 +79,42 @@ func TestQbitMatchFilter(t *testing.T) {
 	}
 }
 
+// TestQbitSortAcceptsEveryTorrentField: the sort parameter takes any field
+// name of the torrent object, as qBittorrent's WebUI and the clients built on
+// its API do; a key the daemon did not know left the list in its previous
+// order without saying so.
+func TestQbitSortAcceptsEveryTorrentField(t *testing.T) {
+	low := qbitTorrent{Hash: "a", Name: "a", Tags: "a", Tracker: "a", SavePath: "a", DownloadPath: "a", ContentPath: "a", MagnetURI: "a"}
+	high := qbitTorrent{
+		Hash: "b", Name: "b", Tags: "b", Tracker: "b", SavePath: "b", DownloadPath: "b", ContentPath: "b", MagnetURI: "b",
+		Priority: 2, DLimit: 2, ULimit: 2, Completed: 2, LastActivity: 2, SeenComplete: 2,
+		MaxSeedingTime: 2, SeedingTimeLimit: 2, InactiveTimeLimit: 2,
+		NumComplete: 2, NumIncomplete: 2, TotalWasted: 2, TrackersCount: 2,
+		DownloadedSession: 2, UploadedSession: 2,
+		Availability: 2, MaxRatio: 2, RatioLimit: 2,
+		SeqDL: true, FLPiecePrio: true, ForceStart: true, AutoTMM: true, SuperSeeding: true,
+	}
+	keys := []string{
+		"name", "tags", "tracker", "save_path", "download_path", "content_path", "magnet_uri",
+		"hash", "infohash_v1", "priority", "dl_limit", "up_limit", "completed", "last_activity",
+		"seen_complete", "max_seeding_time", "seeding_time_limit", "inactive_seeding_time_limit",
+		"num_complete", "num_incomplete", "total_wasted", "trackers_count",
+		"downloaded_session", "uploaded_session", "availability", "max_ratio", "ratio_limit",
+		"seq_dl", "f_l_piece_prio", "force_start", "auto_tmm", "super_seeding",
+	}
+	for _, key := range keys {
+		list := []qbitTorrent{high, low}
+		qbitSortTorrents(list, key, false)
+		if list[0].Hash != "a" {
+			t.Errorf("ascending sort by %q put %q first", key, list[0].Hash)
+		}
+		qbitSortTorrents(list, key, true)
+		if list[0].Hash != "b" {
+			t.Errorf("reverse sort by %q put %q first", key, list[0].Hash)
+		}
+	}
+}
+
 func TestQbitSortAndPage(t *testing.T) {
 	list := []qbitTorrent{{Name: "b", TotalSize: 2}, {Name: "a", TotalSize: 3}, {Name: "c", TotalSize: 1}}
 	qbitSortTorrents(list, "name", false)

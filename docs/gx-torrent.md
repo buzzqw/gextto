@@ -840,7 +840,9 @@ the actual payload path for Original, Subfolder and NoSubfolder layouts.
 
 The **read side** also covers what the WebUI alternatives and the mobile apps
 need: `torrents/info` accepts the `filter`, `category`, `tag`, `sort`,
-`reverse`, `limit`, `offset` and `hashes` parameters and carries the richer
+`reverse`, `limit`, `offset` and `hashes` parameters — `sort` takes any field
+name of the torrent object (the text ones are compared case-insensitively) —
+and carries the richer
 fields (`tracker`, `completed`, `dl_limit`/`up_limit`, `seeding_time`,
 `time_active`, `num_complete`/`num_incomplete`, `availability`,
 `downloaded_session`/`uploaded_session`, `total_wasted`) with the fuller

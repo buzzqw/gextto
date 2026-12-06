@@ -451,8 +451,66 @@ func qbitSortTorrents(list []qbitTorrent, key string, reverse bool) {
 			return a.State < b.State
 		case "category":
 			return a.Category < b.Category
-		case "hash":
+		case "tags":
+			return strings.ToLower(a.Tags) < strings.ToLower(b.Tags)
+		case "tracker":
+			return strings.ToLower(a.Tracker) < strings.ToLower(b.Tracker)
+		case "save_path":
+			return strings.ToLower(a.SavePath) < strings.ToLower(b.SavePath)
+		case "download_path":
+			return strings.ToLower(a.DownloadPath) < strings.ToLower(b.DownloadPath)
+		case "content_path":
+			return strings.ToLower(a.ContentPath) < strings.ToLower(b.ContentPath)
+		case "magnet_uri":
+			return strings.ToLower(a.MagnetURI) < strings.ToLower(b.MagnetURI)
+		case "hash", "infohash_v1":
 			return a.Hash < b.Hash
+		case "priority":
+			return a.Priority < b.Priority
+		case "dl_limit":
+			return a.DLimit < b.DLimit
+		case "up_limit":
+			return a.ULimit < b.ULimit
+		case "completed":
+			return a.Completed < b.Completed
+		case "last_activity":
+			return a.LastActivity < b.LastActivity
+		case "seen_complete":
+			return a.SeenComplete < b.SeenComplete
+		case "max_seeding_time":
+			return a.MaxSeedingTime < b.MaxSeedingTime
+		case "seeding_time_limit":
+			return a.SeedingTimeLimit < b.SeedingTimeLimit
+		case "inactive_seeding_time_limit":
+			return a.InactiveTimeLimit < b.InactiveTimeLimit
+		case "num_complete":
+			return a.NumComplete < b.NumComplete
+		case "num_incomplete":
+			return a.NumIncomplete < b.NumIncomplete
+		case "total_wasted":
+			return a.TotalWasted < b.TotalWasted
+		case "trackers_count":
+			return a.TrackersCount < b.TrackersCount
+		case "downloaded_session":
+			return a.DownloadedSession < b.DownloadedSession
+		case "uploaded_session":
+			return a.UploadedSession < b.UploadedSession
+		case "availability":
+			return a.Availability < b.Availability
+		case "max_ratio":
+			return a.MaxRatio < b.MaxRatio
+		case "ratio_limit":
+			return a.RatioLimit < b.RatioLimit
+		case "seq_dl":
+			return !a.SeqDL && b.SeqDL
+		case "f_l_piece_prio":
+			return !a.FLPiecePrio && b.FLPiecePrio
+		case "force_start":
+			return !a.ForceStart && b.ForceStart
+		case "auto_tmm":
+			return !a.AutoTMM && b.AutoTMM
+		case "super_seeding":
+			return !a.SuperSeeding && b.SuperSeeding
 		case "time_active":
 			return a.TimeActive < b.TimeActive
 		case "seeding_time":
