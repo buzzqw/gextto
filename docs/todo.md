@@ -18,7 +18,7 @@ here.
 The four sections are the triage: **Now** (clear value, low cost), **Measure**
 (clear value, but a number or a refactor comes first), **Plan** (medium value: a
 product decision or a UX improvement), **Later** (foundations and large
-features). 10 + 17 + 13 + 9 = 49 items.
+features). 10 + 17 + 14 + 9 = 50 items.
 
 ## Now
 
@@ -68,6 +68,7 @@ features). 10 + 17 + 13 + 9 = 49 items.
 - **gx-torrent daemon — inspect and scrape block the request**: the peers tab does a settings read, a lock and a GeoIP lookup per peer, and a scrape holds the HTTP handler for up to 30 seconds. Gate: resolve the GeoIP source once per request and put scrapes behind a bounded worker with a short timeout.
 - **gx-torrent daemon — torrent creation is synchronous**: the REST handler hashes the whole path inline while the compatible API already uses a bounded worker. Gate: route both through the same worker and measure a large folder.
 - **gx-torrent daemon — wanted page rescans sessions per title**: the page compiles a regex per call, copies every view and copies both ledger maps for each title, and the poll repeats it. Gate: build one name-to-episode index per cycle and query the ledger by key.
+- **gx-torrent — «copy magnet» builds a v1 link for a v2-only torrent**: the torrent panel and the compatible API's `magnet_uri` rebuild `xt=urn:btih:<hash>` from the view hash, which for a v2-only torrent is the truncated SHA-256, so the copied link points at no torrent; the engine's own `Magnet()` knows the version and refuses a private torrent. Gate: carry the engine's magnet (or the full v2 digest) into the view and use it, keeping the private refusal.
 
 ## Later
 
