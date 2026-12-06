@@ -822,7 +822,7 @@ function findCard(s,key){
   var acts=el('div','facts');
   var main=el('button','primary sm');main.type='button';main.disabled=true;main.textContent=kind==='movie'?t('Download'):t('Follow');
   var opts=el('button','sm');opts.type='button';opts.textContent=t('Options…');
-  opts.title=t('Choose seasons, quality, subtitles and folder before saving');opts.setAttribute('aria-label',t('Options…')+' '+s.name);
+  opts.title=kind==='movie'?t('Opens every setting before saving: language, quality profile, subtitles, words to leave out, category and folder'):t('Opens every setting before saving: seasons, language, quality profile, subtitles, words to leave out, episode filter, category and folder');opts.setAttribute('aria-label',t('Options…')+' '+s.name);
   opts.onclick=function(){openEditor({name:s.name,kind:kind,language:findLang.value,category:kindDefault(kind,'Category'),savepath:kindDefault(kind,'Savepath'),profile:kindDefault(kind,'Profile')});};
   acts.appendChild(main);acts.appendChild(opts);li.appendChild(acts);
   li._main=main;li._s=s;
@@ -882,7 +882,7 @@ function seriesConfirm(li,res){
   var acts=el('div','facts'),ok=el('button','primary sm',t('Confirm and follow'));ok.type='button';
   ok.title=t('Saves the series: the episodes listed start now, new ones are taken as they appear');
   ok.onclick=function(){saveFound(s.name,'series',ok);};
-  var opts=el('button','sm',t('Options…'));opts.type='button';opts.title=t('Choose seasons, quality, subtitles and folder before saving');
+  var opts=el('button','sm',t('Options…'));opts.type='button';opts.title=t('Opens every setting before saving: seasons, language, quality profile, subtitles, words to leave out, episode filter, category and folder');
   opts.onclick=function(){openEditor({name:s.name,kind:'series',language:findLang.value,category:kindDefault('series','Category'),savepath:kindDefault('series','Savepath'),profile:kindDefault('series','Profile')});};
   var no=el('button','sm ghost',t('Cancel'));no.type='button';no.title=t('Closes the summary without saving');
   no.onclick=function(){box.hidden=true;li.classList.remove('open');li._main.focus();};

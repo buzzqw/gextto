@@ -175,8 +175,8 @@ series.
   **Cancel** closes the summary.
 - A title saved from a card takes category, folder, quality profile and
   subtitles from the last title of the same kind. **Options…** opens the full
-  dialog instead, before saving: seasons, quality, subtitles, folder,
-  exclusions. The same dialog opens with **Edit** on a title you follow.
+  dialog instead, before saving: language, seasons, quality profile,
+  subtitles, words to leave out, episode filter, category and folder. The same dialog opens with **Edit** on a title you follow.
 - The search reads the archive at once and asks the indexers meanwhile: the
   titles they find join the cards as they arrive, and the line above the cards
   says so. Titles you already follow are not repeated among the cards: the same
