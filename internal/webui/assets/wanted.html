@@ -48,6 +48,12 @@
 .quick button[aria-pressed="true"]{background:var(--accent-soft);color:var(--accent-soft-fg);border-color:transparent}
 #wanted-results{max-height:none;overflow:visible;gap:8px}
 .picklist{display:flex;flex-direction:column;gap:6px}
+.steps{display:flex;gap:6px;list-style:none;margin:0 0 4px;padding:0;counter-reset:st}
+.steps li{flex:1;display:flex;align-items:center;gap:6px;padding:6px 10px;border-radius:8px;background:var(--surface-2);color:var(--muted);font-size:13px;counter-increment:st}
+.steps li::before{content:counter(st);display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;border:1px solid currentColor;font-size:12px}
+.steps li[aria-current="step"]{background:var(--accent-soft);color:var(--accent-soft-fg);font-weight:600}
+.steps li.done{color:var(--text)}
+#wanted-form.wizard #wanted-search{display:none}
 .pickintro{margin:0;font-size:13px;color:var(--text)}
 .pickgroup{display:flex;flex-direction:column;gap:4px;border:1px solid var(--border);border-radius:10px;padding:4px;background:var(--surface)}
 .pickgroup.chosen{border-color:var(--accent)}
@@ -185,13 +191,15 @@ details.hint summary{cursor:pointer}
     <input type="hidden" name="op" value="add"><input type="hidden" name="index" id="wanted-index">
     <div class="dlg-head"><h2 id="dlg-wanted-title">{{tr "Add title"}}</h2><button type="button" class="ghost icon" data-close aria-label="{{tr "Close"}}"><svg class="i"><use href="/assets/icons.svg#i-x"/></svg></button></div>
     <div class="dlg-body">
-      <div class="fsec">
+      <ol class="steps" id="wanted-steps" aria-label="{{tr "Steps"}}" hidden>
+        <li data-for="1">{{tr "Title"}}</li><li data-for="2">{{tr "Exact title"}}</li><li data-for="3">{{tr "What to take"}}</li>
+      </ol>
+      <div class="fsec" data-step="1">
         <h3>{{tr "1 · What do you want?"}}</h3>
         <div class="seg" role="radiogroup" aria-label="{{tr "Type"}}">
           <label title="{{tr "A TV series: missing episodes are tracked"}}"><input type="radio" name="kind" value="series" checked><svg class="i"><use href="/assets/icons.svg#i-tv"/></svg> {{tr "Series"}}</label>
           <label title="{{tr "A movie: one release is taken"}}"><input type="radio" name="kind" value="movie"><svg class="i"><use href="/assets/icons.svg#i-film"/></svg> {{tr "Movie"}}</label>
         </div>
-        <div class="notice warn" id="wanted-kind-hint" role="status" aria-live="polite" hidden><span id="wanted-kind-hint-text"></span> <button type="button" class="sm" id="wanted-kind-switch"></button></div>
         <label class="field">{{tr "Title"}}
           <div class="searchrow">
             <input type="text" name="name" id="wanted-name" list="series-list" placeholder="{{tr "Title"}}" autocomplete="off" required aria-describedby="wanted-regex-hint" title="{{tr "Series or movie title to search for"}}">
@@ -200,12 +208,27 @@ details.hint summary{cursor:pointer}
         </label>
         <datalist id="series-list"></datalist>
         <details class="hint" id="wanted-regex-hint"><summary>{{tr "Advanced: match the title with a regular expression"}}</summary>{{tr "Write the title between slashes, e.g. /my.?show/ or /^the show/ (case-insensitive). The release must match the expression instead of the plain words."}}</details>
+        <label class="field">{{tr "Language"}}<input type="text" name="language" id="wanted-language" placeholder="ita" autocomplete="off" title="{{tr "Required language terms (e.g. ita, eng)"}}">
+            <span class="quick" role="group" aria-label="{{tr "Common languages"}}"><button type="button" data-lang="ita" aria-pressed="false" title="{{tr "Italian releases"}}">ita</button><button type="button" data-lang="eng" aria-pressed="false" title="{{tr "English releases"}}">eng</button></span>
+        </label>
         <label class="chk"><input type="checkbox" id="wanted-live" title="{{tr "Also query the configured indexers live (slow); for a title not yet in the archive"}}"> {{tr "Search indexers too"}}</label>
+      </div>
+      <div class="fsec" data-step="2">
+        <h3>{{tr "2 · Which title is it?"}}</h3>
         <p class="hint" id="wanted-search-source" aria-live="polite">{{tr "Search to see how the title is named in the feeds and pick the right one."}}</p>
         <div class="pick" id="wanted-results" aria-live="polite"></div>
+        <p class="m-0"><button type="button" class="sm" id="wanted-use-typed" hidden></button></p>
       </div>
+      <div class="fsec" data-step="3" id="wanted-preview-sec">
+        <h3 id="wanted-preview-title" tabindex="-1">{{tr "3 · What would be taken now"}}</h3>
+        <div class="notice warn" id="wanted-kind-hint" role="status" aria-live="polite" hidden><span id="wanted-kind-hint-text"></span> <button type="button" class="sm" id="wanted-kind-switch"></button></div>
+        <p class="hint" id="wanted-preview-sum" role="status" aria-live="polite">{{tr "Type a title to see which releases in the archive it would take, and why the others are left out."}}</p>
+        <div class="vcounts" id="wanted-preview-counts"></div>
+        <div class="preview relview" id="wanted-preview-list" tabindex="0" role="region" aria-label="{{tr "Releases"}}"></div>
+      </div>
+      <details class="more" data-step="3" id="wanted-settings">
+        <summary>{{tr "Other settings: quality, subtitles, category and folder"}}</summary>
       <div class="fsec">
-        <h3>{{tr "2 · How should it be downloaded?"}}</h3>
         <div class="fgrid">
           <div class="field span2" id="seasons-field"><span>{{tr "Seasons"}}</span>
             <div class="season-range">
@@ -215,9 +238,6 @@ details.hint summary{cursor:pointer}
             </div>
             <span class="hint" id="wanted-seasons-hint">{{tr "All seasons"}}</span>
           </div>
-          <label class="field">{{tr "Language"}}<input type="text" name="language" id="wanted-language" placeholder="ita" autocomplete="off" title="{{tr "Required language terms (e.g. ita, eng)"}}">
-            <span class="quick" role="group" aria-label="{{tr "Common languages"}}"><button type="button" data-lang="ita" aria-pressed="false" title="{{tr "Italian releases"}}">ita</button><button type="button" data-lang="eng" aria-pressed="false" title="{{tr "English releases"}}">eng</button></span>
-          </label>
           <input type="hidden" name="quality" id="wanted-quality" value="">
           <div class="field"><label for="wanted-profile">{{tr "Quality profile"}}</label><select name="profile" id="wanted-profile" title="{{tr "Quality profile for this title: it decides the accepted qualities and the upgrade cutoff"}}">{{.PROFILE_OPTIONS}}</select>
             <span class="hint" id="wanted-profile-hint" aria-live="polite"></span>
@@ -239,12 +259,7 @@ details.hint summary{cursor:pointer}
         </div>
         <div class="checks"><label class="chk"><input type="checkbox" name="paused" value="1" title="{{tr "Do not search for this title until it is resumed; what was found stays"}}"> {{tr "Do not monitor this title"}}</label></div>
       </details>
-      <div class="fsec" id="wanted-preview-sec">
-        <h3>{{tr "3 · What would be taken now"}}</h3>
-        <p class="hint" id="wanted-preview-sum" role="status" aria-live="polite">{{tr "Type a title to see which releases in the archive it would take, and why the others are left out."}}</p>
-        <div class="vcounts" id="wanted-preview-counts"></div>
-        <div class="preview relview" id="wanted-preview-list" tabindex="0" role="region" aria-label="{{tr "Releases"}}"></div>
-      </div>
+      </details>
       <details class="more" id="wanted-episodes-mgr" hidden>
         <summary>{{tr "Episodes"}}</summary>
         <p class="hint">{{tr "Mark what you already have and what is missing; missing episodes are searched again."}}</p>
@@ -261,6 +276,8 @@ details.hint summary{cursor:pointer}
     </div>
     <div class="dlg-foot">
       <button type="button" data-close title="{{tr "Close without saving"}}">{{tr "Cancel"}}</button>
+      <button type="button" id="wanted-back" hidden>‹ {{tr "Back"}}</button>
+      <button type="button" class="primary" id="wanted-next" hidden>{{tr "Continue"}} ›</button>
       <button type="submit" class="primary" id="wanted-submit" title="{{tr "Add the title to the list"}}">{{tr "Add title"}}</button>
     </div>
   </form>
@@ -405,7 +422,7 @@ function syncKind(){
 }
 $$('input[name=kind]',form).forEach(function(r){r.addEventListener('change',function(){syncKind();
   // The search follows the kind: results already shown are asked again.
-  if($('#wanted-results').children.length)search();});});
+  if($('#wanted-results').children.length&&(!wizard.on||wizard.step>1))search();});});
 ['category','savepath'].forEach(function(n){form.elements[n].addEventListener('input',function(){this.dataset.auto='';});});
 
 // The kind hint: when the releases found clearly belong to the other kind,
@@ -485,6 +502,45 @@ $$('[data-sub]').forEach(function(b){b.addEventListener('click',function(){var i
 $('#wanted-subtitles').addEventListener('input',syncSub);
 
 $('#wanted-name').addEventListener('input',function(){pickPending=false;});
+
+// The add dialog is a guided procedure: 1 the title as you know it, 2 the
+// exact title among those found (skipped when only one is found), 3 what
+// would be taken, with the other settings closed below. Editing a saved
+// title shows every part at once.
+var wizard={on:false,step:1,skipped2:false};
+function goStep(n){
+  wizard.step=n;
+  $$('[data-step]',form).forEach(function(el){el.hidden=wizard.on&&Number(el.getAttribute('data-step'))!==n;});
+  $$('#wanted-steps li').forEach(function(li){var k=Number(li.getAttribute('data-for'));
+    if(k===n)li.setAttribute('aria-current','step');else li.removeAttribute('aria-current');li.classList.toggle('done',k<n);});
+  $('#wanted-back').hidden=!wizard.on||n===1;
+  $('#wanted-next').hidden=!wizard.on||n!==1;
+  $('#wanted-submit').hidden=wizard.on&&n!==3;
+  if(!wizard.on)return;
+  if(n===1)form.elements.name.focus();
+  if(n===2){var first=$('#wanted-results .pickgroup:not([hidden]) .pickname')||$('#wanted-use-typed');if(first&&!first.hidden)first.focus();}
+  if(n===3){pickPending=false;previewWanted();$('#wanted-preview-title').focus();}
+}
+function wizardNext(){
+  var name=form.elements.name.value.trim();
+  if(name.length<2){form.elements.name.focus();toast(t('type at least two characters'),true);return;}
+  $('#wanted-results').textContent='';goStep(2);search();
+}
+function wizardAfterSearch(box,name){
+  var cands=$$('.pickgroup',box);
+  var use=$('#wanted-use-typed');
+  use.textContent=cands.length?t('None of these: use «{q}» as written').replace('{q}',name):t('Use «{q}» as written').replace('{q}',name);
+  use.hidden=false;
+  if(cands.length===1){
+    // One title found: nothing to choose, straight to what it would take.
+    form.elements.name.value=cands[0].dataset.name;markPicked(box,cands[0].dataset.name,true);
+    wizard.skipped2=true;goStep(3);return;
+  }
+  wizard.skipped2=false;goStep(2);
+}
+$('#wanted-next').addEventListener('click',wizardNext);
+$('#wanted-back').addEventListener('click',function(){goStep(wizard.step===3&&!wizard.skipped2?2:1);});
+$('#wanted-use-typed').addEventListener('click',function(){pickPending=false;wizard.skipped2=false;goStep(3);});
 function openEditor(data,index){
   pickPending=false;form.reset();$('#wanted-index').value=index===undefined?'':index;$('#wanted-results').textContent='';
   form.elements.category.dataset.auto='';form.elements.savepath.dataset.auto='';$('#wanted-kind-hint').hidden=true;
@@ -508,7 +564,11 @@ function openEditor(data,index){
   if(editing&&(data.kind||'series')!=='movie'){mgr.hidden=false;mgr.open=true;loadEpisodes(index);}
   else{mgr.hidden=true;mgr.open=false;currentIndex=null;$('#wanted-episodes-body').textContent='';}
   $('#dlg-wanted-title').textContent=editing?t('Edit title'):t('Add title');$('#wanted-submit').textContent=editing?t('Save title'):t('Add title');
-  syncKind();syncProfile();syncLang();syncSub();openDialog(dlg);form.elements.name.focus();previewWanted();
+  wizard.on=!editing;form.classList.toggle('wizard',wizard.on);
+  $('#wanted-steps').hidden=!wizard.on;$('#wanted-use-typed').hidden=true;
+  $('#wanted-settings').open=editing;
+  syncKind();syncProfile();syncLang();syncSub();openDialog(dlg);goStep(1);form.elements.name.focus();
+  if(editing)previewWanted();
 }
 $('#add-wanted').addEventListener('click',function(){openEditor(null);});
 $$('[data-wanted-edit]').forEach(function(btn){btn.addEventListener('click',function(){var d={};['name','kind','seasons','language','subtitles','quality','profile','exclude','episode','category','savepath','paused'].forEach(function(k){d[k]=btn.getAttribute('data-'+k)||'';});openEditor(d,btn.getAttribute('data-index'));});});
@@ -617,7 +677,8 @@ function markPicked(box,seriesName,quiet){
   pickPending=false;
   var intro=$('#wanted-pick-intro',box),more=$('#wanted-pick-more',box),change=$('#wanted-pick-change',box);
   if(intro)intro.hidden=true;if(more)more.hidden=true;if(change){change.hidden=false;}
-  var chosen=$('.pickgroup.chosen .pickname',box);if(chosen&&!quiet)chosen.focus();
+  var chosen=$('.pickgroup.chosen .pickname',box);
+  if(!quiet){if(wizard.on)goStep(3);else if(chosen)chosen.focus();}
 }
 function pickEpisode(box,series,ep){
   form.elements.name.value=series.name;markPicked(box,series.name);
@@ -649,14 +710,14 @@ function renderPicks(box,res,current){
   var score=function(n){n=n.toLowerCase();return n===q?0:(n.indexOf(q)===0?1:2);};
   series=series.map(function(s,i){return {s:s,i:i};}).sort(function(a,b){return score(a.s.name)-score(b.s.name)||a.i-b.i;}).map(function(x){return x.s;});
   var intro=document.createElement('p');intro.className='pickintro';intro.id='wanted-pick-intro';
-  intro.textContent=t('Choose the right title: the name is filled in and the preview below shows what it would take.');
+  intro.textContent=wizard.on?t('Choose the right title: the next step shows which copy it would take.'):t('Choose the right title: the name is filled in and the preview below shows what it would take.');
   box.appendChild(intro);
   var list=document.createElement('div');list.className='picklist';list.setAttribute('role','group');list.setAttribute('aria-labelledby','wanted-pick-intro');box.appendChild(list);
   series.forEach(function(s,idx){
     var group=document.createElement('div');group.className='pickgroup';group.dataset.name=s.name;
     if(idx>=pickShown)group.hidden=true;
     var b=document.createElement('button');b.type='button';b.className='pickname';b.setAttribute('data-name',s.name);
-    b.setAttribute('aria-pressed','false');b.title=t('Use this title: the preview below shows what it would take');
+    b.setAttribute('aria-pressed','false');b.title=wizard.on?t('Use this title and go on to the copy it would take'):t('Use this title: the preview below shows what it would take');
     var pn=document.createElement('span');pn.className='pn';
     var nm=document.createElement('b');nm.textContent=s.name;pn.appendChild(nm);
     var meta=pickMeta(s);if(meta){var pm=document.createElement('span');pm.className='pm';pm.textContent=meta;pn.appendChild(pm);}
@@ -712,11 +773,16 @@ function search(){
     if(res.auto_live)hint.textContent+=' · '+t('The archive suggested no title, so the indexers were searched too.');
     if(!names.length&&res.language_hidden)hint.textContent+=' · '+t('{n} titles match, but none has a release in the chosen language: empty the Language field to see them.').replace('{n}',res.language_hidden);
     renderPicks(box,res,name);
-    pickPending=!!(box.querySelector('.pickgroup')&&!box.querySelector('.pickgroup.chosen'));previewWanted();
+    pickPending=!!(box.querySelector('.pickgroup')&&!box.querySelector('.pickgroup.chosen'));
+    if(wizard.on)wizardAfterSearch(box,name);else previewWanted();
   }).catch(function(){hint.textContent=t('Error');});
 }
 $('#wanted-search').addEventListener('click',search);
-form.elements.name.addEventListener('keydown',function(e){if(e.key==='Enter'&&!e.isComposing&&$('#wanted-results').children.length===0){e.preventDefault();search();}});
+form.elements.name.addEventListener('keydown',function(e){
+  if(e.key!=='Enter'||e.isComposing)return;
+  if(wizard.on){e.preventDefault();if(wizard.step===1)wizardNext();return;}
+  if($('#wanted-results').children.length===0){e.preventDefault();search();}
+});
 
 // What the title would take: asked while the fields change (debounced), and
 // per row from the Releases button. Every release carries its verdict.
@@ -761,7 +827,9 @@ function releaseRow(it,res,reload,lead){
   var other=it.verdict!=='Taken'&&it.verdict!=='Already in the client';
   if(it.download&&(it.take||(saved&&other))){
     var add=document.createElement('button');add.type='button';add.className=it.take?'sm':'sm ghost';
-    add.textContent=it.take?t('Add'):t('Add anyway');
+    // In the add dialog the title is not saved yet: the button downloads
+    // this one copy now, which «Add title» does not say on its own.
+    add.textContent=it.take?((res.index===undefined||res.index<0)?t('Download this copy now'):t('Add')):t('Add anyway');
     add.title=it.take?t('Add this release now, before the next automatic check'):t('Add this release even though the title would not take it: you choose it, the filters do not decide');
     add.onclick=function(){addRelease(it,add,res,reload);};r.appendChild(add);
   }
@@ -871,7 +939,7 @@ function applyWantedView(){
 }
 $('#wanted-filter-add').addEventListener('click',function(){
   var q=$('#wanted-filter').value.trim();
-  openEditor(null);form.elements.name.value=q;search();
+  openEditor(null);form.elements.name.value=q;wizardNext();
 });
 $('#wanted-filter').addEventListener('input',applyWantedView);
 $('#wanted-sort').addEventListener('change',applyWantedView);

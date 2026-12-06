@@ -157,7 +157,16 @@ serie vera.
   titolo rivendica. Le regole già salvate sono state disattivate una volta e la
   pagina lo dice, così puoi ricrearle come titoli o riattivarle.
 - **Episodi** apre la griglia per stagione, con lo stato di ogni episodio.
-- **Cerca**, nella finestra *Aggiungi titolo*, mostra i titoli trovati come
+- **Aggiungi titolo** è una procedura guidata in tre passi: **1 · Titolo**
+  (serie o film, il titolo come lo conosci, la lingua; **Avanti** cerca),
+  **2 · Titolo esatto** (scegli tra i titoli trovati; il passo viene saltato se
+  ne esiste uno solo, e «Nessuno di questi» usa il titolo come l'hai scritto),
+  **3 · Cosa prendere** (la copia che verrebbe presa, con le altre impostazioni
+  chiuse sotto). **Indietro** torna al passo precedente. In quel passo **Scarica
+  subito questa copia** scarica solo quella release, mentre **Aggiungi titolo**
+  salva il titolo e lo segue. Modificando un titolo già salvato la finestra
+  mostra tutto insieme.
+- La ricerca, nella finestra *Aggiungi titolo*, mostra i titoli trovati come
   righe da scegliere, i più vicini a quello scritto per primi: ogni riga dice
   quanti episodi ci sono in archivio, con qualità e lingue, e ha il pulsante
   **Scegli**. Si vedono i primi cinque, gli altri con **Mostra altri titoli**;

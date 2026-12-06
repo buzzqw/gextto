@@ -155,7 +155,15 @@ series.
   switched off once and the page says so, so you can recreate them as titles or
   re-enable them.
 - **Episodes** opens the per-season grid with the state of every episode.
-- **Search**, in the *Add title* dialog, shows the titles found as rows to
+- **Add title** is a guided procedure in three steps: **1 · Title** (series or
+  movie, the title as you know it, the language; **Continue** searches),
+  **2 · Exact title** (choose among the titles found; the step is skipped when
+  only one is found, and «None of these» uses the title as you wrote it),
+  **3 · What to take** (the copy that would be taken, with the other settings
+  closed below). **Back** returns to the previous step. In that step **Download
+  this copy now** downloads only that release, while **Add title** saves the
+  title and follows it. Editing a saved title shows everything at once.
+- The search, in the *Add title* dialog, shows the titles found as rows to
   choose from, the closest to what you typed first: each row says how many
   episodes the archive holds, with qualities and languages, and has a
   **Choose** button. The first five are shown, the others with **Show more
