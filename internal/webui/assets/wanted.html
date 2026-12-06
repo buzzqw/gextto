@@ -69,6 +69,9 @@
 .fcard .fcopies .r{display:flex;align-items:center;gap:8px;padding:5px 8px;border:1px solid var(--border);border-radius:6px;font-size:12.5px}
 .fcard .fcopies .r .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #wanted-list>li.flash{outline:2px solid var(--ok);outline-offset:2px}
+.findkinds{display:flex;gap:6px;flex-wrap:wrap}
+.findkinds button{width:auto;margin:0}
+.findkinds button[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
 .findfoot{display:flex;gap:8px;flex-wrap:wrap}
 .findfoot button{width:auto;margin:0}
 @media (max-width:640px){.findlang{width:100%}.fcard .facts button{min-height:44px}}
@@ -155,6 +158,11 @@ details.hint summary{cursor:pointer}
 <section class="findpanel" id="wanted-find-panel" aria-labelledby="wanted-find-heading" hidden>
   <p class="hint m-0" id="wanted-find-status" role="status" aria-live="polite"></p>
   <h2 class="findh" id="wanted-find-heading">{{tr "To add"}}</h2>
+  <div class="findkinds" id="wanted-find-kinds" role="group" aria-label="{{tr "Show series, movies or both"}}" hidden>
+    <button type="button" class="sm" data-find-kind="all" aria-pressed="true" title="{{tr "Shows series and movies together"}}">{{tr "All"}} <span class="n"></span></button>
+    <button type="button" class="sm" data-find-kind="movie" aria-pressed="false" title="{{tr "Shows only the movies found"}}">{{tr "Movies"}} <span class="n"></span></button>
+    <button type="button" class="sm" data-find-kind="series" aria-pressed="false" title="{{tr "Shows only the series found"}}">{{tr "Series"}} <span class="n"></span></button>
+  </div>
   <ul class="findlist" id="wanted-find-results" aria-labelledby="wanted-find-heading"></ul>
   <div class="findfoot"><button type="button" class="sm" id="wanted-find-more" hidden></button></div>
   <div class="notice" id="wanted-find-none" hidden><p class="m-0" id="wanted-find-none-text"></p>
@@ -753,7 +761,7 @@ function findNow(){
 }
 function renderFind(res,q,final,fresh){
   var list=$('#wanted-find-results');
-  if(fresh)list.textContent='';
+  if(fresh){list.textContent='';delete list.dataset.all;}
   var have={};$$('li.fcard',list).forEach(function(li){have[li.dataset.key]=true;});
   var followed=followedKeys(),already=0;
   var qk=findKey(q),score=function(n){var k=findKey(n);return k===qk?0:(k.indexOf(qk)===0?1:2);};
@@ -765,10 +773,8 @@ function renderFind(res,q,final,fresh){
     list.appendChild(findCard(s,key));
   });
   var cards=$$('li.fcard',list);
-  cards.forEach(function(li,i){li.hidden=!li.classList.contains('open')&&i>=findShown&&!list.dataset.all;if(!li.hidden)loadCard(li);});
-  var more=$('#wanted-find-more'),rest=cards.filter(function(li){return li.hidden;}).length;
-  more.hidden=rest===0;more.textContent=t('Show {n} more titles').replace('{n}',rest);
   var movies=cards.filter(function(li){return li.dataset.kind==='movie';}).length;
+  applyFindKind();
   var text=cards.length?t('{n} found: {m} movies, {s} series').replace('{n}',cards.length).replace('{m}',movies).replace('{s}',cards.length-movies):'';
   if(already)text+=(text?' · ':'')+t('{n} you already follow, in the list below').replace('{n}',already);
   if(!final)text+=(text?' · ':'')+t('Searching your indexers…');
@@ -779,9 +785,30 @@ function renderFind(res,q,final,fresh){
     $('#wanted-find-none-text').textContent=(res.indexers?t('Nothing found for «{q}», not even on the indexers.'):t('Nothing found for «{q}» in the archive, and no indexer is configured.')).replace('{q}',q)+' '+t('Follow it anyway: it is taken as soon as it appears.');
   }
 }
+// The kind filter: with many results one kind could fill the first cards and
+// hide the other behind «Show more»; the buttons say how many of each there are.
+var findKind='all';
+function applyFindKind(){
+  var list=$('#wanted-find-results'),cards=$$('li.fcard',list),shown=0;
+  cards.forEach(function(li){
+    var match=findKind==='all'||li.dataset.kind===findKind;
+    li.hidden=!match||(!li.classList.contains('open')&&shown>=findShown&&!list.dataset.all);
+    if(match)shown++;
+    if(!li.hidden)loadCard(li);
+  });
+  var more=$('#wanted-find-more'),rest=cards.filter(function(li){return li.hidden&&(findKind==='all'||li.dataset.kind===findKind);}).length;
+  more.hidden=rest===0;more.textContent=t('Show {n} more titles').replace('{n}',rest);
+  var movies=cards.filter(function(li){return li.dataset.kind==='movie';}).length,box=$('#wanted-find-kinds');
+  box.hidden=!(movies&&movies<cards.length);
+  var n={all:cards.length,movie:movies,series:cards.length-movies};
+  $$('button[data-find-kind]',box).forEach(function(b){var k=b.getAttribute('data-find-kind');$('.n',b).textContent=n[k];b.setAttribute('aria-pressed',k===findKind?'true':'false');});
+}
+$$('button[data-find-kind]').forEach(function(b){b.addEventListener('click',function(){
+  findKind=b.getAttribute('data-find-kind');delete $('#wanted-find-results').dataset.all;applyFindKind();
+});});
 $('#wanted-find-more').addEventListener('click',function(){
   var list=$('#wanted-find-results');list.dataset.all='1';
-  var first=null;$$('li.fcard',list).forEach(function(li){if(li.hidden&&!first)first=li;li.hidden=false;loadCard(li);});
+  var first=null;$$('li.fcard',list).forEach(function(li){if(findKind!=='all'&&li.dataset.kind!==findKind)return;if(li.hidden&&!first)first=li;li.hidden=false;loadCard(li);});
   this.hidden=true;if(first){var b=$('button',first);if(b)b.focus();}
 });
 function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e;}
@@ -821,7 +848,7 @@ function loadCard(li){
       }
       main.onclick=function(){saveFound(s.name,'movie',main);};
     }else{
-      line.textContent=res.take?t('Starts now: {episodes} ({n})').replace('{episodes}',res.take_episodes||'').replace('{n}',res.take):(res.had?t('{n} episodes already downloaded or in the client; new ones are taken as they appear').replace('{n}',res.had):t('Nothing new yet: new episodes are taken as they appear'));
+      line.textContent=res.take?t('Starts now: {n} episodes').replace('{n}',res.take):(res.had?t('{n} episodes already downloaded or in the client; new ones are taken as they appear').replace('{n}',res.had):t('Nothing new yet: new episodes are taken as they appear'));
       main.title=t('Saves the series after a summary of what starts now');
       main.onclick=function(){seriesConfirm(li,res);};
     }

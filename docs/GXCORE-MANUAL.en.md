@@ -158,11 +158,13 @@ series.
   re-enable them.
 - **Episodes** opens the per-season grid with the state of every episode.
 - The new titles are cards, series and movies together, each with its kind: you
-  do not have to say first whether you are looking for a series or a movie. A
+  do not have to say first whether you are looking for a series or a movie.
+  When both series and movies are found, the **All**, **Movies** and **Series**
+  buttons above the cards, with their counts, show only one kind. A
   movie carries its year in the title (*Title 1999*), so it takes only that film
   and not the others of the same saga. Each card already says what will happen:
   for a movie **Best now** with the copy that would be taken, for a series
-  **Starts now** with the episodes that would start at once, or that everything
+  **Starts now** with how many episodes would start at once, or that everything
   is already downloaded, or that nothing is there yet.
 - On a movie, **Download** saves the title and downloads the best copy at once;
   when no copy exists yet the button reads **Follow** and the movie is taken as

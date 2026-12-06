@@ -159,10 +159,12 @@ serie vera.
   pagina lo dice, così puoi ricrearle come titoli o riattivarle.
 - **Episodi** apre la griglia per stagione, con lo stato di ogni episodio.
 - I titoli nuovi sono schede, serie e film insieme, ognuna con il suo tipo: non
-  devi dire prima se cerchi una serie o un film. Un film ha il suo anno nel
+  devi dire prima se cerchi una serie o un film. Quando ci sono sia serie sia
+  film, i pulsanti **Tutti**, **Film** e **Serie** sopra le schede, con il loro
+  conteggio, mostrano solo un tipo. Un film ha il suo anno nel
   titolo (*Titolo 1999*), così prende solo quel film e non gli altri della stessa
   saga. Ogni scheda dice già cosa succederà: per un film **Migliore ora** con la
-  copia che verrebbe presa, per una serie **Partono ora** con gli episodi che
+  copia che verrebbe presa, per una serie **Partono ora** con quanti episodi
   partirebbero subito, oppure che è già tutto scaricato o che non c'è ancora
   nulla.
 - Su un film, **Scarica** salva il titolo e scarica subito la copia migliore; se
