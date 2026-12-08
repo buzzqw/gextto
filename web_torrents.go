@@ -1444,8 +1444,14 @@ func formUrlencode(value string) string {
 // brought the torrent was never recorded — a .torrent added by hand, a torrent
 // restored after a migration — so the magnet is available for every torrent in
 // the session, not only for the ones that arrived from a magnet or a feed.
-func torrentMagnet(s *AppState, hash, name string) string {
-	magnet := "magnet:?xt=urn:btih:" + hash
+func torrentMagnet(s *AppState, hash, name, xt string) string {
+	// A v2-only torrent is named by btmh with its full SHA-256: a btih built
+	// from the 20-byte engine id names no torrent.
+	xt = strings.TrimSpace(xt)
+	if !strings.HasPrefix(xt, "urn:btih:") && !strings.HasPrefix(xt, "urn:btmh:") {
+		xt = "urn:btih:" + strings.ToLower(hash)
+	}
+	magnet := "magnet:?xt=" + xt
 	if name != "" {
 		magnet += "&dn=" + formUrlencode(name)
 	}
@@ -1476,11 +1482,11 @@ func ExportMagnet(w http.ResponseWriter, r *http.Request, s *AppState) {
 		}
 	}
 	if magnet == "" {
-		name := ""
+		name, xt := "", ""
 		if torrent, ok := v2FindTorrent(s, hash); ok {
-			name = torrent.Name
+			name, xt = torrent.Name, torrent.MagnetXTH
 		}
-		magnet = torrentMagnet(s, hash, name)
+		magnet = torrentMagnet(s, hash, name, xt)
 	}
 	if r.URL.Query().Get("raw") == "1" {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")

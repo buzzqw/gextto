@@ -427,6 +427,11 @@ func (e *qbittorrentEngine) toView(t qbittorrent.Torrent) models.TorrentView {
 	case t.InfohashV1 != "":
 		torrentVersion = "v1"
 	}
+	// A v2-only torrent is named in a magnet by its full SHA-256 (btmh).
+	magnetXTH := ""
+	if torrentVersion == "v2" && len(t.InfohashV2) == 64 {
+		magnetXTH = "urn:btmh:1220" + strings.ToLower(t.InfohashV2)
+	}
 	view := models.TorrentView{
 		Hash:              strings.ToLower(t.Hash),
 		Name:              t.Name,
@@ -457,6 +462,7 @@ func (e *qbittorrentEngine) toView(t qbittorrent.Torrent) models.TorrentView {
 		AutoManaged:    !t.ForceStart && state != "paused",
 		Pinned:         t.ForceStart,
 		TorrentVersion: torrentVersion,
+		MagnetXTH:      magnetXTH,
 		TotalSize:      totalSize,
 		TotalDone:      totalDone,
 		CurrentTracker: t.Tracker,

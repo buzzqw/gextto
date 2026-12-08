@@ -2430,7 +2430,7 @@ func v2DetailViewFrom(s *AppState, hash, tab string) v2DetailView {
 	// no stored release: the magnet is rebuilt from the hash, the name and the
 	// trackers so the detail page can always offer it.
 	if !strings.HasPrefix(magnet, "magnet:") {
-		magnet = torrentMagnet(s, hash, torrent.Name)
+		magnet = torrentMagnet(s, hash, torrent.Name, torrent.MagnetXTH)
 	}
 	noRename, _ := s.db.TorrentNoRename(hash)
 	view.NoRename = noRename

@@ -700,6 +700,9 @@ type gxTorrentItem struct {
 	AddedAt        int64  `json:"added_at"`
 	CurrentTracker string `json:"current_tracker"`
 	TorrentVersion string `json:"torrent_version"`
+	// MagnetXTH is the xt topic that names the torrent in a magnet (btmh for a
+	// v2-only torrent).
+	MagnetXTH string `json:"magnet_xth"`
 	// SuperSeeding is BEP 16 super-seeding, a seeding strategy.
 	SuperSeeding bool `json:"super_seeding"`
 	// Per-torrent peer options (a daemon without them omits the fields).
@@ -754,6 +757,7 @@ func (e *gxTorrentEngine) toView(item gxTorrentItem, now time.Time) models.Torre
 		AutoManaged:       item.AutoManaged,
 		Pinned:            item.Pinned,
 		TorrentVersion:    gxTorrentVersion(item.TorrentVersion),
+		MagnetXTH:         item.MagnetXTH,
 		TotalSize:         item.TotalSize,
 		TotalDone:         item.TotalDone,
 		IsSeeding:         item.State == "seeding",

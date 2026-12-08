@@ -835,9 +835,13 @@ type TorrentView struct {
 	HasMetadata     bool    `json:"has_metadata"`
 	AutoManaged     bool    `json:"auto_managed"`
 	TorrentVersion  string  `json:"torrent_version"`
-	TotalSize       int64   `json:"total_size"`
-	TotalDone       int64   `json:"total_done"`
-	Stalled         bool    `json:"stalled"`
+	// MagnetXTH is the magnet's xt topic as the engine names the torrent:
+	// "urn:btih:<hex>" for v1 and hybrids, "urn:btmh:1220<hex>" for a v2-only
+	// one. Empty when the engine does not say (the link falls back to btih).
+	MagnetXTH string `json:"magnet_xth,omitempty"`
+	TotalSize int64  `json:"total_size"`
+	TotalDone int64  `json:"total_done"`
+	Stalled   bool   `json:"stalled"`
 	// DiskWait marks a download the engine's disk guard paused because its
 	// folder ran out of free space; it resumes by itself when space returns.
 	DiskWait bool `json:"disk_wait,omitempty"`
