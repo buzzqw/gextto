@@ -1,8 +1,7 @@
 # Gextto — EXpert Torrent Transfer Orchestrator
 
-**Tell Gextto what you want to watch. It finds the best release, downloads it,
-verifies it, names it and shelves it in your library — then keeps watching for
-a better copy.**
+**Gextto turns a title into a verified, named, shelf-ready file — then looks
+for a better one.**
 
 Gextto is a self-hosted media automation daemon: it searches, downloads,
 verifies, renames and archives series, movies and comics. It features its own
@@ -25,6 +24,10 @@ No cloud account, no telemetry.
 > **Documentation site:** <https://buzzqw.github.io/gextto/>
 
 **Jump to:** [What it does](#what-it-does) · [Screenshots](#a-look) · [Install](#install-on-linux) · [Features](#features) · [Numbers](#numbers) · [Torrent engine](#torrent-engine) · [Documentation](#documentation)
+
+<p align="center"><img src="docs/screenshots/en/demo.gif" alt="Gextto in action: dashboard, downloads and torrent details" width="800"></p>
+
+*Dashboard, downloads and the piece map, in ten seconds.*
 
 ## What it does
 
@@ -69,6 +72,21 @@ flowchart LR
 - 📦 **Portable, secret-free configuration**: profiles, rules, filters, indexers and title lists
   export as a versioned, readable document; importing validates first, applies only the sections
   present and never overwrites saved credentials.
+
+### Why Gextto instead of Sonarr/Radarr + qBittorrent?
+
+| What you need | The usual stack | Gextto |
+|---|---|---|
+| Series, movies and comics in one place | Sonarr + Radarr + a comic tool + a download client | One service and one UI |
+| A torrent engine | qBittorrent or Transmission alongside | Built-in pure-Go `gx-torrent`, no CGO |
+| A second network | a separate eD2k client | Torrent and eD2k on the same file, with verified pieces shared |
+| NAS safety | scripts and manual checks | mount guard, hardlinks, recycle bin, integrity checks |
+| Footprint | several containers and services | two binaries and no external database |
+
+If you already run a Sonarr/Radarr stack and it works, keep it: Gextto can drive
+qBittorrent-nox and exposes a Jellyseerr-compatible API, so the two can live
+side by side. If you want one service that also owns the torrent engine, the
+library safety and eD2k, Gextto is the shorter path.
 
 ### At a glance
 

@@ -1,8 +1,7 @@
 # Gextto — EXpert Torrent Transfer Orchestrator
 
-**Di' a Gextto cosa vuoi vedere. Trova la release migliore, la scarica, la
-controlla, le dà il nome giusto e la archivia nella tua libreria — poi continua
-a cercarne una copia migliore.**
+**Gextto trasforma un titolo in un file verificato, rinominato e pronto in
+libreria — poi ne cerca uno migliore.**
 
 Gextto è un demone self-hosted di automazione media: cerca, scarica, verifica,
 rinomina e archivia serie, film e fumetti. Ha un motore BitTorrent nativo scritto in
@@ -25,6 +24,10 @@ Nessun account cloud, nessuna telemetria.
 > **Sito della documentazione:** <https://buzzqw.github.io/gextto/>
 
 **Vai a:** [Cosa fa](#cosa-fa) · [Screenshot](#uno-sguardo) · [Installa](#installa-su-linux) · [Funzionalità](#funzionalità) · [Numeri](#numeri) · [Motore torrent](#motore-torrent) · [Documentazione](#documentazione)
+
+<p align="center"><img src="docs/screenshots/it/demo.gif" alt="Gextto in azione: dashboard, scarico e dettagli del torrent" width="800"></p>
+
+*Dashboard, scarico e mappa dei pezzi, in dieci secondi.*
 
 ## Cosa fa
 
@@ -69,6 +72,21 @@ flowchart LR
 - 📦 **Configurazione portatile e senza segreti**: profili, regole, filtri, indexer e liste di
   titoli esportano in un documento versionato e leggibile; l'import valida prima, applica solo
   le sezioni presenti e non sovrascrive le credenziali salvate.
+
+### Perché Gextto invece di Sonarr/Radarr + qBittorrent?
+
+| Cosa ti serve | Lo stack abituale | Gextto |
+|---|---|---|
+| Serie, film e fumetti in un solo posto | Sonarr + Radarr + uno strumento per i fumetti + un client di download | Un servizio e una UI |
+| Un motore torrent | qBittorrent o Transmission accanto | `gx-torrent` in Go puro, senza CGO |
+| Una seconda rete | un client eD2k separato | Torrent ed eD2k sullo stesso file, con i pezzi verificati condivisi |
+| Sicurezza del NAS | script e controlli manuali | guardia sul mount, hardlink, cestino, controllo integrità |
+| Impronta sul sistema | più container e servizi | due binari e nessun database esterno |
+
+Se hai già uno stack Sonarr/Radarr che funziona, tienilo: Gextto può usare
+qBittorrent-nox come motore ed espone un'API compatibile con Jellyseerr, quindi
+i due possono convivere. Se vuoi un solo servizio che gestisca anche motore
+torrent, sicurezza della libreria ed eD2k, Gextto è la strada più corta.
 
 ### In breve
 
