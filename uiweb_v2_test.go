@@ -903,7 +903,7 @@ func TestV2DetailAndRemoveFragmentsRender(t *testing.T) {
 		t.Fatalf("detail modal -> %d", code)
 	}
 	code, body = v2Request(t, server, http.MethodGet, "/downloads/remove?hash=deadbeef", nil)
-	if code != http.StatusOK || !strings.Contains(body, "Solo torrent") || !strings.Contains(body, "Sposta su NAS / Archivia") || !strings.Contains(body, `data-v2-toast-message="Archiviazione e spostamento su NAS in corso..."`) || !strings.Contains(body, `title="Rimuove il torrent dalla sessione`) || !strings.Contains(body, `hx-disabled-elt="this"`) || !strings.Contains(body, "event.detail.successful") || strings.Contains(body, "hx-on::before-request") {
+	if code != http.StatusOK || !strings.Contains(body, "Sposta in trasferimento") || !strings.Contains(body, `"mode":"move"`) || !strings.Contains(body, "Solo torrent") || !strings.Contains(body, "Sposta su NAS / Archivia") || !strings.Contains(body, `data-v2-toast-message="Archiviazione e spostamento su NAS in corso..."`) || !strings.Contains(body, `title="Rimuove il torrent dalla sessione`) || !strings.Contains(body, `hx-disabled-elt="this"`) || !strings.Contains(body, "event.detail.successful") || strings.Contains(body, "hx-on::before-request") {
 		t.Fatalf("remove modal -> %d", code)
 	}
 }

@@ -216,6 +216,7 @@
        <p class="muted">{{tr .Name}}</p>
        {{if .OnRamdisk}}<p class="muted">{{tr "I file nel RAM disk verrebbero rimossi automaticamente se il torrent diventasse orfano."}}</p>{{end}}
        <div class="remove-options">
+         <button class="btn primary" hx-post="/downloads/remove" hx-vals='{"hash":"{{.Hash}}","mode":"move"}' hx-target="#v2-torrents-wrap" hx-swap="outerHTML" hx-disabled-elt="this" hx-on::after-request="if(event.detail.successful){this.closest('.overlay')?.remove()}" {{trTitle "Sposta i file nella cartella download dell'utente e toglie il torrent dalla condivisione, senza rinominarli"}} data-v2-toast-title="{{tr "Spostamento"}}" data-v2-toast-message="{{tr "Spostamento nella cartella download in corso..."}}">{{tr "Sposta in trasferimento"}} <small class="muted">— {{tr "rimuovi dalla condivisione"}}</small></button>
          {{if .OnRamdisk}}
          <button class="btn" hx-post="/downloads/remove" hx-vals='{"hash":"{{.Hash}}","mode":"archive"}' hx-target="#v2-torrents-wrap" hx-swap="outerHTML" hx-disabled-elt="this" hx-on::after-request="if(event.detail.successful){this.closest('.overlay')?.remove()}" {{trTitle "Toglie il torrent dal seed, applica rinomina e controlli di qualità, e sposta i file nella cartella NAS o cartella di download predefinita"}} data-v2-toast-title="{{tr "Archiviazione"}}" data-v2-toast-message="{{tr "Archiviazione e spostamento su NAS in corso..."}}">{{tr "Sposta su NAS / Archivia"}} <small class="muted">{{tr "— togli dal seed, rinomina e sposta"}}</small></button>
          {{else}}

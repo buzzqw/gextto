@@ -187,6 +187,117 @@ func safeRemoveTorrent(s *AppState, cfg *Config, hash string, requestedDeleteFil
 	return removed, err
 }
 
+// RemoveTorrentToDownload moves a torrent's payload into the default download
+// folder and then removes the torrent from the session. It is the explicit
+// "keep the files, but not in the temporary folder" choice in the removal
+// dialog: unlike a plain session removal it never leaves the payload behind in
+// transmission-temp or on the RAM disk.
+func RemoveTorrentToDownload(s *AppState, cfg *Config, hash string) (bool, error) {
+	if s == nil || !s.hasTorrentEngine() {
+		return false, fmt.Errorf("torrent engine not available")
+	}
+	if cfg == nil {
+		return false, fmt.Errorf("configuration not available")
+	}
+	hash = strings.ToLower(strings.TrimSpace(hash))
+	var targetTorrent *models.TorrentView
+	for _, torrent := range s.activeEngine().List() {
+		if strings.EqualFold(torrent.Hash, hash) {
+			copy := torrent
+			targetTorrent = &copy
+			break
+		}
+	}
+	if targetTorrent == nil {
+		return false, fmt.Errorf("torrent %s not found in the active session", hash)
+	}
+
+	destination := strings.TrimSpace(cfg.DownloadDir)
+	if destination == "" {
+		return false, fmt.Errorf("download folder is not configured")
+	}
+	source := CompletionPath(&models.TorrentEvent{
+		Kind:        "torrent_finished",
+		Hash:        targetTorrent.Hash,
+		Name:        targetTorrent.Name,
+		SavePath:    targetTorrent.SavePath,
+		ContentPath: targetTorrent.ContentPath,
+	})
+	sourceInfo, err := os.Stat(source)
+	if err != nil {
+		return false, fmt.Errorf("source file not found: %s: %w", source, err)
+	}
+	target := filepath.Join(destination, filepath.Base(filepath.Clean(source)))
+	moved := false
+	paused := false
+	if !SamePath(source, target) {
+		if _, err := os.Stat(target); err == nil {
+			return false, fmt.Errorf("destination already exists: %s", target)
+		}
+		if err := os.MkdirAll(destination, 0o755); err != nil {
+			return false, fmt.Errorf("cannot create the destination folder: %w", err)
+		}
+		if err := ValidateDestinationFrom(source, destination); err != nil {
+			return false, err
+		}
+		// Pause before touching the payload: the engine may still hold the file
+		// open, and moving an open file on a network share can leave it behind.
+		if ok, pauseErr := s.activeEngine().Pause(hash); pauseErr == nil && ok {
+			paused = true
+		}
+		if sourceInfo.IsDir() {
+			err = moveDirAcrossDevices(source, target)
+		} else {
+			err = moveAcrossDevices(source, target)
+		}
+		if err != nil {
+			if paused {
+				_, _ = s.activeEngine().Resume(hash)
+			}
+			return false, fmt.Errorf("moving the files to the download folder failed: %w", err)
+		}
+		moved = true
+	}
+
+	removalName, removalState, removalHasMetadata := manualTorrentRemovalInfo(s, hash)
+	removed, err := s.activeEngine().Remove(hash, false)
+	if err != nil || !removed {
+		// Put the payload back before returning: leaving it in the download
+		// folder while the torrent still points at the old save path would leave
+		// the session and the files out of step.
+		if moved {
+			if sourceInfo.IsDir() {
+				if rollbackErr := moveDirAcrossDevices(target, source); rollbackErr != nil {
+					logging.Warn(fmt.Sprintf("❌ Could not put «%s» back in the temporary folder after a failed removal", removalName), "hash", hash, "error", rollbackErr)
+				}
+			} else if rollbackErr := moveAcrossDevices(target, source); rollbackErr != nil {
+				logging.Warn(fmt.Sprintf("❌ Could not put «%s» back in the temporary folder after a failed removal", removalName), "hash", hash, "error", rollbackErr)
+			}
+		}
+		if paused {
+			_, _ = s.activeEngine().Resume(hash)
+		}
+		reason := "the torrent engine refused"
+		if err != nil {
+			reason = err.Error()
+		}
+		logging.Warn(fmt.Sprintf("❌ Could not remove «%s» from the download list: %s", removalName, reason), "hash", hash)
+		return false, errors.New(reason)
+	}
+
+	files := "its files are in " + destination
+	if moved {
+		files = "its files were moved to " + destination
+	}
+	logManualTorrentRemoval(hash, files, removalName, removalState, removalHasMetadata)
+	if s.db != nil {
+		captureTorrentTransferFinal(cfg, s.db, targetTorrent, "moved to the download folder by the operator", "operator")
+		_ = s.db.MarkTorrentRemoved(hash)
+		_ = s.db.ForgetRemovedTorrent(hash)
+	}
+	return true, nil
+}
+
 func moveDirAcrossDevices(source, target string) error {
 	err := os.Rename(source, target)
 	if err == nil {

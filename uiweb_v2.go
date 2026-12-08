@@ -2970,6 +2970,7 @@ func V2DownloadsRemove(w http.ResponseWriter, r *http.Request, s *AppState) {
 	mode := r.FormValue("mode")
 	blocklist := mode == "blocklist" || mode == "files_blocklist"
 	deleteFiles := mode == "files" || mode == "files_blocklist"
+	moveToDownload := mode == "move"
 
 	if blocklist {
 		if meta, err := s.db.TorrentMeta(hash); err == nil && meta != nil {
@@ -2999,6 +3000,18 @@ func V2DownloadsRemove(w http.ResponseWriter, r *http.Request, s *AppState) {
 			isErr = true
 		} else {
 			message = "torrent archiviato e rimosso dal seed"
+		}
+	} else if moveToDownload {
+		removed, err = RemoveTorrentToDownload(s, cfg, hash)
+		if err != nil || !removed {
+			if err != nil {
+				message = err.Error()
+			} else {
+				message = "spostamento non riuscito"
+			}
+			isErr = true
+		} else {
+			message = "torrent spostato nella cartella download e rimosso"
 		}
 	} else {
 		removed, err = SafeRemoveTorrent(s, cfg, hash, deleteFiles)

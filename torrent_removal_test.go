@@ -44,6 +44,11 @@ func (m *mockTorrentEngine) Pause(hash string) (bool, error) {
 	return true, nil
 }
 
+func (m *mockTorrentEngine) Resume(hash string) (bool, error) {
+	delete(m.paused, hash)
+	return true, nil
+}
+
 // A removal the engine refuses says so in the log: the interface shows a short
 // notice, the reason has to stay somewhere.
 func TestFailedRemovalIsLogged(t *testing.T) {
@@ -131,6 +136,154 @@ func TestSafeRemoveTorrentMovesToTrash(t *testing.T) {
 	}
 	if visible != 1 {
 		t.Fatalf("expected 1 file in trash, got %d", visible)
+	}
+}
+
+func TestRemoveTorrentToDownloadMovesFileAndRemoves(t *testing.T) {
+	root := t.TempDir()
+	tempDir := filepath.Join(root, "transmission-temp")
+	downloadDir := filepath.Join(root, "downloads")
+	if err := os.MkdirAll(tempDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(downloadDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	name := "TestShow.S01E01.mkv"
+	payload := []byte("video payload")
+	source := filepath.Join(tempDir, name)
+	if err := os.WriteFile(source, payload, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	hash := "1111222233334444555566667777888899990000"
+	engine := &mockTorrentEngine{
+		torrents: []models.TorrentView{{
+			Hash:      hash,
+			Name:      name,
+			SavePath:  tempDir,
+			State:     "seeding",
+			Progress:  100,
+			TotalSize: int64(len(payload)),
+			TotalDone: int64(len(payload)),
+		}},
+		removed: map[string]bool{},
+		paused:  map[string]bool{},
+	}
+	s := &AppState{torrent_engine: engine}
+	cfg := DefaultConfig()
+	cfg.DownloadDir = downloadDir
+	cfg.DownloadTempDir = &tempDir
+
+	captured := captureLog(t)
+	ok, err := RemoveTorrentToDownload(s, &cfg, hash)
+	if err != nil || !ok {
+		t.Fatalf("RemoveTorrentToDownload = %v, %v", ok, err)
+	}
+
+	if _, err := os.Stat(source); !os.IsNotExist(err) {
+		t.Errorf("source %s should have been moved out of the temporary folder", source)
+	}
+	target := filepath.Join(downloadDir, name)
+	if got, err := os.ReadFile(target); err != nil || string(got) != string(payload) {
+		t.Errorf("target %s = %q, %v", target, got, err)
+	}
+	if val, removed := engine.removed[hash]; !removed || val {
+		t.Errorf("engine.Remove = removed %v, deleteFiles %v; want removed true, deleteFiles false", removed, val)
+	}
+	if !engine.paused[hash] {
+		t.Error("the torrent should have been paused before moving its files")
+	}
+	if out := captured.String(); !strings.Contains(out, "its files were moved to "+downloadDir) {
+		t.Fatalf("the move is not logged:\n%s", out)
+	}
+}
+
+func TestRemoveTorrentToDownloadLeavesAFileAlreadyInTheDownloadFolder(t *testing.T) {
+	root := t.TempDir()
+	downloadDir := filepath.Join(root, "downloads")
+	if err := os.MkdirAll(downloadDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	name := "TestShow.S01E01.mkv"
+	source := filepath.Join(downloadDir, name)
+	if err := os.WriteFile(source, []byte("video payload"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	hash := "2222333344445555666677778888999900001111"
+	engine := &mockTorrentEngine{
+		torrents: []models.TorrentView{{
+			Hash:      hash,
+			Name:      name,
+			SavePath:  downloadDir,
+			State:     "seeding",
+			Progress:  100,
+			TotalSize: 13,
+			TotalDone: 13,
+		}},
+		removed: map[string]bool{},
+		paused:  map[string]bool{},
+	}
+	s := &AppState{torrent_engine: engine}
+	cfg := DefaultConfig()
+	cfg.DownloadDir = downloadDir
+
+	ok, err := RemoveTorrentToDownload(s, &cfg, hash)
+	if err != nil || !ok {
+		t.Fatalf("RemoveTorrentToDownload = %v, %v", ok, err)
+	}
+	if _, err := os.Stat(source); err != nil {
+		t.Errorf("the file already in the download folder should stay there: %v", err)
+	}
+	if engine.paused[hash] {
+		t.Error("a file already in the download folder should not pause the torrent for a move")
+	}
+}
+
+func TestRemoveTorrentToDownloadRollsBackWhenRemovalFails(t *testing.T) {
+	root := t.TempDir()
+	tempDir := filepath.Join(root, "transmission-temp")
+	downloadDir := filepath.Join(root, "downloads")
+	if err := os.MkdirAll(tempDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	name := "TestShow.S01E01.mkv"
+	source := filepath.Join(tempDir, name)
+	if err := os.WriteFile(source, []byte("video payload"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	hash := "3333444455556666777788889999000011112222"
+	engine := &failingRemoveEngine{mockTorrentEngine{
+		torrents: []models.TorrentView{{
+			Hash:      hash,
+			Name:      name,
+			SavePath:  tempDir,
+			State:     "seeding",
+			Progress:  100,
+			TotalSize: 13,
+			TotalDone: 13,
+		}},
+		paused: map[string]bool{},
+	}}
+	s := &AppState{torrent_engine: engine}
+	cfg := DefaultConfig()
+	cfg.DownloadDir = downloadDir
+	cfg.DownloadTempDir = &tempDir
+
+	ok, err := RemoveTorrentToDownload(s, &cfg, hash)
+	if ok || err == nil {
+		t.Fatalf("RemoveTorrentToDownload = %v, %v; the engine refused", ok, err)
+	}
+	if _, err := os.Stat(source); err != nil {
+		t.Errorf("the payload should be back in the temporary folder: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(downloadDir, name)); !os.IsNotExist(err) {
+		t.Errorf("the payload should not stay in the download folder after a failed removal")
+	}
+	if engine.paused[hash] {
+		t.Error("the torrent should be resumed after the failed removal")
 	}
 }
 
