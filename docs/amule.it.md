@@ -423,7 +423,7 @@ altre righe UPnP, resta visibile.
 | `ed2k_search_timeout_secs` | per quanti secondi aMule raccoglie i risultati (5–120 s, default 20) |
 | `ed2k_fallback` | ripiego automatico nel gap filling (spento) |
 | `ed2k_min_sources` | fonti minime del ripiego (3) |
-| `ed2k_stall_days` | rinuncia a un download automatico fermo da tanti giorni (7, 0 = mai) |
+| `ed2k_stall_days` | rinuncia a un download automatico fermo da tanti giorni (7, 0 = mai); uno sparito dalla coda di aMule viene tolto dopo la stessa attesa |
 
 Le impostazioni delle integrazioni precedenti (le opzioni `amule_*` di servizio
 di extto, `ed2k_url`, `ed2k_token`, `ed2k_upnp`, … di gx-ed2k) vengono cancellate

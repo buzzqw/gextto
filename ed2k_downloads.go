@@ -43,15 +43,23 @@ const ed2kQueueCacheTTL = 2 * time.Second
 // Ed2kDownloads returns aMule's download queue, or nil when the integration
 // is off or the core cannot be reached.
 func Ed2kDownloads(cfg *Config) []amule.Download {
+	downloads, _ := ed2kDownloadQueue(cfg)
+	return downloads
+}
+
+// ed2kDownloadQueue returns aMule's download queue and whether it could be
+// read at all. An empty queue is an answer; a failed read is not, and a
+// download missing from an answer nobody gave must never be taken for lost.
+func ed2kDownloadQueue(cfg *Config) ([]amule.Download, bool) {
 	if !ed2kEnabled(cfg) {
-		return nil
+		return nil, false
 	}
 	settings, _ := ed2kSettingsFromConfig(cfg)
 	ed2kQueueCache.Lock()
 	if ed2kQueueCache.key == settings.Address && time.Since(ed2kQueueCache.at) < ed2kQueueCacheTTL {
 		cached := ed2kQueueCache.downloads
 		ed2kQueueCache.Unlock()
-		return cached
+		return cached, true
 	}
 	ed2kQueueCache.Unlock()
 	var downloads []amule.Download
@@ -60,12 +68,15 @@ func Ed2kDownloads(cfg *Config) []amule.Download {
 		downloads, callErr = client.Downloads(ctx)
 		return callErr
 	}); err != nil {
-		return nil
+		return nil, false
+	}
+	if downloads == nil {
+		downloads = []amule.Download{}
 	}
 	ed2kQueueCache.Lock()
 	ed2kQueueCache.key, ed2kQueueCache.at, ed2kQueueCache.downloads = settings.Address, time.Now(), downloads
 	ed2kQueueCache.Unlock()
-	return downloads
+	return downloads, true
 }
 
 // ed2kForgetQueue drops the cached queue after a change made by Gextto.
@@ -563,13 +574,82 @@ func ed2kStallDays(cfg *Config) int {
 	return value
 }
 
-// MonitorEd2kStalled gives up on eD2k downloads Gextto started by itself that
-// received nothing for ed2k_stall_days: a rare file can sit in aMule's queue
-// for ever, and while it does the episode counts as being downloaded, so the
-// gap filler would never look for it elsewhere. The download is cancelled in
-// aMule, the release is blocklisted and the gap is searched again at the next
-// cycle. Downloads added by hand and paused ones are left alone: the user
-// chose to wait for them.
+// ed2kMissingGrace is how long a pending eD2k download must stay absent from
+// aMule's queue, while the queue can be read, before Gextto takes it for
+// gone. aMule answers with an empty queue while it loads its part files after
+// a restart: that moment must not look like every download disappeared.
+const ed2kMissingGrace = time.Hour
+
+// ed2kMissingSeen remembers when each pending download was first found
+// missing from aMule's queue. It lives in memory: a restart of Gextto only
+// restarts the confirmation, which is the safe direction.
+var ed2kMissingSeen = struct {
+	sync.Mutex
+	since map[string]time.Time
+}{since: map[string]time.Time{}}
+
+// ed2kMissingFor records that the download was absent from aMule's queue and
+// returns how long it has been missing, starting the clock on the first pass
+// that saw it absent.
+func ed2kMissingFor(hash string, now time.Time) time.Duration {
+	ed2kMissingSeen.Lock()
+	defer ed2kMissingSeen.Unlock()
+	since, ok := ed2kMissingSeen.since[hash]
+	if !ok {
+		ed2kMissingSeen.since[hash] = now
+		return 0
+	}
+	return now.Sub(since)
+}
+
+// ed2kMissingReset forgets a download found in aMule's queue again.
+func ed2kMissingReset(hash string) {
+	ed2kMissingSeen.Lock()
+	delete(ed2kMissingSeen.since, hash)
+	ed2kMissingSeen.Unlock()
+}
+
+// ed2kMissingPrune forgets the downloads that are no longer pending, so the
+// map cannot grow with every hash Gextto ever queued.
+func ed2kMissingPrune(pending map[string]struct{}) {
+	ed2kMissingSeen.Lock()
+	for hash := range ed2kMissingSeen.since {
+		if _, ok := pending[hash]; !ok {
+			delete(ed2kMissingSeen.since, hash)
+		}
+	}
+	ed2kMissingSeen.Unlock()
+}
+
+// ed2kDownloadIdleSince returns when the download last moved, for the give-up
+// clock: the last byte aMule says it received, or — when it never received
+// one — when Gextto queued it. A download aMule no longer has has no clock of
+// its own, so its creation time is the only evidence left.
+func ed2kDownloadIdleSince(db *Database, hash string, download amule.Download, inQueue bool) (time.Time, bool) {
+	if inQueue && download.LastRecv > 0 {
+		return time.Unix(download.LastRecv, 0), true
+	}
+	times, err := db.TorrentTimes(hash)
+	if err != nil || times == nil {
+		return time.Time{}, false
+	}
+	return utils.ParseTimestamp(times.CreatedAt)
+}
+
+// MonitorEd2kStalled gives up on the eD2k downloads that received nothing for
+// ed2k_stall_days: a rare file can sit in aMule's queue for ever, and while it
+// does the episode counts as being downloaded, so the gap filler would never
+// look for it elsewhere. The download is cancelled in aMule, the release is
+// blocklisted and the gap is searched again at the next cycle. Downloads added
+// by hand and paused ones are left alone: the user chose to wait for them.
+//
+// A download that is no longer in aMule at all is treated the same way once
+// the wait is over, because nothing can bring it back: an automatic one is
+// given up like a stalled one, while one the operator queued by hand is only
+// removed from the list — no blocklist and no failure, since the person may
+// have removed it themselves. Without this a vanished file stayed `queued` for
+// ever: it was invisible in the Download page and kept refusing every other
+// copy of its episode.
 func MonitorEd2kStalled(cfg *Config, db *Database, notifier *Notifier, now time.Time) {
 	days := ed2kStallDays(cfg)
 	if days <= 0 || db == nil {
@@ -578,67 +658,136 @@ func MonitorEd2kStalled(cfg *Config, db *Database, notifier *Notifier, now time.
 	limit := time.Duration(days) * 24 * time.Hour
 	pending, err := db.PendingEd2kHashes()
 	if err != nil || len(pending) == 0 {
+		ed2kMissingPrune(nil)
 		return
 	}
 	wanted := make(map[string]struct{}, len(pending))
 	for _, hash := range pending {
-		wanted[hash] = struct{}{}
+		wanted[strings.ToLower(hash)] = struct{}{}
 	}
-	for _, download := range Ed2kDownloads(cfg) {
-		if _, ok := wanted[download.Hash]; !ok || download.Complete() || download.Paused() {
-			continue
-		}
-		if reason, err := db.TorrentReason(download.Hash); err != nil || reasonIsManual(reason) {
-			continue
-		}
-		last := time.Time{}
-		if download.LastRecv > 0 {
-			last = time.Unix(download.LastRecv, 0)
-		} else if times, err := db.TorrentTimes(download.Hash); err == nil && times != nil {
-			if created, ok := utils.ParseTimestamp(times.CreatedAt); ok {
-				last = created
-			}
-		}
-		if last.IsZero() || now.Sub(last) < limit {
-			continue
-		}
-		metadata, _ := db.TorrentMeta(download.Hash)
-		if err := Ed2kDownloadAction(cfg, "remove", download.Hash); err != nil {
-			logging.Warn("cannot cancel a stalled eD2k download in aMule", "name", download.Name, "error", err)
-			continue
-		}
-		restored, _ := db.RestoreUpgrade(download.Hash)
-		_ = db.MarkTorrentError(download.Hash, "stalled eD2k download")
-		_ = db.MarkTorrentRemovedAt(download.Hash)
-		title := download.Name
-		blockedFor := time.Duration(0)
-		if metadata != nil {
-			title = metadata.Release.Title
-			// The block is temporary: a file nobody was sharing can come back,
-			// and a permanent block would leave its episode unfillable for
-			// ever — the last resort of the gap remained that same file, so
-			// every search found it and refused it. The wait is the one the
-			// setting already names, and it grows when the same file stalls
-			// again.
-			if period, berr := db.BlocklistDeadSwarmBecause(&metadata.Release, limit, "stalled_ed2k"); berr == nil {
-				blockedFor = period
-			}
-			release := metadata.Release
-			if release.Series != nil && release.Season != nil && release.Episode != nil {
-				_ = db.ClearGapSearched(*release.Series, *release.Season, *release.Episode)
-			}
-		}
-		message := fmt.Sprintf("❌ Gave up on the eD2k download «%s»: nothing received for %s (%s done). It is cancelled in aMule and the next search will look for another version",
-			download.Name, logDuration(limit), logPercent(download.Progress()))
-		if blockedFor > 0 {
-			message += fmt.Sprintf("; this copy will not be tried again for %s", logDuration(blockedFor))
-		}
-		logging.Warn(message, "title", title, "hash", download.Hash)
-		_ = notifier.NotifyEvent("download_failed", map[string]any{
-			"hash":             download.Hash,
-			"title":            title,
-			"error":            "stalled eD2k download",
-			"upgrade_restored": restored,
-		})
+	ed2kMissingPrune(wanted)
+	// An unreadable queue is not an empty one: without an answer nothing is
+	// judged, or a restarting core would lose every download at once.
+	downloads, ok := ed2kDownloadQueue(cfg)
+	if !ok {
+		return
 	}
+	queued := make(map[string]amule.Download, len(downloads))
+	for _, download := range downloads {
+		queued[strings.ToLower(download.Hash)] = download
+	}
+	for _, hash := range pending {
+		hash = strings.ToLower(hash)
+		download, inQueue := queued[hash]
+		if inQueue {
+			ed2kMissingReset(hash)
+			if download.Complete() || download.Paused() {
+				continue
+			}
+		}
+		reason, err := db.TorrentReason(hash)
+		if err != nil {
+			continue
+		}
+		manual := reasonIsManual(reason)
+		if manual && inQueue {
+			// The operator chose to wait for this one.
+			continue
+		}
+		idle, ok := ed2kDownloadIdleSince(db, hash, download, inQueue)
+		if !ok || now.Sub(idle) < limit {
+			continue
+		}
+		if !inQueue && ed2kMissingFor(hash, now) < ed2kMissingGrace {
+			// Give aMule the time to load its part files before believing the
+			// download is gone.
+			continue
+		}
+		if inQueue {
+			if err := Ed2kDownloadAction(cfg, "remove", hash); err != nil && !errors.Is(err, errEd2kNotQueued) {
+				logging.Warn("cannot cancel a stalled eD2k download in aMule", "name", download.Name, "error", err)
+				continue
+			}
+		}
+		if manual {
+			ed2kForgetLostDownload(db, hash, download.Name)
+			continue
+		}
+		ed2kGiveUpDownload(db, notifier, hash, download, inQueue, limit)
+	}
+}
+
+// ed2kForgetLostDownload drops a download the operator queued by hand that is
+// no longer in aMule: it is gone (removed in the core, or lost with it), and
+// the wait the eD2k rule grants the others has nothing left to wait for. The
+// release is not blamed and no failure is announced: the person may have
+// removed it themselves.
+func ed2kForgetLostDownload(db *Database, hash, fallbackName string) {
+	name := ed2kDownloadTitle(db, hash, fallbackName)
+	if err := db.MarkTorrentRemoved(hash); err != nil {
+		logging.Warn("cannot forget an eD2k download aMule no longer has", "name", name, "error", err)
+		return
+	}
+	logging.Info(fmt.Sprintf("🧹 The eD2k download «%s» is no longer in aMule, so it was removed from Gextto's list", name))
+}
+
+// ed2kGiveUpDownload cancels a stalled or lost automatic download, blocklists
+// its release for the wait and frees the episode for another search.
+func ed2kGiveUpDownload(db *Database, notifier *Notifier, hash string, download amule.Download, inQueue bool, limit time.Duration) {
+	metadata, _ := db.TorrentMeta(hash)
+	name := ed2kDownloadTitle(db, hash, download.Name)
+	restored, _ := db.RestoreUpgrade(hash)
+	failure := "stalled eD2k download"
+	if !inQueue {
+		failure = "missing eD2k download"
+	}
+	_ = db.MarkTorrentError(hash, failure)
+	_ = db.MarkTorrentRemovedAt(hash)
+	blockedFor := time.Duration(0)
+	if metadata != nil {
+		// The block is temporary: a file nobody was sharing can come back,
+		// and a permanent block would leave its episode unfillable for
+		// ever — the last resort of the gap remained that same file, so
+		// every search found it and refused it. The wait is the one the
+		// setting already names, and it grows when the same file stalls
+		// again.
+		if period, berr := db.BlocklistDeadSwarmBecause(&metadata.Release, limit, "stalled_ed2k"); berr == nil {
+			blockedFor = period
+		}
+		release := metadata.Release
+		if release.Series != nil && release.Season != nil && release.Episode != nil {
+			_ = db.ClearGapSearched(*release.Series, *release.Season, *release.Episode)
+		}
+	}
+	message := fmt.Sprintf("❌ Gave up on the eD2k download «%s»: it is no longer in aMule and has not moved for %s. The episode can be searched again for another version",
+		name, logDuration(limit))
+	if inQueue {
+		message = fmt.Sprintf("❌ Gave up on the eD2k download «%s»: nothing received for %s (%s done). It is cancelled in aMule and the next search will look for another version",
+			name, logDuration(limit), logPercent(download.Progress()))
+	}
+	if blockedFor > 0 {
+		message += fmt.Sprintf("; this copy will not be tried again for %s", logDuration(blockedFor))
+	}
+	logging.Warn(message, "title", name, "hash", hash)
+	_ = notifier.NotifyEvent("download_failed", map[string]any{
+		"hash":             hash,
+		"title":            name,
+		"error":            failure,
+		"upgrade_restored": restored,
+	})
+}
+
+// ed2kDownloadTitle names a download the way the person running Gextto sees
+// it: aMule's file name when the file is still there, the release title from
+// the database when it is not, and the hash as the last resort.
+func ed2kDownloadTitle(db *Database, hash, fallback string) string {
+	if name := strings.TrimSpace(fallback); name != "" {
+		return name
+	}
+	if metadata, err := db.TorrentMeta(hash); err == nil && metadata != nil {
+		if title := strings.TrimSpace(metadata.Release.Title); title != "" {
+			return title
+		}
+	}
+	return hash
 }

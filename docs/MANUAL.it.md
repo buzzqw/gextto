@@ -1388,6 +1388,17 @@ condividerlo); spenta, entra con hardlink o copia e resta condiviso. Un file che
 non è un video resta nella cartella di arrivo. Con seed infinito il file viene
 copiato e resta condiviso, con il badge «seed ∞».
 
+Un download scelto da Gextto che non riceve dati per i giorni di **Rinuncia a un
+download eD2k fermo dopo** (Configurazione → eD2k e Kad, 7 di default) viene
+annullato in aMule, la sua release finisce in blocklist per lo stesso periodo e
+l'episodio torna da cercare. I download aggiunti a mano e quelli in pausa
+restano: hai scelto di aspettare. Un download che invece non è più nella coda di
+aMule — perché l'hai tolto da lì, o perché aMule è stato svuotato o riavviato
+senza di lui — viene dato per perso dopo la stessa attesa: quello scelto da
+Gextto finisce in blocklist come uno fermo, quello aggiunto a mano viene solo
+tolto dall'elenco, senza notifica. Prima restava «in coda» per sempre: non
+compariva in **Scarico** e ogni altra copia della puntata veniva rifiutata.
+
 ### Quanto fidarsi di un risultato eD2k
 
 Su eD2k nessun tracker controlla cosa viene condiviso, e i falsi sono frequenti.

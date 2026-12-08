@@ -1364,6 +1364,17 @@ a hardlink or a copy and stays shared. A file that is not a video stays in the
 incoming folder. With infinite seeding the file is copied and stays shared,
 with the «seed ∞» badge.
 
+A download chosen by Gextto that receives no data for the days of **Give up on
+a stalled eD2k download after** (Configuration → eD2k and Kad, 7 by default) is
+cancelled in aMule, its release goes on the blocklist for the same period and
+the episode is searched again. Downloads you added by hand and paused ones
+stay: you chose to wait. A download that is no longer in aMule's queue —
+because you removed it there, or because aMule was emptied or restarted without
+it — is given up after the same wait: the one Gextto chose goes on the
+blocklist like a stalled one, the one you added by hand is only removed from the
+list, with no notice. Before, it stayed «queued» for ever: it did not appear in
+**Download** and every other copy of the episode was refused.
+
 ### How far to trust an eD2k result
 
 On eD2k no tracker checks what is shared, and fakes are common. Every eD2k

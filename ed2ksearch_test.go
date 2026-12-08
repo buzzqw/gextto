@@ -654,6 +654,158 @@ func TestMonitorEd2kStalledGivesUpOnAutomaticDownloads(t *testing.T) {
 	}
 }
 
+// ed2kMonitorTestDB opens an empty database and clears the in-memory clock of
+// the missing downloads, so one test cannot inherit the confirmation of
+// another.
+func ed2kMonitorTestDB(t *testing.T) *Database {
+	t.Helper()
+	db, err := OpenDatabase(t.TempDir() + "/test.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	ed2kMissingSeen.Lock()
+	ed2kMissingSeen.since = map[string]time.Time{}
+	ed2kMissingSeen.Unlock()
+	return db
+}
+
+// ed2kMonitorRegister queues an eD2k release in the database, with the reason
+// the acquisition gave it, and returns it for the blocklist checks.
+func ed2kMonitorRegister(t *testing.T, db *Database, name, hash, reason string) *models.Release {
+	t.Helper()
+	link := "ed2k://|file|" + name + "|100|" + hash + "|/"
+	release := ParseEd2kRelease(name, link, "ed2k:amule", 100, 3, time.Now().UTC())
+	if release == nil {
+		t.Fatalf("ParseEd2kRelease(%q) = nil", name)
+	}
+	if err := db.RegisterTorrentScored(release, 10); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetTorrentReason(hash, reason); err != nil {
+		t.Fatal(err)
+	}
+	return release
+}
+
+// ed2kMonitorBackdate makes a download older than the stall window: the row
+// was queued days ago and has not moved since.
+func ed2kMonitorBackdate(t *testing.T, db *Database, hash string, age time.Duration) {
+	t.Helper()
+	created := time.Now().Add(-age).UTC().Format("2006-01-02 15:04:05")
+	if _, err := db.db.Exec("UPDATE torrent_meta SET created_at=?2 WHERE hash=?1", hash, created); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestMonitorEd2kStalledGivesUpOnDownloadsGoneFromAmule covers the downloads
+// aMule no longer has: they are invisible in the Download page, so nobody can
+// remove them there, and while the row stays queued the episode keeps
+// refusing every other copy of itself. An automatic one is given up like a
+// stalled one; a manual one is only forgotten, without the blocklist or the
+// failure notice; a recent one is left alone. A queue that cannot be read
+// proves nothing and changes nothing.
+func TestMonitorEd2kStalledGivesUpOnDownloadsGoneFromAmule(t *testing.T) {
+	core, cfg := ed2kTestCore(t, map[string]string{"ed2k_stall_days": "7"})
+	db := ed2kMonitorTestDB(t)
+	const gone = "11111111111111111111111111111111"
+	const goneManual = "22222222222222222222222222222222"
+	const recent = "33333333333333333333333333333333"
+	goneRelease := ed2kMonitorRegister(t, db, "Rare Show S01E01 720p.mkv", gone, "gap_filled")
+	manualRelease := ed2kMonitorRegister(t, db, "Rare Show S01E02 720p.mkv", goneManual, "manual")
+	ed2kMonitorRegister(t, db, "Rare Show S01E03 720p.mkv", recent, "gap_filled")
+	ed2kMonitorBackdate(t, db, gone, 10*24*time.Hour)
+	ed2kMonitorBackdate(t, db, goneManual, 10*24*time.Hour)
+	core.SetDownloads(nil)
+	ed2kForgetQueue()
+	notifierCfg := DefaultConfig()
+	notifier := FromConfig(&notifierCfg)
+	now := time.Now()
+
+	// The first pass only sees them missing: the confirmation starts here.
+	MonitorEd2kStalled(cfg, db, notifier, now)
+	pending, err := db.PendingEd2kHashes()
+	if err != nil || len(pending) != 3 {
+		t.Fatalf("pending after the first pass = %v (err %v)", pending, err)
+	}
+
+	ed2kForgetQueue()
+	MonitorEd2kStalled(cfg, db, notifier, now.Add(2*time.Hour))
+	if status, _ := db.TorrentStatus(gone); status == nil || *status != "error" {
+		t.Fatalf("gone status = %v", status)
+	}
+	if status, _ := db.TorrentStatus(goneManual); status == nil || *status != "removed" {
+		t.Fatalf("manual status = %v", status)
+	}
+	if status, _ := db.TorrentStatus(recent); status == nil || *status != "queued" {
+		t.Fatalf("recent status = %v", status)
+	}
+	pending, err = db.PendingEd2kHashes()
+	if err != nil || len(pending) != 1 || pending[0] != recent {
+		t.Fatalf("pending after the give-up = %v (err %v)", pending, err)
+	}
+	identity, err := releaseIdentityHash(goneRelease)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if blocked, err := db.blocklistedWith(nil, identity); err != nil || !blocked {
+		t.Fatalf("the gone release is not blocklisted (blocked %v, err %v)", blocked, err)
+	}
+	identity, err = releaseIdentityHash(manualRelease)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if blocked, err := db.blocklistedWith(nil, identity); err != nil || blocked {
+		t.Fatalf("a manual download must not be blocklisted (blocked %v, err %v)", blocked, err)
+	}
+
+	// An unreadable aMule is not an empty one: a stalled pending download is
+	// not given up while the queue cannot be read.
+	const unreachable = "44444444444444444444444444444444"
+	ed2kMonitorRegister(t, db, "Rare Show S01E04 720p.mkv", unreachable, "gap_filled")
+	ed2kMonitorBackdate(t, db, unreachable, 10*24*time.Hour)
+	if err := core.Close(); err != nil {
+		t.Fatal(err)
+	}
+	ed2kInvalidateHealth()
+	ed2kForgetQueue()
+	MonitorEd2kStalled(cfg, db, notifier, now.Add(3*time.Hour))
+	if status, _ := db.TorrentStatus(unreachable); status == nil || *status != "queued" {
+		t.Fatalf("a download judged while aMule was unreadable: %v", status)
+	}
+}
+
+// TestMonitorEd2kStalledRestartsTheMissingClockWhenTheDownloadComesBack: a
+// download that reappears in aMule's queue is not on its way out any more, so
+// a later absence must wait the confirmation again. It is what protects a
+// restarting aMule, which answers with an empty queue while it loads its part
+// files.
+func TestMonitorEd2kStalledRestartsTheMissingClockWhenTheDownloadComesBack(t *testing.T) {
+	core, cfg := ed2kTestCore(t, map[string]string{"ed2k_stall_days": "7"})
+	db := ed2kMonitorTestDB(t)
+	const hash = "55555555555555555555555555555555"
+	ed2kMonitorRegister(t, db, "Rare Show S02E01 720p.mkv", hash, "gap_filled")
+	ed2kMonitorBackdate(t, db, hash, 10*24*time.Hour)
+	core.SetDownloads(nil)
+	ed2kForgetQueue()
+	notifierCfg := DefaultConfig()
+	notifier := FromConfig(&notifierCfg)
+	now := time.Now()
+
+	MonitorEd2kStalled(cfg, db, notifier, now)
+	// The file answers again and moves: the clock is forgotten.
+	core.SetDownloads([]amuletest.File{{Hash: hash, Name: "Rare Show S02E01 720p.mkv", Size: 100, Done: 20, LastRecv: now.Unix()}})
+	ed2kForgetQueue()
+	MonitorEd2kStalled(cfg, db, notifier, now.Add(30*time.Minute))
+	// Gone again: the confirmation starts over instead of using the old one.
+	core.SetDownloads(nil)
+	ed2kForgetQueue()
+	MonitorEd2kStalled(cfg, db, notifier, now.Add(2*time.Hour))
+	if status, _ := db.TorrentStatus(hash); status == nil || *status != "queued" {
+		t.Fatalf("the old absence was reused after the file came back: %v", status)
+	}
+}
+
 // TestAddNonVideoEd2kLinkIsNotRegistered keeps a pasted non-video link out of
 // the library flow: aMule downloads it, Gextto does not register a release
 // that the import would reject (and quarantine).

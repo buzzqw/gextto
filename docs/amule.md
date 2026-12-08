@@ -417,7 +417,7 @@ shown.
 | `ed2k_search_timeout_secs` | how long aMule collects results (5–120 s, default 20) |
 | `ed2k_fallback` | automatic gap-filling fallback (off) |
 | `ed2k_min_sources` | source floor of the fallback (3) |
-| `ed2k_stall_days` | give up on an automatic download idle for this many days (7, 0 = never) |
+| `ed2k_stall_days` | give up on an automatic download idle for this many days (7, 0 = never); one that disappeared from aMule's queue is dropped after the same wait |
 
 The settings of the earlier integrations (extto's `amule_*` service options,
 gx-ed2k's `ed2k_url`, `ed2k_token`, `ed2k_upnp`, …) are deleted at load;
