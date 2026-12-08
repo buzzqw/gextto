@@ -1842,6 +1842,16 @@ independently. **Test connection** checks the selected engine with the values
 currently written in the form, without saving them: the test search downloads
 no subtitles.
 
+**Proxy and VPN.** Requests to the provider (search, login) follow the service's
+system proxy (the `HTTPS_PROXY`/`HTTP_PROXY` variables). The subtitle file, on
+the other hand, is served by the provider from another address, usually a CDN,
+and that download **always goes direct**, without a proxy: before connecting
+Gextto checks that the address is public, so a link crafted to point at a device
+on your network is refused, and through a proxy that check cannot be made. The
+*Outgoing interface* (VPN killswitch) applies to torrent traffic only. With a
+VPN that covers the whole computer, subtitles go through the VPN like everything
+else; if no traffic may leave outside the proxy, leave the subtitle engine off.
+
 Languages are chosen on each series or movie, in the *Subtitles* field: when you
 fill it, Gextto looks for those subtitles on every cycle and writes an `.srt`
 next to the video as soon as it finds a reliable match by file hash: size alone

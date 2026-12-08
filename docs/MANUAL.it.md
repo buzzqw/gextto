@@ -1867,6 +1867,17 @@ account e password restano facoltativi, e forced e SDH hanno filtri separati.
 **Test connessione** verifica il motore scelto con i valori scritti nel modulo,
 senza salvarli: la ricerca di prova non scarica sottotitoli.
 
+**Proxy e VPN.** Le richieste al provider (ricerca, accesso) seguono il proxy di
+sistema del servizio (le variabili `HTTPS_PROXY`/`HTTP_PROXY`). Il file del
+sottotitolo invece il provider lo fa scaricare da un altro indirizzo, di solito
+una CDN, e quel download va **sempre diretto**, senza proxy: prima di collegarsi
+Gextto controlla che l'indirizzo sia pubblico, così un link costruito per puntare
+a un apparecchio della tua rete viene rifiutato, e attraverso un proxy questo
+controllo non si può fare. L'*Interfaccia uscente* (killswitch VPN) vale solo
+per il traffico torrent. Con una VPN che copre tutto il computer i sottotitoli
+passano dalla VPN come il resto; se invece nessun traffico deve uscire fuori dal
+proxy, lascia spento il motore sottotitoli.
+
 Le lingue si scelgono su ogni serie o film, nel campo *Sottotitoli*: se lo
 compili, Gextto cerca quei sottotitoli a ogni ciclo e scrive un `.srt` accanto
 al video quando trova una corrispondenza sicura per hash del file: la sola
