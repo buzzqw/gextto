@@ -493,10 +493,11 @@ run at once per torrent.
 | `make test`, root package in 4 processes | 22–24 s (35 s with the test binary rebuilt, 15 s warm) |
 | `make test-serial` | 34 s |
 | `go test -count=1 ./...` from a cold cache | 117 s |
-| `make test-ui` (Playwright, Chromium) | 63–72 s |
+| `make test`, cold test cache, niced, N97 (2026-12-08) | 46 s |
+| `make test-ui` (Playwright, Chromium, 199 tests in 3 groups, N97, 2026-12-08) | 144 s |
 | CI (`ci.yml` / `continuous.yml` / `codeql.yml`), 2 vCPU runners | 411 s / 278 s / 210 s |
 
-The suite has 3,910 Go test functions, 129 Playwright tests and 112 Go benchmarks.
+The suite has 3,910 Go test functions, 199 Playwright tests and 112 Go benchmarks.
 
 ## Verified without a benchmark
 

@@ -211,7 +211,8 @@ not to break.
     management, fs metadata and installer/updater are Unix (see
     `docs/gx-torrent.md`, *Standalone use → Platforms*).
 - `make test` — `check-ui` + `check-scripts` + `installer-test` + `test-dht` +
-  the Go tests, pure Go, through `scripts/go-test-sharded.sh`: the root package
+  the Go tests, pure Go, all through `scripts/go-test-sharded.sh --checks` (the
+  script checks run alongside the Go tests, not before them): the root package
   (most tests, with shared package state, so no `t.Parallel`) is split across
   processes of one test binary, the other packages run with `go test` at the
   same time. `GEXTTO_TEST_SHARDS` sets the processes; `make test-serial` is the

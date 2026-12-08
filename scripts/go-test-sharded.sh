@@ -8,7 +8,10 @@
 # the usual `go test` parallelism at the same time.
 #
 # GEXTTO_TEST_SHARDS sets the number of root shards (default: the CPU count,
-# at most 4). Extra arguments are passed to every `go test`/test binary run
+# at most 4). --checks also runs the script and installer checks of `make test`
+# (check-ui, check-scripts, installer-test, test-dht) alongside the Go tests
+# instead of before them: they are short and mostly single-core, so they fit
+# in the gaps the shards leave. Extra arguments are passed to every `go test`/test binary run
 # (for example -count=1 or -race is not supported here: use go test directly).
 set -euo pipefail
 
@@ -30,6 +33,16 @@ cleanup() {
     rm -rf "$work"
 }
 trap cleanup EXIT
+
+checks=0
+if [[ "${1:-}" == "--checks" ]]; then
+    checks=1
+    shift
+fi
+if (( checks )); then
+    make --no-print-directory check-ui check-scripts installer-test test-dht >"$work/checks.log" 2>&1 &
+    pids+=("$!")
+fi
 
 module="$(go list -m)"
 others=()
@@ -63,6 +76,9 @@ for pid in "${pids[@]}"; do
 done
 pids=()
 
+if (( checks )); then
+    cat "$work/checks.log"
+fi
 cat "$work/others.log"
 for shard in $(seq 0 $(( shards - 1 ))); do
     log="$work/root-$shard.log"

@@ -385,15 +385,19 @@ func providerRetryableStatus(code int) bool {
 	return code == http.StatusTooManyRequests || code == http.StatusBadGateway || code == http.StatusServiceUnavailable || code == http.StatusGatewayTimeout
 }
 
+// RetryUnit is the one-second step of the retry wait: a provider's
+// Retry-After counts in it. Tests shorten it so a retry does not sleep.
+var RetryUnit = time.Second
+
 func retryAfterDelay(header string) time.Duration {
 	seconds, err := strconv.Atoi(strings.TrimSpace(header))
 	if err != nil || seconds < 1 {
-		return time.Second
+		return RetryUnit
 	}
 	if seconds > 5 {
-		return 5 * time.Second
+		return 5 * RetryUnit
 	}
-	return time.Duration(seconds) * time.Second
+	return time.Duration(seconds) * RetryUnit
 }
 
 func waitForRetry(ctx context.Context, delay time.Duration) error {

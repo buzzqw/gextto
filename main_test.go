@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/buzzqw/gextto/internal/subtitles"
 	"github.com/buzzqw/gextto/internal/tvmaze"
 )
 
@@ -22,6 +23,7 @@ func TestMain(m *testing.M) {
 	tmdbRetryUnit = 5 * time.Millisecond
 	comicsRetryUnit = 5 * time.Millisecond
 	gxAdoptedPollInterval = 20 * time.Millisecond
+	subtitles.RetryUnit = 5 * time.Millisecond
 	// No test reaches the real TVmaze: a test that wants it installs its own
 	// fake server (series_end_status_test.go).
 	tvmazePacing.gap = 0

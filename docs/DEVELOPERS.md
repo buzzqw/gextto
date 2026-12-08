@@ -288,10 +288,13 @@ make test-ui              # pages, mobile layout, i18n, axe-core accessibility
 GEXTTO_TEST_UI_SERIAL=1 make test-ui   # old single process
 ```
 
-Locally `scripts/test-ui.sh` splits the specs into two independent groups — one
-with the settings, i18n and the smaller read-only specs, one with the
-accessibility and page specs — each with its own dry-run daemon, data directory
-and ports, and runs them concurrently. CI keeps the serial process. The script
+Locally `scripts/test-ui.sh` splits the specs into three independent groups —
+settings (with i18n, the smaller specs and the cream-theme scans), pages (with
+mobile, shell and the light-theme scans) and accessibility — each with its own
+dry-run daemon, data directory and ports, and runs them concurrently; the groups
+are sized to finish together. The script refuses to start when a spec file is
+in no group, so a new file cannot end up running only in CI. The axe helpers
+(`scan`, `themeScans`) are in `tests/axe.ts`. CI keeps the serial process. The script
 kills the test `gx-torrent` at the end; an interrupted run can leave one
 listening until its 15-minute orphan timeout.
 

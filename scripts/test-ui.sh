@@ -47,10 +47,19 @@ trap cleanup EXIT
 # Three groups, so three daemons and three Chromium at once: the mini PC the
 # suite runs on does not take many more.
 groups=(
-    "settings|tests/settings.spec.ts tests/i18n.spec.ts tests/example.spec.ts tests/security.spec.ts tests/jobs.spec.ts|15003|18892|18893"
-    "pages|tests/pages.spec.ts tests/mobile.spec.ts|15013|18902|18903"
+    "settings|tests/settings.spec.ts tests/i18n.spec.ts tests/example.spec.ts tests/security.spec.ts tests/jobs.spec.ts tests/accessibility-cream.spec.ts|15003|18892|18893"
+    "pages|tests/pages.spec.ts tests/mobile.spec.ts tests/shell.spec.ts tests/accessibility-light.spec.ts|15013|18902|18903"
     "a11y|tests/accessibility.spec.ts|15033|18922|18923"
 )
+
+# Every spec file belongs to a group: a new file left out would run only in CI.
+for spec in "$ROOT"/uiweb/end2end/tests/*.spec.ts; do
+    spec="tests/${spec##*/}"
+    if [[ " ${groups[*]} " != *"$spec "* && " ${groups[*]} " != *"$spec|"* ]]; then
+        printf '%s is in no UI test group: add it to one in %s\n' "$spec" "$0" >&2
+        exit 1
+    fi
+done
 
 pids=()
 names=()

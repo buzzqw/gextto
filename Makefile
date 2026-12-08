@@ -34,8 +34,8 @@ container:
 # scripts/go-test-sharded.sh): it holds most of the tests and they share
 # package state, so they cannot be marked t.Parallel. GEXTTO_TEST_SHARDS sets
 # the number of processes. `make test-serial` is the plain `go test ./...`.
-test: check-ui check-scripts installer-test test-dht
-	scripts/go-test-sharded.sh
+test:
+	scripts/go-test-sharded.sh --checks
 
 test-serial: check-ui check-scripts installer-test test-dht
 	CGO_ENABLED=0 go test ./...

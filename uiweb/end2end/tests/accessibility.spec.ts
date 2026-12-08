@@ -1,21 +1,6 @@
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
-
-const scan = async (page: import("@playwright/test").Page, path: string) => {
-  await page.goto(path);
-  await page.waitForLoadState("domcontentloaded");
-  const results = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "best-practice"])
-    .analyze();
-  if (results.violations.length) {
-    throw new Error(results.violations.map((violation) =>
-      `${violation.id}: ${violation.nodes.map((node) => {
-        const data = node.any[0]?.data as { fgColor?: string; bgColor?: string; contrastRatio?: number } | undefined;
-        return data?.fgColor ? `${node.html} [${data.fgColor} on ${data.bgColor}, ${data.contrastRatio}]` : node.html;
-      }).join(" | ")}`
-    ).join("\n"));
-  }
-};
+import { scan } from "./axe";
 
 test.describe("accessibilità automatizzata", () => {
   // Every page of the menu, every tab of Configurazione and the pages reached
@@ -51,19 +36,6 @@ test.describe("accessibilità automatizzata", () => {
       await page.request.post("/api/config/movies", { data: [] });
     }
   });
-
-  // The pages above run in the default dark theme. Contrast depends on the
-  // palette: the light and cream themes are scanned on the main pages too.
-  for (const theme of ["light", "cream"]) {
-    for (const path of ["/", "/?view=downloads", "/?view=series", "/?view=movies", "/?view=search", "/?view=archive",
-      "/?view=settings&tab=scores", "/?view=maintenance", "/?view=health", "/?view=logs", "/?view=ed2k", "/?view=list-import"]) {
-      test(`nessuna violazione axe su ${path} con il tema ${theme}`, async ({ page }) => {
-        await page.addInitScript((value) => localStorage.setItem("gextto_theme", value), theme);
-        await scan(page, path);
-        expect(await page.evaluate(() => document.documentElement.getAttribute("data-theme"))).toBe(theme);
-      });
-    }
-  }
 
   // The keyboard pass of every page: Tab walks the controls in order, each
   // focused control is on screen with a visible focus ring, and Tab never gets
