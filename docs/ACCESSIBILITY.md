@@ -42,8 +42,19 @@ declaration also needs the manual audit described below.
 
 Playwright with axe-core, `uiweb/end2end/tests/accessibility.spec.ts`:
 
-- axe with the `wcag2a` and `wcag2aa` tags on `/`, `?view=downloads`, `?view=settings`,
-  `?view=maintenance`, `?view=integrations`, `?view=health`, `?view=logs`: no violations;
+- axe with the `wcag2a`, `wcag2aa` and `best-practice` tags on every page of the menu,
+  every tab of Configurazione, the Status tabs (notifications, trust), the licence, the
+  list import and the first-start wizard: no violations. `best-practice` adds the heading
+  order, the landmarks, empty headings and table headers;
+- the same scan in the light and cream themes on the main pages, where the contrast
+  depends on the palette;
+- the series page and the movie page, with a title added through the API for the scan
+  and removed afterwards;
+- a keyboard pass on every page: `Tab` walks the first 40 controls, each one is on
+  screen, its focus changes how it looks (the check compares it with and without the
+  focus, with transitions off) and the focus never gets stuck;
+- the question asked after a quality profile edit is an `alertdialog` that takes the
+  focus and is answered from the keyboard (`settings.spec.ts`);
 - accessible names on the search and language controls;
 - the settings search understands common synonyms;
 - dialogs keep the focus and return it on close;
@@ -58,7 +69,7 @@ Run the suite:
 ```bash
 cd uiweb/end2end
 npm ci
-npm run test:a11y        # 21 tests
+npm run test:a11y        # 87 tests
 ```
 
 The CI job `ui-e2e` runs the whole Playwright suite on every push, so a regression on
@@ -68,7 +79,17 @@ The static guards in `make test` are not a substitute for axe, but they prevent 
 that cannot even be read: every setting is indexed, writable, translated in six
 languages and has a tooltip, and every button of the UI points at a registered route
 (`TestUIIsTranslatable`, `TestSettingTooltipsAreTranslated`,
-`TestSettingsIndexIsWritable`, `TestUIActionPathsAreRegisteredRoutes`).
+`TestSettingsIndexIsWritable`, `TestUIActionPathsAreRegisteredRoutes`). Every field of
+every template has a name a screen reader reads — a `<label>`, a `<label for>` or
+`aria-label` — and never only a placeholder or a title
+(`TestV2FormFieldsHaveALabel`): it covers the pages the browser suite does not reach.
+
+### Heading levels
+
+Each page has one `h1`, the page title in the top bar. Panel titles are `h2`, the
+sections inside a panel `h3`, then `h4`; dialogs title themselves with `h2`. The group
+titles of the *Aspetto* menu are `h2` too. Do not jump a level: axe fails the build on
+`heading-order`.
 
 ## Manual verification
 
@@ -124,8 +145,16 @@ A UI change without this check is not finished.
   fixing: resizers without a value, zero-count filters below the contrast minimum,
   `aria-selected` rows outside a grid, `aria-expanded` on a row, preview lists that could
   not take the focus, and the progress percentage drawn over the bar.
-- The automated suite is a safety net, not a certification. The manual screen-reader,
-  zoom and assistive-technology pass is still required for a WCAG/EN 301 549 statement.
+- The Gextto pages were checked for what a screen reader announces without one: one
+  `main`, one `h1` and labelled navigation on every page, headings in order, live
+  regions for the asynchronous states, every field named. The round found and fixed: a
+  heading jump from `h1` to `h3` on every page, the active toggles and the «ok» badges
+  below 4.5:1 in the light and cream themes, the donation and update links outside
+  every landmark, an empty heading and an unnamed column on Maintenance, four fields
+  named only by a placeholder, and the list import page, which did not open at all.
+- The automated suite is a safety net, not a certification. The pass with a real screen
+  reader (NVDA, VoiceOver, TalkBack), zoom at 200–400 % and other assistive technology is
+  still required for a WCAG/EN 301 549 statement, and needs a person at the machine.
 - The TUI relies on plain text, a stable order and the terminal's own screen-reader
   support; it has no graphical semantics of its own.
 - The accessibility results of each round, with the machine and the date, are in

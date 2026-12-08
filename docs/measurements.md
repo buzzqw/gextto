@@ -500,8 +500,11 @@ The suite has 3,910 Go test functions, 129 Playwright tests and 112 Go benchmark
 
 ## Verified without a benchmark
 
-- **Accessibility.** 14 axe-core tests pass and the gx-torrent pages had 0 violations in light
-  and dark themes. Method in [`ACCESSIBILITY.md`](ACCESSIBILITY.md).
+- **Accessibility.** Gextto: 87 browser tests pass, with axe `wcag2a`, `wcag2aa` and
+  `best-practice` at 0 violations on 36 pages in the dark theme, 12 in the light and cream
+  themes and the series and movie pages, plus a keyboard pass of 17 pages (N97,
+  8 December 2026). The gx-torrent pages had 0 violations in light and dark themes. Method
+  in [`ACCESSIBILITY.md`](ACCESSIBILITY.md).
 - **Backup and restore.** Round trip on a copy of the live data: all 40 tables of the four
   databases identical, integrity ok. A missing download or temp folder after a restore is a
   warning you can fix from the interface.

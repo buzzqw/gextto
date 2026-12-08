@@ -1,11 +1,11 @@
 {{define "v2_search"}}
 <div class="view">
   <div class="panel">
-    <div class="panel-head"><h3>{{tr "Calendario TMDB"}}</h3><small class="muted">{{tr "Prossime uscite"}}</small></div>
+    <div class="panel-head"><h2>{{tr "Calendario TMDB"}}</h2><small class="muted">{{tr "Prossime uscite"}}</small></div>
     <div class="panel-body" hx-get="/tmdb/calendar" hx-trigger="load" hx-swap="innerHTML">{{template "v2_skeleton"}}</div>
   </div>
   <div class="panel">
-    <div class="panel-head"><h3>{{tr "Di tendenza su TMDB"}}</h3><small class="muted">{{tr "Serie TV e film"}}</small></div>
+    <div class="panel-head"><h2>{{tr "Di tendenza su TMDB"}}</h2><small class="muted">{{tr "Serie TV e film"}}</small></div>
     <div class="panel-body">
       <div class="toolbar"><strong class="muted">{{tr "Tipo"}}</strong>
          <form hx-post="/tmdb/discover" hx-target="#v2-tmdb-results" hx-swap="innerHTML" class="inline"><input type="hidden" name="kind" value="series" data-v2-discover-kind-input /><input type="hidden" name="mode" value="trending" /><input type="hidden" name="window" value="week" /><button class="btn sm primary" data-v2-discover-kind="series" type="submit">{{tr "Serie TV"}}</button></form>
@@ -23,7 +23,7 @@
     </div>
   </div>
   <div class="panel">
-    <div class="panel-head"><h3>{{tr "Esplora TMDB (ricerca)"}}</h3></div>
+    <div class="panel-head"><h2>{{tr "Esplora TMDB (ricerca)"}}</h2></div>
     <div class="panel-body">
       <form class="toolbar" hx-post="/tmdb/search" hx-target="#v2-tmdb-results" hx-swap="innerHTML">
          <select class="input" name="kind" data-v2-discover-select aria-label="{{tr "Tipo di contenuto"}}"><option value="series">{{tr "Serie TV"}}</option><option value="movie">{{tr "Film"}}</option></select>
@@ -33,7 +33,7 @@
     </div>
   </div>
   <div class="panel">
-    <div class="panel-head"><h3>{{tr "Ricerca release"}}</h3><small class="muted">{{tr "Feed, indexer e motori web (fino a 90 s)"}}</small></div>
+    <div class="panel-head"><h2>{{tr "Ricerca release"}}</h2><small class="muted">{{tr "Feed, indexer e motori web (fino a 90 s)"}}</small></div>
     <div class="panel-body">
       <form class="search-row" method="post" action="/search" hx-post="/search" hx-target="#v2-search-results" hx-swap="innerHTML" hx-disabled-elt="find button[type=submit]" hx-indicator="#v2-search-busy">
         <input type="search" name="q" value="{{.Query}}" aria-label="{{tr "Cerca una release"}}" placeholder="{{tr "Cerca una release…"}}" />
@@ -88,12 +88,12 @@
 {{define "v2_explain_modal"}}
 <div class="block overlay">
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="v2-explain-title">
-    <div class="modal-head"><h3 id="v2-explain-title">{{tr "Perché non questo?"}}</h3>
+    <div class="modal-head"><h2 id="v2-explain-title">{{tr "Perché non questo?"}}</h2>
       <button class="btn sm" type="button" hx-get="/empty" hx-target="#v2-modal" hx-swap="innerHTML">{{tr "Chiudi"}}</button></div>
     <div class="modal-body">
       {{if .Error}}<p class="alert">{{tr .Error}}</p>{{else}}
       <p><span class="badge {{if or (eq .Trace.Decision "approved") (eq .Trace.Decision "accept")}}ok{{else if eq .Trace.Decision "rejected"}}err{{else}}warn{{end}}">{{tr .Trace.Decision}}</span></p>
-      {{if .Trace.Candidate}}<h4>{{tr .Trace.Candidate}}</h4>{{end}}
+      {{if .Trace.Candidate}}<h3>{{tr .Trace.Candidate}}</h3>{{end}}
       {{if .Trace.Reason}}<p class="muted"><span>{{tr "Motivo:"}}</span> {{tr .Trace.Reason}}</p>{{end}}
       <div class="stat-grid"><div class="row"><span>{{tr "Punteggio"}}</span><strong>{{tr .Trace.Score}}</strong></div><div class="row"><span>{{tr "Obiettivo"}}</span><strong>{{tr .Trace.Target}}</strong></div></div>
       {{if .Trace.Steps}}<table class="data-table"><thead><tr><th>{{tr "Regola"}}</th><th>{{tr "Esito"}}</th><th>{{tr "Dettaglio"}}</th></tr></thead><tbody>{{range .Trace.Steps}}<tr><td>{{tr .Rule}}</td><td>{{tr .Result}}</td><td>{{tr .Detail}}</td></tr>{{end}}</tbody></table>{{end}}

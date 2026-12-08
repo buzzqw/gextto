@@ -65,7 +65,7 @@
   </div>
 
   <div class="panel">
-    <div class="panel-head"><h3>{{tr "Episodi"}}</h3><small class="muted">{{.DownloadedCount}}/{{.EpisodeCount}} · {{.Gaps}} <span>{{tr "mancanti"}}</span></small></div>
+    <div class="panel-head"><h2>{{tr "Episodi"}}</h2><small class="muted">{{.DownloadedCount}}/{{.EpisodeCount}} · {{.Gaps}} <span>{{tr "mancanti"}}</span></small></div>
     <div class="panel-body">
       {{if .SeasonGroups}}
       <div class="season-list">
@@ -128,12 +128,12 @@
   </div>
 
   <div class="panel">
-    <div class="panel-head"><h3>{{tr "Storia dei download"}}</h3><small class="muted">{{tr "Ultimi 50 eventi; il pulsante della storia su una puntata mostra la sua storia completa."}}</small></div>
+    <div class="panel-head"><h2>{{tr "Storia dei download"}}</h2><small class="muted">{{tr "Ultimi 50 eventi; il pulsante della storia su una puntata mostra la sua storia completa."}}</small></div>
     <div class="panel-body" hx-get="/series/history?series={{.PathName}}" hx-trigger="load" hx-swap="innerHTML">{{template "v2_skeleton"}}</div>
   </div>
 
   <div class="panel">
-    <div class="panel-head"><h3>{{tr "Modifica serie"}}</h3></div>
+    <div class="panel-head"><h2>{{tr "Modifica serie"}}</h2></div>
     <div class="panel-body">
       <form class="form-grid" method="post" action="/series/save" hx-post="/series/save" hx-swap="none">
         <input type="hidden" name="original_name" value="{{.Name}}" />
@@ -191,7 +191,7 @@
   </div>
 
   <div class="panel">
-    <div class="panel-head"><h3>{{.Name}} {{.Year}}</h3><small class="muted">{{.Quality}} · {{.Language}}</small></div>
+    <div class="panel-head"><h2>{{.Name}} {{.Year}}</h2><small class="muted">{{.Quality}} · {{.Language}}</small></div>
     <div class="panel-body">
       {{if .Poster}}<img class="detail-poster" loading="lazy" src="{{.Poster}}" alt="{{.Name}}" />{{end}}{{if .Overview}}<p>{{tr .Overview}}</p>{{end}}
       {{if .Aliases}}<details class="detail-aliases"><summary><small><span>{{tr "Titoli alternativi (TMDB)"}}</span> ({{len .Aliases}})</small></summary><p class="muted"><small>{{range $index, $alias := .Aliases}}{{if $index}} · {{end}}{{tr $alias}}{{end}}</small></p></details>
@@ -220,7 +220,7 @@
 
   {{if .Matches}}
   <div class="panel">
-    <div class="panel-head"><h3>{{tr "Corrispondenze archivio"}}</h3></div>
+    <div class="panel-head"><h2>{{tr "Corrispondenze archivio"}}</h2></div>
     <div class="panel-body"><div class="table-wrap"><table class="data-table">
       <caption class="sr-only">{{tr "Corrispondenze archivio"}}</caption>
       <thead><tr><th scope="col">{{tr "Titolo"}}</th><th scope="col">{{tr "Sorgente"}}</th><th scope="col">{{tr "Azioni"}}</th></tr></thead>
@@ -239,7 +239,7 @@
 
   {{if .History}}
   <div class="panel">
-    <div class="panel-head"><h3>{{tr "Storico"}}</h3></div>
+    <div class="panel-head"><h2>{{tr "Storico"}}</h2></div>
     <div class="panel-body"><div class="table-wrap"><table class="data-table">
       <caption class="sr-only">{{tr "Storico download"}}</caption>
       <thead><tr><th scope="col">{{tr "Titolo"}}</th><th scope="col">{{tr "Qualità"}}</th><th scope="col">{{tr "Dimensione"}}</th></tr></thead>
@@ -266,13 +266,13 @@
 {{define "v2_dashboard_problems"}}
 {{if .Error}}<p class="alert">{{tr .Error}}</p>{{end}}
 {{if .Empty}}<p class="muted"><span class="badge ok">{{tr "ok"}}</span> <span>{{tr "Niente da controllare: nessun download fermo, nessuno spostamento in sospeso e nessun avviso."}}</span></p>{{end}}
-{{if .Stalled}}<h4>{{tr "Fermi"}}</h4>
+{{if .Stalled}}<h3>{{tr "Fermi"}}</h3>
 <div class="table-wrap"><table class="data-table dashboard-problems-table"><caption class="sr-only">{{tr "Download fermi"}}</caption><thead><tr><th scope="col">{{tr "Download"}}</th><th scope="col">{{tr "Progresso"}}</th><th scope="col">{{tr "Fermo dalle"}}</th><th scope="col" class="problems-reason">{{tr "Motivo"}}</th><th scope="col" {{trTitle "Quando Gextto lo abbandona e cerca un'altra versione"}}>{{tr "Abbandono previsto"}}</th><th scope="col">{{tr "Prossimo tentativo"}}</th><th scope="col">{{tr "Azioni"}}</th></tr></thead>
 <tbody>{{range .Stalled}}<tr><td class="problems-name" {{trTitle .Name}}>{{tr .ShortName}}</td><td class="numeric">{{tr .Progress}}</td><td class="nowrap">{{tr .Since}}</td><td class="problems-reason">{{tr .Reason}}</td><td class="nowrap">{{tr .GiveUpAt}}</td><td class="nowrap">{{tr .NextRetry}}</td><td class="row-actions"><button class="btn sm" type="button" hx-get="/series/history?hash={{.Hash}}&amp;modal=1" hx-target="#v2-modal" hx-swap="innerHTML" {{trTitle "Storia di questo download"}}>{{tr "Storia"}}</button></td></tr>{{end}}</tbody></table></div>{{end}}
-{{if .Moves}}<h4>{{tr "Spostamenti in sospeso"}}</h4>
+{{if .Moves}}<h3>{{tr "Spostamenti in sospeso"}}</h3>
 <div class="table-wrap"><table class="data-table dashboard-problems-table"><caption class="sr-only">{{tr "Spostamenti in libreria in sospeso"}}</caption><thead><tr><th scope="col">{{tr "Download"}}</th><th scope="col">{{tr "Destinazione"}}</th><th scope="col">{{tr "Tentativi"}}</th><th scope="col">{{tr "Azioni"}}</th></tr></thead>
 <tbody>{{range .Moves}}<tr><td class="problems-name" {{trTitle .Name}}>{{tr .ShortName}}</td><td class="truncate" {{trTitle .Destination}}><code>{{tr .Destination}}</code></td><td class="numeric">{{tr .Attempts}}</td><td class="row-actions"><button class="btn sm" type="button" hx-get="/series/history?hash={{.Hash}}&amp;modal=1" hx-target="#v2-modal" hx-swap="innerHTML" {{trTitle "Storia di questo download"}}>{{tr "Storia"}}</button></td></tr>{{end}}</tbody></table></div>{{end}}
-{{if .Recent}}<div class="problems-section-head"><h4>{{tr "Avvisi"}}</h4><button class="btn sm" type="button" hx-post="/dashboard/problems/ack" hx-target="#v2-dashboard-problems" hx-swap="innerHTML" hx-disabled-elt="this" {{trTitle "Segna come letti gli avvisi mostrati; ricompaiono solo se il download ne produce di nuovi"}}>{{tr "Pulisci"}}</button></div>
+{{if .Recent}}<div class="problems-section-head"><h3>{{tr "Avvisi"}}</h3><button class="btn sm" type="button" hx-post="/dashboard/problems/ack" hx-target="#v2-dashboard-problems" hx-swap="innerHTML" hx-disabled-elt="this" {{trTitle "Segna come letti gli avvisi mostrati; ricompaiono solo se il download ne produce di nuovi"}}>{{tr "Pulisci"}}</button></div>
 <div class="table-wrap"><table class="data-table dashboard-problems-table acquisition-events"><caption class="sr-only">{{tr "Avvisi dei download non risolti"}}</caption><thead><tr><th scope="col">{{tr "Quando"}}</th><th scope="col">{{tr "Download"}}</th><th scope="col">{{tr "Evento"}}</th><th scope="col">{{tr "Azioni"}}</th></tr></thead>
 <tbody>{{range .Recent}}<tr class="acq-{{.LevelClass}}"><td class="nowrap">{{tr .At}}{{if gt .Repeat 1}} <span class="badge" {{trTitle "Avvisi di questo download"}}>×{{.Repeat}}</span>{{end}}</td><td class="truncate" {{trTitle .Title}}>{{if .SeriesName}}{{.SeriesName}} {{.EpisodeLabel}}{{else}}{{tr .Title}}{{end}}</td><td>{{if eq .Level "WARN"}}<span class="badge warn">{{tr "avviso"}}</span> {{else if eq .Level "ERROR"}}<span class="badge err">{{tr "errore"}}</span> {{end}}{{tr .Message}}</td><td class="row-actions"><button class="btn sm" type="button" hx-get="/series/history?hash={{.Hash}}&amp;modal=1" hx-target="#v2-modal" hx-swap="innerHTML" {{trTitle "Storia di questo download"}}>{{tr "Storia"}}</button></td></tr>{{end}}</tbody></table></div>{{end}}
 {{end}}
@@ -280,7 +280,7 @@
 {{define "v2_series_history"}}
 {{if .Modal}}<div class="block overlay">
   <div class="modal v2-history-modal" role="dialog" aria-modal="true" aria-labelledby="v2-history-title">
-    <div class="modal-head"><h3 id="v2-history-title"><span>{{tr "Storia"}}</span> {{tr .Label}}</h3>
+    <div class="modal-head"><h2 id="v2-history-title"><span>{{tr "Storia"}}</span> {{tr .Label}}</h2>
       <button class="btn sm" type="button" hx-get="/empty" hx-target="#v2-modal" hx-swap="innerHTML">{{tr "Chiudi"}}</button></div>
     <div class="modal-body">{{end}}
 {{if .Error}}<p class="alert">{{tr .Error}}</p>{{else}}{{template "v2_acquisition_events" (dict "Events" .Events "AcqID" "" "ShowTitle" true)}}{{end}}
@@ -292,7 +292,7 @@
 {{define "v2_sources_modal"}}
 <div class="block overlay">
   <div class="modal v2-sources-modal" role="dialog" aria-modal="true" aria-labelledby="v2-sources-title">
-    <div class="modal-head"><h3 id="v2-sources-title"><span>{{tr "Sorgenti"}}</span> {{tr .Label}}</h3>
+    <div class="modal-head"><h2 id="v2-sources-title"><span>{{tr "Sorgenti"}}</span> {{tr .Label}}</h2>
       <button class="btn sm" type="button" hx-get="/empty" hx-target="#v2-modal" hx-swap="innerHTML">{{tr "Chiudi"}}</button></div>
     <div class="modal-body">{{template "v2_sources_rows" .}}</div>
   </div>
@@ -304,14 +304,14 @@
      online search, followed here with what it is doing. */}}
 <section class="v2-ep-search" data-v2-ep-search-panel role="region" aria-labelledby="v2-ep-search-title-{{.Slot}}" tabindex="-1">
   <div class="v2-ep-search-head">
-    <h4 id="v2-ep-search-title-{{.Slot}}"><span>{{tr "Cerca"}}</span> {{tr .Label}}</h4>
+    <h3 id="v2-ep-search-title-{{.Slot}}"><span>{{tr "Cerca"}}</span> {{tr .Label}}</h3>
     <button class="btn sm" type="button" hx-get="/empty" hx-target="#{{.Slot}}" hx-swap="innerHTML" {{trTitle "Chiudi i risultati della ricerca"}}>{{tr "Chiudi"}}</button>
   </div>
   <div class="v2-ep-search-body">
     {{if .Error}}<p class="alert">{{tr .Error}}</p>{{end}}
-    <h5>{{tr "Archivio"}}</h5>
+    <h4>{{tr "Archivio"}}</h4>
     {{template "v2_sources_rows" .Archive}}
-    {{if .Online.ID}}<h5>{{tr "Feed e indexer"}}</h5>
+    {{if .Online.ID}}<h4>{{tr "Feed e indexer"}}</h4>
     {{template "v2_episode_search_online" .Online}}{{end}}
   </div>
 </section>
@@ -333,7 +333,7 @@
 
 {{define "v2_rename_preview"}}
 <div class="panel" id="v2-rename-preview-panel">
-  <div class="panel-head"><h3><span>{{tr "Anteprima rinomina"}}</span> · {{.Series}}</h3>{{if .Executed}}<span class="badge ok">{{tr "eseguita"}}</span>{{end}}</div>
+  <div class="panel-head"><h2><span>{{tr "Anteprima rinomina"}}</span> · {{.Series}}</h2>{{if .Executed}}<span class="badge ok">{{tr "eseguita"}}</span>{{end}}</div>
   <div class="panel-body">
     {{if .Message}}<p class="{{if .Error}}alert{{else}}muted{{end}}">{{tr .Message}}</p>{{end}}
     {{if .Items}}

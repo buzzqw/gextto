@@ -9,7 +9,7 @@
 {{define "v2_notifications_panel"}}
   <div class="panel" id="v2-notifications-panel">
     <div class="panel-head">
-      <h3 {{trTitle "Ogni tentativo di invio, con i canali e l'esito: serve a capire se un avviso è partito, se è arrivato e quale canale ha fallito."}}>{{tr "Notifiche"}}</h3>
+      <h2 {{trTitle "Ogni tentativo di invio, con i canali e l'esito: serve a capire se un avviso è partito, se è arrivato e quale canale ha fallito."}}>{{tr "Notifiche"}}</h2>
       <form method="post" action="/notifications/clear" hx-post="/notifications/clear">
         <button class="btn sm danger" type="submit" id="v2-notifications-clear" hx-confirm="{{tr "Svuotare il registro delle notifiche? Le righe non tornano."}}" hx-disabled-elt="this" {{trTitle "Toglie tutte le righe dal registro. Non cambia nulla nelle notifiche future: i canali restano configurati come sono."}}>{{tr "Svuota il registro"}}</button>
       </form>

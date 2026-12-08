@@ -184,12 +184,12 @@ func TestSettingsRowsControlsAndAccessibility(t *testing.T) {
 
 	// IP filter switch and URL share one panel now.
 	panel := func(title string) string {
-		start := strings.Index(body, "<h3>"+title+"</h3>")
+		start := strings.Index(body, "<h2>"+title+"</h2>")
 		if start < 0 {
 			t.Fatalf("panel %q missing", title)
 		}
 		rest := body[start+4:]
-		if next := strings.Index(rest, "<h3>"); next >= 0 {
+		if next := strings.Index(rest, "<h2>"); next >= 0 {
 			rest = rest[:next]
 		}
 		return rest
@@ -238,8 +238,8 @@ func TestSettingsEnginePanelsAndUnusedOptions(t *testing.T) {
 	// gx-torrent is the default engine: its panel is open, qBittorrent-nox's
 	// is closed.
 	_, body := v2Request(t, server, http.MethodGet, "/settings/body?tab=backend", nil)
-	open := strings.Index(body, "<h3>gx-torrent</h3>")
-	closed := strings.Index(body, `<summary class="panel-head"><h3>qBittorrent-nox</h3>`)
+	open := strings.Index(body, "<h2>gx-torrent</h2>")
+	closed := strings.Index(body, `<summary class="panel-head"><h2>qBittorrent-nox</h2>`)
 	if open < 0 || closed < 0 {
 		t.Fatalf("engine panels not split by active engine: %s", body)
 	}
@@ -254,7 +254,7 @@ func TestSettingsEnginePanelsAndUnusedOptions(t *testing.T) {
 	}
 	// Expert knobs start closed.
 	_, body = v2Request(t, server, http.MethodGet, "/settings/body?tab=performance", nil)
-	if !strings.Contains(body, `<summary class="panel-head"><h3>Per esperti</h3>`) {
+	if !strings.Contains(body, `<summary class="panel-head"><h2>Per esperti</h2>`) {
 		t.Fatalf("expert panel must be collapsed")
 	}
 }

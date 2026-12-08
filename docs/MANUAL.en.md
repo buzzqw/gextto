@@ -372,6 +372,10 @@ with the ✕ and is announced at once as an alert.
 the search on Configuration, the log filter) when you are not typing in a field.
 In a list with checkboxes, `Shift`+click selects or clears every row between
 the previous box clicked and this one.
+With a screen reader every page has a single main heading (the page name at the
+top), panels are second-level headings and their sections third-level: heading
+navigation walks them in order. The light and cream themes have the same
+minimum contrast as the dark theme.
 The automated checks (axe-core and Playwright) run from the checkout with
 `cd uiweb/end2end && npm ci && npm run test:a11y`. They are not a WCAG
 conformance statement: that also needs a manual review. Details in

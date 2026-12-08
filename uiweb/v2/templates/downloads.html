@@ -9,7 +9,7 @@
        see what is transferring now, not a form. The block is one click away,
        and it opens itself when the page already carries a search. */}}
   <details class="panel downloads-search-panel"{{if or .Search.Query .Search.Searched .Search.Error}} open{{end}}>
-    <summary class="panel-head"><h3>{{tr "Cerca una release"}}</h3><small class="muted">{{tr "Archivio, indexer, motori web e Kad"}}</small></summary>
+    <summary class="panel-head"><h2>{{tr "Cerca una release"}}</h2><small class="muted">{{tr "Archivio, indexer, motori web e Kad"}}</small></summary>
     <div class="panel-body">
       <form class="search-row" method="post" action="/search" hx-post="/search" hx-target="#v2-downloads-search-results" hx-swap="innerHTML">
         <input type="search" name="q" value="{{.Search.Query}}" aria-label="{{tr "Cerca una release"}}" placeholder="{{tr "Cerca una release…"}}" />
@@ -26,7 +26,7 @@
     </div>
   </details>
   <div class="panel session-panel">
-    <div class="panel-head"><h3>{{tr "Download in sessione"}} <span class="session-count" id="v2-session-count">{{template "v2_session_count" .}}</span></h3><details class="v2-menu speed-menu" data-v2-menu>
+    <div class="panel-head"><h2>{{tr "Download in sessione"}} <span class="session-count" id="v2-session-count">{{template "v2_session_count" .}}</span></h2><details class="v2-menu speed-menu" data-v2-menu>
       <summary class="btn sm" {{trTitle "Velocità: cosa vale adesso e un'eccezione temporanea"}}>{{tr "Banda"}} <span id="v2-temp-badge">{{template "v2_temp_badge" .}}</span> <span aria-hidden="true">▾</span></summary>
       <div class="v2-menu-panel v2-menu-end speed-panel" id="v2-speed-panel">{{template "v2_speed_panel" .}}</div>
     </details></div>

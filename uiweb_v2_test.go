@@ -2447,7 +2447,7 @@ func TestV2AutoManagedLabel(t *testing.T) {
 }
 
 // TestV2CreamTheme pins the third theme so the toggle cannot silently drop it:
-// the palette, the active-chip contrast override and the client cycle.
+// the palette, the ink on its accent fill and the client cycle.
 func TestV2CreamTheme(t *testing.T) {
 	state := newTestAppState(t)
 	server := httptest.NewServer(Router(state))
@@ -2456,8 +2456,11 @@ func TestV2CreamTheme(t *testing.T) {
 	if code, css := v2Request(t, server, http.MethodGet, "/static/gextto-ui.css", nil); code != http.StatusOK || !strings.Contains(css, `[data-theme="cream"]`) {
 		t.Fatalf("cream palette missing from gextto-ui.css -> %d", code)
 	}
-	if code, css := v2Request(t, server, http.MethodGet, "/static/v2.css", nil); code != http.StatusOK || !strings.Contains(css, `[data-theme="cream"] .chip.active`) {
-		t.Fatalf("cream active-chip contrast override missing -> %d", code)
+	// The cream accent is a dark green: whatever is filled with it (active
+	// chips, tabs, toggles) takes the white ink the palette declares.
+	if code, css := v2Request(t, server, http.MethodGet, "/static/gextto-ui.css", nil); code != http.StatusOK ||
+		!strings.Contains(css[strings.Index(css, `[data-theme="cream"] {`):], "--on-accent-fill: #fff;") {
+		t.Fatalf("cream ink on the accent fill missing -> %d", code)
 	}
 	if code, js := v2Request(t, server, http.MethodGet, "/static/v2-core.js", nil); code != http.StatusOK || !strings.Contains(js, `["auto", "dark", "light", "cream", "custom"]`) {
 		t.Fatalf("theme modes missing cream -> %d", code)

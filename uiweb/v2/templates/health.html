@@ -6,7 +6,7 @@
 <div id="v2-health-queue" data-v2-poll hx-get="/partial/health/queue" hx-trigger="every 60s [window.gexttoCanPoll()], v2wake" hx-swap="outerHTML">
   <div class="grid-2">
     <div class="panel">
-      <div class="panel-head"><h3 {{trTitle "Titoli trattenuti da un profilo di attesa: da quanto aspettano e quando saranno valutati di nuovo."}}>{{tr "Coda titoli"}}</h3></div>
+      <div class="panel-head"><h2 {{trTitle "Titoli trattenuti da un profilo di attesa: da quanto aspettano e quando saranno valutati di nuovo."}}>{{tr "Coda titoli"}}</h2></div>
       <div class="panel-body">
         {{if .Queued}}
         <div class="table-wrap"><table class="data-table">
@@ -24,7 +24,7 @@
       </div>
     </div>
     <div class="panel">
-      <div class="panel-head"><h3 {{trTitle "Import in libreria falliti giorno per giorno negli ultimi 7 giorni: la gestione del completamento non è riuscita oppure il controllo di integrità ha rifiutato il file."}}>{{tr "Import falliti"}}</h3></div>
+      <div class="panel-head"><h2 {{trTitle "Import in libreria falliti giorno per giorno negli ultimi 7 giorni: la gestione del completamento non è riuscita oppure il controllo di integrità ha rifiutato il file."}}>{{tr "Import falliti"}}</h2></div>
       <div class="panel-body">
         {{if .FailedImports}}
         <div class="table-wrap"><table class="data-table">
@@ -63,11 +63,11 @@
   </div>
   <div class="grid-2">
     <div class="panel">
-      <div class="panel-head"><h3>{{tr "Percorsi"}}</h3></div>
+      <div class="panel-head"><h2>{{tr "Percorsi"}}</h2></div>
       <div class="panel-body">{{range .Health.Paths}}<div class="row v2-path-row"><span>{{if eq .Label "Data"}}{{tr "Cartella dati"}}{{else if eq .Label "Trash"}}{{tr "Cestino"}}{{else}}{{tr .Label}}{{end}}</span><span class="muted truncate" {{trTitle .Path}}>{{.Path}} · <span>{{if .Exists}}{{tr "presente"}}{{else}}{{tr "assente"}}{{end}}</span> · <span>{{if .Writable}}{{tr "scrivibile"}}{{else}}{{tr "non scrivibile"}}{{end}}</span></span></div>{{end}}</div>
     </div>
     <div class="panel">
-      <div class="panel-head"><h3>{{tr "Dischi"}}</h3></div>
+      <div class="panel-head"><h2>{{tr "Dischi"}}</h2></div>
       <div class="panel-body">{{range .Health.Disks}}<div class="row"><span>{{tr .Mount}} <small class="muted">{{tr .Filesystem}}</small></span><span class="muted">{{bytesU .FreeBytes}} / {{bytesU .TotalBytes}}</span></div>{{end}}</div>
     </div>
   </div>
@@ -82,7 +82,7 @@
   {{if gt (len .PanelTables) 0}}{{template "v2_table_panel" (index .PanelTables 0)}}{{end}}
   {{if and .Ed2k .Ed2k.Enabled}}{{template "v2_health_ed2k" .Ed2k}}{{end}}
   <div class="panel">
-    <div class="panel-head"><h3>{{tr "Ricerche"}}</h3></div>
+    <div class="panel-head"><h2>{{tr "Ricerche"}}</h2></div>
     <div class="panel-body">
       {{if .Cycles}}
       <div class="table-wrap"><table class="data-table">
@@ -105,7 +105,7 @@
   {{template "v2_health_feeds" .}}
   {{template "v2_health_queue" .}}
   {{if .Health.LastErrors}}
-  <div class="panel"><div class="panel-head"><h3>{{tr "Ultimi errori"}}</h3></div><div class="panel-body">{{range .Health.LastErrors}}<div class="row"><span class="hl-err">{{tr .}}</span></div>{{end}}</div></div>
+  <div class="panel"><div class="panel-head"><h2>{{tr "Ultimi errori"}}</h2></div><div class="panel-body">{{range .Health.LastErrors}}<div class="row"><span class="hl-err">{{tr .}}</span></div>{{end}}</div></div>
   {{end}}
   {{end}}
   </div>
@@ -114,7 +114,7 @@
 
 {{define "v2_health_feeds"}}
 <div class="panel" id="v2-health-feeds">
-  <div class="panel-head"><h3>{{tr "Attività dei feed"}}</h3></div>
+  <div class="panel-head"><h2>{{tr "Attività dei feed"}}</h2></div>
   <div class="panel-body">
     <div class="toolbar">
       <span class="badge ok"><span>{{tr .FeedSummary.Active}}</span>/<span>{{tr .FeedSummary.Total}}</span> <span>{{tr "attivi"}}</span></span>
@@ -149,7 +149,7 @@
      tutti i riquadri sono resi freschi dal render completo. */}}
 {{define "v2_health_ed2k"}}
 <div class="panel">
-  <div class="panel-head"><h3>{{ed2kTr "eD2k e Kad (aMule)"}}</h3><small class="muted">{{if .Reachable}}<span>{{tr "in uso"}}</span>{{if .Version}} · {{.Version}}{{end}}{{if .Address}} · {{.Address}}{{end}}{{else}}{{tr "non raggiungibile"}}{{end}}</small></div>
+  <div class="panel-head"><h2>{{ed2kTr "eD2k e Kad (aMule)"}}</h2><small class="muted">{{if .Reachable}}<span>{{tr "in uso"}}</span>{{if .Version}} · {{.Version}}{{end}}{{if .Address}} · {{.Address}}{{end}}{{else}}{{tr "non raggiungibile"}}{{end}}</small></div>
   <div class="panel-body">
   {{if .Error}}
     <p class="alert" role="alert"><span>{{ed2kTr "aMule non raggiungibile:"}}</span> {{tr .Error}}</p>
@@ -165,7 +165,7 @@
       <div class="row"><span>{{tr "Coda di upload"}}</span><strong>{{tr .UploadQueue}}</strong></div>
     </div>
     {{if .DirIssues}}<p class="alert" role="alert"><span>{{ed2kTr "Cartelle di aMule non utilizzabili:"}}</span> {{range .DirIssues}}<code {{trTitle .Path}}>{{tr .Path}}</code> {{end}}<a href="/?view=ed2k">{{tr "apri la pagina eD2k"}}</a>.</p>{{end}}
-    <h4>{{ed2kTr "Avvisi recenti dal log di aMule"}}</h4>
+    <h3>{{ed2kTr "Avvisi recenti dal log di aMule"}}</h3>
     {{if .Warnings}}
     <ul class="plain-list">{{range .Warnings}}<li class="truncate" {{trTitle .}}>{{tr .}}</li>{{end}}</ul>
     {{else}}<p class="muted">{{tr "Nessun avviso recente."}}</p>{{end}}
@@ -200,7 +200,7 @@
 {{/* Motore torrent: stato del motore attivo, aggiornato ogni 15 s. */}}
 {{define "v2_health_engine"}}
 <div class="panel" id="v2-health-engine" data-v2-poll hx-get="/partial/health/tile?name=engine" hx-trigger="every 15s [window.gexttoCanPoll()], v2wake" hx-swap="outerHTML">
-  <div class="panel-head"><h3>{{tr "Motore torrent"}}</h3>{{if .Backend}}<small class="muted">{{tr .Backend}}</small>{{end}}</div>
+  <div class="panel-head"><h2>{{tr "Motore torrent"}}</h2>{{if .Backend}}<small class="muted">{{tr .Backend}}</small>{{end}}</div>
   <div class="panel-body">
     {{if .Error}}<div class="row"><span class="hl-err">{{tr .Error}}</span></div>{{end}}
     {{range .Rows}}<div class="row"><span>{{tr .Label}}</span><span class="{{if .Warn}}hl-err{{else}}muted{{end}}"{{if .Detail}} {{trTitle .Detail}}{{end}}>{{if .Parts}}{{range .Parts}}<span>{{tr .}}</span>{{end}}{{else}}{{tr .Value}}{{end}}</span></div>{{end}}
@@ -219,7 +219,7 @@
 {{define "v2_logs"}}
 <div class="view">
   <div class="panel">
-    <div class="panel-head"><h3>{{tr "Log daemon"}}</h3><small class="muted"><span id="v2-logs-count">{{tr .Count}}</span> {{tr "righe · auto ogni 5 s"}}</small></div>
+    <div class="panel-head"><h2>{{tr "Log daemon"}}</h2><small class="muted"><span id="v2-logs-count">{{tr .Count}}</span> {{tr "righe · auto ogni 5 s"}}</small></div>
     <div class="panel-body">
       <form class="toolbar logs-toolbar" data-v2-poll hx-get="/partial/logs" hx-target="#v2-logs-view" hx-swap="outerHTML"
             hx-trigger="submit, input changed delay:300ms from:#v2-log-filter, change, every 5s [window.gexttoCanPollLogs && window.gexttoCanPollLogs()], v2wake">
@@ -254,7 +254,7 @@
 
 {{define "v2_gx_log_panel"}}
 <div class="panel">
-  <div class="panel-head"><h3>{{tr "Log gx-torrent"}}</h3><small class="muted"><span id="v2-gx-logs-count">{{tr .Count}}</span> {{tr "righe"}}</small></div>
+  <div class="panel-head"><h2>{{tr "Log gx-torrent"}}</h2><small class="muted"><span id="v2-gx-logs-count">{{tr .Count}}</span> {{tr "righe"}}</small></div>
   <div class="panel-body">
     <p class="hint">{{tr "Ultime righe del log del motore torrent gx-torrent ("}}<code>{{tr "gx-torrent/gx-torrent.log"}}</code>{{tr "), separato dal log di Gextto e conservato tra i riavvii del servizio. Utile quando un download o un trasferimento non si comporta come previsto."}}</p>
     <form class="toolbar logs-toolbar" hx-get="/maintenance/gx-torrent/log" hx-target="#v2-gx-log-view" hx-swap="outerHTML" hx-trigger="submit, change">
@@ -286,7 +286,7 @@
 
 {{define "v2_archive_sql_panel"}}
 <div class="panel" id="v2-archive-sql-panel">
-  <div class="panel-head"><h3>{{tr "Manutenzione SQL dell'archivio"}}</h3></div>
+  <div class="panel-head"><h2>{{tr "Manutenzione SQL dell'archivio"}}</h2></div>
   <div class="panel-body">
     <p class="hint">{{tr "Gli script inclusi lavorano solo sull'Archivio release. Non toccano la libreria, i torrent attivi o le impostazioni."}}</p>
     <p class="v2-warning" role="note">{{tr "Operazioni potenti e irreversibili. Esegui sempre l'anteprima e controlla le righe prima di eliminare."}}</p>
@@ -305,7 +305,7 @@
     <div class="v2-archive-sql-groups">
       {{range .Categories}}
       <section class="v2-archive-sql-group">
-        <h4>{{tr .Title}}</h4>
+        <h3>{{tr .Title}}</h3>
         <ul class="v2-archive-sql-list">
           {{range .Operations}}
           <li class="v2-archive-sql-op">
@@ -342,7 +342,7 @@
 
 {{define "v2_archive_sql_result"}}
 <div class="panel v2-archive-sql-result">
-  {{if .Title}}<div class="panel-head"><h3>{{tr .Title}}</h3></div>{{end}}
+  {{if .Title}}<div class="panel-head"><h2>{{tr .Title}}</h2></div>{{end}}
   <div class="panel-body">
     {{if .Description}}<p class="hint">{{tr .Description}}</p>{{end}}
     {{if .NeedsLanguage}}<p class="hint"><span>{{tr "Lingua"}}</span>: <strong>{{tr .LanguageLabel}}</strong></p>{{end}}
@@ -390,12 +390,12 @@
 {{define "v2_license"}}
 <div class="view">
   <div class="panel">
-    <div class="panel-head"><h3 id="v2-license-heading">{{tr "Licenza"}}</h3></div>
+    <div class="panel-head"><h2 id="v2-license-heading">{{tr "Licenza"}}</h2></div>
     <div class="panel-body"><pre class="log-view" tabindex="0" role="region" aria-labelledby="v2-license-heading">{{tr .Text}}</pre></div>
   </div>
   {{if .ThirdParty}}
   <div class="panel">
-    <div class="panel-head"><h3 id="v2-thirdparty-heading">{{tr "Componenti di terze parti"}}</h3></div>
+    <div class="panel-head"><h2 id="v2-thirdparty-heading">{{tr "Componenti di terze parti"}}</h2></div>
     <div class="panel-body"><pre class="log-view" tabindex="0" role="region" aria-labelledby="v2-thirdparty-heading">{{tr .ThirdParty}}</pre></div>
   </div>
   {{end}}
@@ -412,7 +412,7 @@
 {{define "v2_theme_modal"}}
 <div class="block overlay">
   <div class="modal theme-modal" role="dialog" aria-modal="true" aria-labelledby="v2-theme-title" data-theme-selected="{{.Selected}}">
-    <div class="modal-head"><h3 id="v2-theme-title">{{tr "Tema"}}</h3>
+    <div class="modal-head"><h2 id="v2-theme-title">{{tr "Tema"}}</h2>
       <button class="btn sm" type="button" hx-get="/empty" hx-target="#v2-modal" hx-swap="innerHTML" {{trTitle "Chiudi la scelta del tema"}}>{{tr "Chiudi"}}</button></div>
     <div class="modal-body">
       {{if .Error}}<p class="hint theme-error" role="alert">{{tr .Error}}</p>{{end}}
@@ -426,7 +426,7 @@
         {{else}}<p class="hint">{{tr "Nessun tema salvato: personalizzane uno qui sotto e dagli un nome."}}</p>{{end}}
       </fieldset>
       <form class="theme-editor" id="v2-theme-form" hx-post="/theme/save" hx-target="#v2-modal" hx-swap="innerHTML">
-        <h4>{{tr "Personalizza"}}</h4>
+        <h3>{{tr "Personalizza"}}</h3>
         <p class="hint">{{tr "Parti dal tema scelto e cambia sfondo, pannelli, testo e accento: gli altri toni vengono calcolati da questi. Le modifiche si vedono subito."}}</p>
         <div class="form-grid">
           <label class="field"><span>{{tr "Sfondo"}}</span><input class="input" type="color" id="v2-color-bg" name="bg" value="#0b0c0f" {{trTitle "Colore di sfondo della pagina"}}></label>

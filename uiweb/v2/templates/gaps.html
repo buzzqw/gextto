@@ -19,7 +19,7 @@
 
 {{define "v2_series_gaps"}}
 <section class="panel v2-gaps">
-  <div class="panel-head"><h3>{{tr "Puntate mancanti"}}</h3><small class="muted">{{tr .Total}} <span>{{tr "puntate in"}}</span> {{tr .SeriesCount}} <span>{{tr "serie"}}</span></small></div>
+  <div class="panel-head"><h2>{{tr "Puntate mancanti"}}</h2><small class="muted">{{tr .Total}} <span>{{tr "puntate in"}}</span> {{tr .SeriesCount}} <span>{{tr "serie"}}</span></small></div>
   <div class="panel-body">
     <p class="hint">{{tr "Un clic su una puntata la cerca e mostra i risultati, ognuno con «Scarica». «Cerca mancanti» cerca tutte le puntate mancanti della serie e mostra qui i risultati: non scarica nulla da solo."}}</p>
     <form class="toolbar" method="get" action="/" hx-get="/partial/series/gaps" hx-target="#v2-gaps-list" hx-swap="outerHTML" hx-trigger="submit, input changed delay:400ms from:find input[name=f]">

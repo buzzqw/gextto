@@ -17,9 +17,9 @@ test("salute e configurazione sono raggiungibili", async ({ page }) => {
   await expect(page.locator("h1").filter({ hasText: "Dashboard" })).toBeVisible();
 
   await nav(page, "Salute").click();
-  await expect(page.locator("h3").filter({ hasText: "Percorsi" })).toBeVisible();
-  await expect(page.locator("h3").filter({ hasText: "Dischi" })).toBeVisible();
-  await expect(page.locator("h3").filter({ hasText: "Stato sorgenti" })).toBeVisible();
+  await expect(page.locator("h2").filter({ hasText: "Percorsi" })).toBeVisible();
+  await expect(page.locator("h2").filter({ hasText: "Dischi" })).toBeVisible();
+  await expect(page.locator("h2").filter({ hasText: "Stato sorgenti" })).toBeVisible();
 
   await nav(page, "Configurazione").click();
   await expect(page.locator("input.settings-search")).toBeVisible({ timeout: 20000 });
@@ -76,7 +76,7 @@ test("scarico espone aggiunta torrent e registrazione magnet", async ({ page }) 
   await expect(page.locator("details.add-torrent-panel")).toBeHidden();
   await toggle.click();
   await expect(page.locator("details.add-torrent-panel")).toBeVisible();
-  await expect(page.locator("h3").filter({ hasText: "Aggiungi torrent" })).toBeVisible();
+  await expect(page.locator("h2").filter({ hasText: "Aggiungi torrent" })).toBeVisible();
   await expect(page.locator("label.check").filter({ hasText: "Scarica subito" })).toBeVisible();
 });
 
@@ -236,7 +236,7 @@ test("manuale e changelog puntano alla documentazione online", async ({ page }) 
 test("manutenzione espone la revisione rinomina cartella", async ({ page }) => {
   await page.goto("/");
   await nav(page, "Manutenzione").click();
-  await expect(page.locator("h3").filter({ hasText: "Rinomina contenuto cartella" })).toBeVisible();
+  await expect(page.locator("h2").filter({ hasText: "Rinomina contenuto cartella" })).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Cartella", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Scansiona e proponi" })).toBeVisible();
 });
@@ -379,7 +379,7 @@ test.describe("mobile", () => {
     await page.goto("/");
     await expect(page.locator("h1")).toBeVisible();
     await nav(page, "Film").click();
-    await expect(page.locator("h3").filter({ hasText: "Film monitorati" })).toBeVisible({ timeout: 20000 });
+    await expect(page.locator("h2").filter({ hasText: "Film monitorati" })).toBeVisible({ timeout: 20000 });
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(overflow).toBeLessThanOrEqual(2);
   });
@@ -444,7 +444,7 @@ test.describe("mobile", () => {
     await page.route("**/downloads/detail**", async (route) => {
       await route.fulfill({
         contentType: "text/html; charset=utf-8",
-        body: `<div class="torrent-drawer-head"><h3 id="v2-detail-title">Torrent</h3><button class="btn sm" type="button" data-v2-detail-close>Chiudi</button></div><div class="torrent-drawer-body"><p>Dettaglio</p></div>`,
+        body: `<div class="torrent-drawer-head"><h2 id="v2-detail-title">Torrent</h2><button class="btn sm" type="button" data-v2-detail-close>Chiudi</button></div><div class="torrent-drawer-body"><p>Dettaglio</p></div>`,
       });
     });
     await page.goto("/?view=downloads");
@@ -639,7 +639,7 @@ test("Salute affianca Motore torrent e Stato provider", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/?view=health");
   const engine = page.locator("#v2-health-engine");
-  const provider = page.locator("main .panel").filter({ has: page.locator("h3", { hasText: "Stato provider" }) });
+  const provider = page.locator("main .panel").filter({ has: page.locator("h2", { hasText: "Stato provider" }) });
   await expect(engine).toBeVisible();
   await expect(provider).toBeVisible();
   const [e, p] = await Promise.all([engine.boundingBox(), provider.boundingBox()]);

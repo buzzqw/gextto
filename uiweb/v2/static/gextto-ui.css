@@ -36,6 +36,10 @@
      darker accent needs it. */
   --on-accent: #04140c;
   --on-accent-strong: #fff;
+  /* Ink on an --accent fill (active chips, tabs, toggles). Dark here, where the
+     accent is bright; white in the light and cream themes, whose accent is a
+     dark green. --on-accent stays the ink of the --accent-action fill. */
+  --on-accent-fill: #04140c;
   /* eD2k traffic and downloads get their own hue in charts and bars. */
   --ed2k: #c49bff;
   /* The translucent backdrop of a modal, and the ink of a chip that floats on
@@ -69,10 +73,13 @@
   --accent-2: #2c62d6;
   --chart-down: #2c62d6;
   --chart-up: #08704f;
-  --ok: #08704f;
+  /* A shade darker than --accent: the status text sits on its own 22% tint in
+     badges, where the accent green stops at 4.4:1. */
+  --ok: #066647;
   --warn: #8a5a00;
   --err: #b4235a;
   --accent-action: #12a97a;
+  --on-accent-fill: #fff;
   --btn: #f5f6f8;
   --btn-text: #1f2430;
   --btn-line: #d0d5de;
@@ -101,10 +108,11 @@
   --accent-2: #155a86;
   --chart-down: #155a86;
   --chart-up: #1f6b47;
-  --ok: #1f6b47;
+  --ok: #1a613f;
   --warn: #8a5a00;
   --err: #ab2f5a;
   --accent-action: #3fae82;
+  --on-accent-fill: #fff;
   --btn: #efe4cd;
   --btn-text: #3a3222;
   --btn-line: #d8c7a6;
@@ -148,7 +156,7 @@
 /* A four-colour theme with a light background (data-tone, set by the client
    from the background luminance): darker status colours and a lighter shadow
    keep warnings and errors readable on it. */
-[data-theme="custom"] { --ed2k: #b28cff; }
+[data-theme="custom"] { --ed2k: #b28cff; --on-accent-fill: var(--c-on-accent, #04121f); }
 [data-theme="custom"][data-tone="light"] {
   --ed2k: #7a45d6;
   --warn: #8a5a00;
@@ -159,9 +167,7 @@
   color-scheme: light;
 }
 [data-theme="custom"]:not([data-tone="light"]) { color-scheme: dark; }
-[data-theme="custom"] .btn.primary,
-[data-theme="custom"] .chip.active,
-[data-theme="custom"] .torrent-detail-tabs [role="tab"].tab-active { color: var(--c-on-accent, #04121f); }
+[data-theme="custom"] .btn.primary { color: var(--c-on-accent, #04121f); }
 
 * { box-sizing: border-box; }
 
@@ -186,10 +192,16 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
+/* Page title h1, panel titles h2, sections inside a panel h3, then h4: the
+   levels follow the page so a screen reader can walk them in order. Sizes
+   are the ones the panels always had. */
 h1, h2, h3, h4 { margin: 0; font-weight: 700; letter-spacing: -0.01em; }
 h1 { font-size: 1.25rem; }
-h2 { font-size: 1.1rem; }
-h3 { font-size: 1rem; }
+h2 { font-size: 1rem; }
+h3 { font-size: 1em; }
+h4 { font-size: .83em; }
+/* The two titles that were page sections before the panels moved up. */
+.v2-import > h2, #v2-setup-title { font-size: 1.1rem; }
 a { color: var(--accent-2); text-decoration: none; }
 a:hover { text-decoration: underline; }
 code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.85em; }
@@ -204,7 +216,7 @@ button:focus-visible, a:focus-visible { outline: 3px solid color-mix(in srgb, va
   padding: 8px 12px;
   border-radius: var(--radius-sm);
   background: var(--accent);
-  color: var(--on-accent);
+  color: var(--on-accent-fill);
   font-weight: 700;
   transform: translateY(-160%);
   transition: transform 0.15s;
@@ -245,7 +257,7 @@ button:focus-visible, a:focus-visible { outline: 3px solid color-mix(in srgb, va
 .brand-mark {
   width: 40px; height: 40px; flex: none; border-radius: 12px;
   display: grid; place-items: center; font-weight: 800; font-size: 1.15rem;
-  color: var(--on-accent); background: linear-gradient(135deg, var(--accent-2), var(--accent));
+  color: var(--on-accent-fill); background: linear-gradient(135deg, var(--accent-2), var(--accent));
 }
 .brand strong { display: block; font-size: 1.15rem; }
 .brand small { grid-column: 1 / -1; color: var(--muted); font-size: 0.72rem; line-height: 1.35; }
@@ -488,7 +500,7 @@ button:focus-visible, a:focus-visible { outline: 3px solid color-mix(in srgb, va
 /* The title of a panel can carry a name with no spaces (a series, a path, an
    encoded value): as a flex item its minimum width was the whole word, which
    pushed it past the right edge of the panel on a phone. */
-.panel-head h3 { min-width: 0; overflow-wrap: anywhere; }
+.panel-head h2 { min-width: 0; overflow-wrap: anywhere; }
 .panel-body { padding: 14px 16px; }
 
 .muted { color: var(--muted); }
@@ -806,10 +818,10 @@ label.field > span, .field > span, .field-label { color: var(--muted); font-size
 /* A release name is one long word (dots, no spaces): let it wrap, so the
    Actions column stays in view instead of behind a horizontal scroll. */
 .dashboard-problems-table td:not(.nowrap) { overflow-wrap: anywhere; }
-.dashboard-problems-panel h4 { margin: 12px 0 6px; }
-.dashboard-problems-panel h4:first-child { margin-top: 0; }
+.dashboard-problems-panel h3 { margin: 12px 0 6px; }
+.dashboard-problems-panel h3:first-child { margin-top: 0; }
 .dashboard-problems-panel .problems-section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.dashboard-problems-panel .problems-section-head h4 { margin: 12px 0 6px; }
+.dashboard-problems-panel .problems-section-head h3 { margin: 12px 0 6px; }
 .torrent-table td:nth-child(3) .badge { font-size: 0.68rem; white-space: nowrap; }
 
 .progress {
@@ -984,7 +996,7 @@ label.field > span, .field > span, .field-label { color: var(--muted); font-size
 .theme-delete { position: absolute; top: 4px; right: 4px; margin: 0; }
 .theme-delete .btn { min-height: 0; padding: 2px 7px; }
 .theme-editor { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--line-soft); padding-top: 10px; }
-.theme-editor h4 { margin: 0; }
+.theme-editor h3 { margin: 0; }
 .theme-editor .form-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .theme-editor .form-actions { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; }
 .theme-name-field { flex: 1 1 220px; }
@@ -1321,7 +1333,7 @@ label.field > span, .field > span, .field-label { color: var(--muted); font-size
 .torrent-detail-panel { scroll-margin-top: 80px; }
 .torrent-detail-tabs { flex-wrap: wrap; margin-bottom: 12px; }
 .torrent-detail-tabs [role="tab"] { border-bottom-width: 2px; }
-.torrent-detail-tabs [role="tab"].tab-active { background: var(--accent); border-color: var(--accent); color: var(--on-accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent); }
+.torrent-detail-tabs [role="tab"].tab-active { background: var(--accent); border-color: var(--accent); color: var(--on-accent-fill); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent); }
 .download-bulk-toolbar { flex-wrap: wrap; }
 .torrent-add-main {
   display: grid;
@@ -1387,7 +1399,7 @@ label.field > span, .field > span, .field-label { color: var(--muted); font-size
   cursor: pointer;
 }
 .chip:hover { color: var(--text); border-color: var(--accent-2); text-decoration: none; }
-.chip.active { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.chip.active { background: var(--accent); border-color: var(--accent); color: var(--on-accent-fill); }
 .settings-results { padding: 8px; display: flex; flex-direction: column; gap: 2px; max-height: 45vh; overflow-y: auto; }
 .settings-result { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 10px; border-radius: var(--radius-sm); color: var(--text); }
 .settings-result:hover { background: var(--surface-2); text-decoration: none; }
@@ -1518,9 +1530,9 @@ label.field > span, .field > span, .field-label { color: var(--muted); font-size
   overflow: hidden;
 }
 .modal-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--line-soft); }
-.modal-head h3 { font-size: 1rem; margin: 0; }
+.modal-head h2 { font-size: 1rem; margin: 0; }
 .modal-body { padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
-.modal-body h4 { margin: 0; }
+.modal-body h3 { margin: 0; }
 .font-modal { width: min(560px, 96vw); }
 .font-modal .setting-hint { margin: 0; }
 .font-detect-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -1571,7 +1583,7 @@ label.field > span, .field > span, .field-label { color: var(--muted); font-size
 }
 
 .editor-card { padding: 16px; display: flex; flex-direction: column; gap: 12px; }
-.editor-card h3 { font-size: 1rem; }
+.editor-card h2 { font-size: 1rem; }
 .editor-card .field { gap: 6px; }
 .comics-results { width: 100%; overflow-x: auto; }
 .comics-results .data-table { min-width: 760px; }

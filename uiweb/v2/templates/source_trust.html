@@ -6,7 +6,7 @@
   <div class="notice" role="status">{{tr "Queste statistiche sono fattuali e in sola lettura: non cambiano backoff, blocklist, punteggi o code. Un avviso HnR non è un'accusa."}}</div>
   {{if .Error}}<div class="notice err" role="alert">{{tr .Error}}</div>{{end}}
   <div class="panel">
-    <div class="panel-head"><h3>{{tr "Sorgenti"}}</h3><small class="muted">{{tr "Tentativi, esiti e trasferimenti nel periodo scelto"}}</small></div>
+    <div class="panel-head"><h2>{{tr "Sorgenti"}}</h2><small class="muted">{{tr "Tentativi, esiti e trasferimenti nel periodo scelto"}}</small></div>
     <div class="panel-body">
       {{if .Sources}}
       <div class="table-wrap"><table class="data-table">
@@ -22,7 +22,7 @@
     </div>
   </div>
   <div class="panel">
-    <div class="panel-head"><h3>{{tr "Finali di trasferimento e HnR"}}</h3><small class="muted">{{tr "Ultimi 100 snapshot; le statistiche mancanti non generano avvisi"}}</small></div>
+    <div class="panel-head"><h2>{{tr "Finali di trasferimento e HnR"}}</h2><small class="muted">{{tr "Ultimi 100 snapshot; le statistiche mancanti non generano avvisi"}}</small></div>
     <div class="panel-body">
       {{if .Finals}}
       <div class="table-wrap"><table class="data-table">

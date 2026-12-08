@@ -4,7 +4,7 @@
 <div class="block overlay">
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="v2-subtitles-title">
     <div class="modal-head">
-      <h3 id="v2-subtitles-title">{{tr "Sottotitoli"}}{{if .Target.Label}} — {{tr .Target.Label}}{{end}}</h3>
+      <h2 id="v2-subtitles-title">{{tr "Sottotitoli"}}{{if .Target.Label}} — {{tr .Target.Label}}{{end}}</h2>
       <button class="btn sm" type="button" hx-get="/empty" hx-target="#v2-modal" hx-swap="innerHTML" {{trTitle "Chiudi la ricerca dei sottotitoli"}}>{{tr "Chiudi"}}</button>
     </div>
     {{if .Error}}<div class="notice err" role="alert">{{tr .Message}}</div>{{end}}

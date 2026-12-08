@@ -35,7 +35,7 @@
 {{end}}
 
 {{define "v2_comics_explore_select"}}
-<div class="card editor-card" id="v2-comics-explore-selection"><h3>{{tr "Fumetto selezionato"}}</h3><p class="muted">{{tr .Title}}</p><form class="form-grid" hx-post="/comics/explore/add" hx-target="this" hx-swap="outerHTML"><input type="hidden" name="title" value="{{.Title}}"><input type="hidden" name="tag_url" value="{{.TagURL}}"><input type="hidden" name="post_url" value="{{.URL}}"><input type="hidden" name="cover_url" value="{{.CoverURL}}"><input type="hidden" name="publisher" value="{{.Publisher}}"><input type="hidden" name="description" value="{{.Description}}"><input type="hidden" name="from_date" value="{{.Date}}"><label class="field span-full"><span>{{tr "Percorso archivio (opzionale)"}}</span><input class="input" name="save_path" placeholder="{{tr "cartella fumetti predefinita"}}"></label><div class="form-actions"><button class="btn sm primary" type="submit">{{tr "Aggiungi fumetto selezionato"}}</button><button class="btn sm" type="button" hx-get="/empty" hx-target="#v2-comics-explore-selection" hx-swap="outerHTML">{{tr "Annulla"}}</button></div></form></div>
+<div class="card editor-card" id="v2-comics-explore-selection"><h2>{{tr "Fumetto selezionato"}}</h2><p class="muted">{{tr .Title}}</p><form class="form-grid" hx-post="/comics/explore/add" hx-target="this" hx-swap="outerHTML"><input type="hidden" name="title" value="{{.Title}}"><input type="hidden" name="tag_url" value="{{.TagURL}}"><input type="hidden" name="post_url" value="{{.URL}}"><input type="hidden" name="cover_url" value="{{.CoverURL}}"><input type="hidden" name="publisher" value="{{.Publisher}}"><input type="hidden" name="description" value="{{.Description}}"><input type="hidden" name="from_date" value="{{.Date}}"><label class="field span-full"><span>{{tr "Percorso archivio (opzionale)"}}</span><input class="input" name="save_path" placeholder="{{tr "cartella fumetti predefinita"}}"></label><div class="form-actions"><button class="btn sm primary" type="submit">{{tr "Aggiungi fumetto selezionato"}}</button><button class="btn sm" type="button" hx-get="/empty" hx-target="#v2-comics-explore-selection" hx-swap="outerHTML">{{tr "Annulla"}}</button></div></form></div>
 {{end}}
 
 {{define "v2_comics_explore_action"}}{{if .Error}}<span class="badge err">{{tr .Message}}</span>{{else}}<span class="badge ok">{{tr .Message}}</span>{{end}}{{end}}
@@ -45,7 +45,7 @@
 {{define "v2_comic_edit_modal"}}
 <div class="block overlay">
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="v2-comic-edit-title">
-    <div class="modal-head"><h3 id="v2-comic-edit-title">{{tr "Modifica fumetto monitorato"}}</h3>
+    <div class="modal-head"><h2 id="v2-comic-edit-title">{{tr "Modifica fumetto monitorato"}}</h2>
       <button class="btn sm" type="button" hx-get="/empty" hx-target="#v2-modal" hx-swap="innerHTML">{{tr "Chiudi"}}</button></div>
     <div class="modal-body">
       <form class="form-grid" method="post" action="/comics/save" hx-post="/comics/save" hx-swap="none">

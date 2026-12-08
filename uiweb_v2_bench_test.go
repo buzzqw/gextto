@@ -23,7 +23,7 @@ func benchTranslateDict() map[string]string {
 
 func BenchmarkV2TranslateHTML(b *testing.B) {
 	dict := benchTranslateDict()
-	raw := `<div class="panel"><div class="panel-head"><h3>Percorsi</h3></div><div class="panel-body">` +
+	raw := `<div class="panel"><div class="panel-head"><h2>Percorsi</h2></div><div class="panel-body">` +
 		strings.Repeat(`<div class="row"><span>Percorsi</span><strong title="Percorsi">valore</strong></div>`, 200) +
 		`<script>var x = "Percorsi";</script></div></div>`
 	b.ReportAllocs()

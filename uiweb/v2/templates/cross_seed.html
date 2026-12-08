@@ -1,6 +1,6 @@
 {{define "v2_cross_seed_modal"}}
 <div class="modal-head">
-  <h3 id="v2-cross-seed-title">{{tr "Cross-seed"}}{{if .Result.Target.Title}} — {{tr .Result.Target.Title}}{{end}}</h3>
+  <h2 id="v2-cross-seed-title">{{tr "Cross-seed"}}{{if .Result.Target.Title}} — {{tr .Result.Target.Title}}{{end}}</h2>
   <button class="btn sm" type="button" hx-get="/empty" hx-target="#v2-modal" hx-swap="innerHTML" {{trTitle "Chiudi i risultati del cross-seed"}}>{{tr "Chiudi"}}</button>
 </div>
 {{if .Error}}

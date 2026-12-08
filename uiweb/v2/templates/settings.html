@@ -82,7 +82,7 @@
     {{if .Tuning}}{{template "v2_tuning_panel" .Tuning}}{{end}}
     {{if .Actions}}
     <div class="panel settings-panel settings-actions-panel">
-      <div class="panel-head"><h3>{{tr .Actions.Title}}</h3></div>
+      <div class="panel-head"><h2>{{tr .Actions.Title}}</h2></div>
       <div class="panel-body">
         {{if .Actions.Hint}}<p class="hint">{{tr .Actions.Hint}}</p>{{end}}
         <div class="toolbar">{{range .Actions.Buttons}}{{template "v2_button" .}}{{end}}</div>
@@ -103,10 +103,10 @@
 {{define "v2_setting_group"}}
 {{if .Collapsed}}
 <details id="{{.ID}}" class="panel settings-panel settings-collapsible{{if .Inactive}} settings-inactive{{end}}">
-  <summary class="panel-head"><h3>{{tr .Title}}</h3><small class="muted">{{len .Fields}} <span>{{tr "impostazioni"}}</span></small></summary>
+  <summary class="panel-head"><h2>{{tr .Title}}</h2><small class="muted">{{len .Fields}} <span>{{tr "impostazioni"}}</span></small></summary>
 {{else}}
 <div id="{{.ID}}" class="panel settings-panel">
-  <div class="panel-head"><h3>{{tr .Title}}</h3><small class="muted">{{len .Fields}} <span>{{tr "impostazioni"}}</span></small></div>
+  <div class="panel-head"><h2>{{tr .Title}}</h2><small class="muted">{{len .Fields}} <span>{{tr "impostazioni"}}</span></small></div>
 {{end}}
   <div class="panel-body">
     {{if .Hint}}<p class="hint">{{tr .Hint}}</p>{{end}}
@@ -115,7 +115,7 @@
     {{if .Subgroups}}
       {{range .Subgroups}}
       <section class="settings-subgroup">
-        <h4 class="settings-subgroup-title">{{tr .Title}}</h4>
+        <h3 class="settings-subgroup-title">{{tr .Title}}</h3>
         {{if .Hint}}<p class="hint">{{tr .Hint}}</p>{{end}}
         <div class="{{if .Grid}}form-grid{{else}}settings-rows{{end}}">
           {{range .Fields}}{{template "v2_setting_field" .}}{{end}}
@@ -134,7 +134,7 @@
 
 {{define "v2_tuning_panel"}}
 <div class="panel settings-panel" id="v2-tuning-panel">
-  <div class="panel-head"><h3>{{tr .Title}}</h3><small class="muted">{{tr .Hint}}</small></div>
+  <div class="panel-head"><h2>{{tr .Title}}</h2><small class="muted">{{tr .Hint}}</small></div>
   <div class="panel-body">
     {{if .DryRun}}<p class="hint">{{tr .DryRunNote}}</p>{{end}}
     {{if .Notice}}<p class="{{if .Error}}error{{else}}muted{{end}}" role="status">{{tr .Notice}}</p>{{end}}
@@ -169,7 +169,7 @@
 
 {{define "v2_settings_ed2k"}}
 <div class="panel settings-panel" id="v2-settings-ed2k">
-  <div class="panel-head"><h3>{{if .Emuleqt}}{{tr "emule-qt"}}{{else}}{{tr "aMule"}}{{end}}</h3><small class="muted">{{if .Reachable}}<span>{{tr "in uso"}}</span>{{if .Version}} · {{.Version}}{{end}}{{if .Address}} · {{.Address}}{{end}}{{else}}{{tr "non raggiungibile"}}{{end}}</small></div>
+  <div class="panel-head"><h2>{{if .Emuleqt}}{{tr "emule-qt"}}{{else}}{{tr "aMule"}}{{end}}</h2><small class="muted">{{if .Reachable}}<span>{{tr "in uso"}}</span>{{if .Version}} · {{.Version}}{{end}}{{if .Address}} · {{.Address}}{{end}}{{else}}{{tr "non raggiungibile"}}{{end}}</small></div>
   <div class="panel-body">
   {{if not .Enabled}}
     <p class="muted">{{if .Emuleqt}}{{tr "L'integrazione con emule-qt è spenta."}}{{else}}{{tr "L'integrazione con aMule è spenta."}}{{end}}</p>
@@ -200,7 +200,7 @@
 
 {{define "v2_sources_index"}}
 <div class="panel settings-panel" id="v2-sources-index">
-  <div class="panel-head"><h3>{{tr .Title}}</h3></div>
+  <div class="panel-head"><h2>{{tr .Title}}</h2></div>
   <div class="panel-body">
     {{if .Hint}}<p class="hint">{{tr .Hint}}</p>{{end}}
     <ul class="sources-index-list">
@@ -218,7 +218,7 @@
 
 {{define "v2_source_penalties"}}
 <div class="panel settings-panel" id="v2-source-penalties">
-  <div class="panel-head"><h3>{{tr "Penalità sorgente"}}</h3></div>
+  <div class="panel-head"><h2>{{tr "Penalità sorgente"}}</h2></div>
   <div class="panel-body">
     <p class="hint">{{tr "Un motivo e un numero di punti tolti dal punteggio delle release di quella sorgente. Ogni penalità resta visibile e si può rimuovere quando non serve più."}}</p>
     <form class="form-grid" method="post" action="/settings/source-penalty" hx-post="/settings/source-penalty" hx-target="#v2-source-penalties" hx-swap="outerHTML">
@@ -244,7 +244,7 @@
 
 {{define "v2_score_examples"}}
 <div class="panel settings-panel" id="v2-score-examples">
-  <div class="panel-head"><h3>{{tr "Esempi con i pesi attuali"}}</h3><small class="muted">{{tr "Ricalcolati dai pesi correnti"}}</small></div>
+  <div class="panel-head"><h2>{{tr "Esempi con i pesi attuali"}}</h2><small class="muted">{{tr "Ricalcolati dai pesi correnti"}}</small></div>
   <div class="panel-body">
     <ul class="score-examples">{{range .}}<li>{{tr .}}</li>{{end}}</ul>
   </div>
@@ -253,7 +253,7 @@
 
 {{define "v2_upgrade_impact"}}
 <div class="panel settings-panel" id="v2-upgrade-impact">
-  <div class="panel-head"><h3>{{tr "Impatto sulla libreria"}}</h3><small class="muted">{{tr "Non scarica nulla"}}</small></div>
+  <div class="panel-head"><h2>{{tr "Impatto sulla libreria"}}</h2><small class="muted">{{tr "Non scarica nulla"}}</small></div>
   <div class="panel-body">
     <p class="hint">{{tr "Ripassa le release già viste nei feed con le regole e i pesi attuali e conta quanti episodi archiviati verrebbero sostituiti. Usala dopo aver cambiato i pesi o le soglie: se il numero è alto, i prossimi cicli riscaricherebbero molto."}}</p>
     <form class="form-actions" method="post" action="/settings/upgrade-impact" hx-post="/settings/upgrade-impact" hx-target="#v2-upgrade-impact-result" hx-swap="innerHTML">
@@ -274,7 +274,7 @@
 
 {{define "v2_score_test"}}
 <div class="panel settings-panel" id="v2-score-test">
-  <div class="panel-head"><h3>{{tr "Prova una release"}}</h3><small class="muted">{{tr "Non scarica nulla"}}</small></div>
+  <div class="panel-head"><h2>{{tr "Prova una release"}}</h2><small class="muted">{{tr "Non scarica nulla"}}</small></div>
   <div class="panel-body">
     <p class="hint">{{tr "Incolla il nome di una release: Gextto mostra il punteggio voce per voce con i pesi attuali e se sostituirebbe la copia già in libreria."}}</p>
     <form class="form-actions" method="post" action="/settings/score-test" hx-post="/settings/score-test" hx-target="#v2-score-test-result" hx-swap="innerHTML">
@@ -304,7 +304,7 @@
 
 {{define "v2_ipfilter_action"}}
 <div class="panel settings-panel" id="v2-ipfilter-panel">
-  <div class="panel-head"><h3>{{tr "Filtro IP"}}</h3><small class="muted">{{tr "scarica e applica subito"}}</small></div>
+  <div class="panel-head"><h2>{{tr "Filtro IP"}}</h2><small class="muted">{{tr "scarica e applica subito"}}</small></div>
   <div class="panel-body">
     <div class="toolbar">
       <span id="v2-ipfilter-status" class="muted" hx-get="/settings/ipfilter" hx-trigger="load" hx-swap="innerHTML">…</span>
@@ -317,7 +317,7 @@
 
 {{define "v2_score_groups"}}
 <div class="panel settings-panel" id="v2-score-groups">
-  <div class="panel-head"><h3>{{tr "Gruppi custom"}}</h3><small class="muted">{{tr "Bonus o penalità per release group"}}</small></div>
+  <div class="panel-head"><h2>{{tr "Gruppi custom"}}</h2><small class="muted">{{tr "Bonus o penalità per release group"}}</small></div>
   <div class="panel-body">
     <p class="hint">{{tr "Il nome deve corrispondere al tag finale della release (es. TBK). Il punteggio viene sommato allo score tecnico; sono ammessi anche valori negativi."}}</p>
     {{if .ScoreNotice}}<p class="{{if .ScoreError}}error{{else}}muted{{end}}" role="status">{{tr .ScoreNotice}}</p>{{end}}
@@ -344,7 +344,7 @@
 {{define "v2_settings_editors"}}
 {{if .ShowFeeds}}
 <div class="card editor-card" id="v2-sources-feeds">
-  <h3>{{tr "Feed RSS"}}</h3>
+  <h2>{{tr "Feed RSS"}}</h2>
   <form method="post" action="/settings/feed" hx-post="/settings/feed" hx-swap="none" data-v2-track>
     <label class="field"><span>{{tr "Un URL per riga"}}</span><textarea class="input" name="feeds" rows="9" {{trTitle "Un URL per riga. Metti # all'inizio di una riga per escluderla senza cancellarla."}}>{{.Feeds}}</textarea></label>
     <div class="hint">{{tr "Un URL per riga. Metti # all'inizio di una riga per escluderla senza cancellarla."}}</div>
@@ -375,7 +375,7 @@
 
 {{define "v2_content_filter_tools"}}
 <div class="panel settings-panel v2-content-filter-tools">
-  <div class="panel-head"><h3>{{tr "Filtra e Cancella"}}</h3><small class="muted">{{tr "Esclusioni future e pulizia dei risultati già archiviati"}}</small></div>
+  <div class="panel-head"><h2>{{tr "Filtra e Cancella"}}</h2><small class="muted">{{tr "Esclusioni future e pulizia dei risultati già archiviati"}}</small></div>
   <div class="panel-body">
     <div class="v2-content-filter-tools-grid">
       {{template "v2_content_filter_section" .}}
@@ -387,21 +387,21 @@
 
 {{define "v2_content_filter_section"}}
 <section class="v2-content-filter-section" id="v2-content-filter-section">
-  <div class="v2-content-tools-heading"><h4>{{tr "Filtri contenuto esclusi"}}</h4>{{if .Status}}<span class="htx-status ok">{{tr .Status}}</span>{{end}}</div>
+  <div class="v2-content-tools-heading"><h3>{{tr "Filtri contenuto esclusi"}}</h3>{{if .Status}}<span class="htx-status ok">{{tr .Status}}</span>{{end}}</div>
   {{if .Hint}}<p class="hint">{{tr .Hint}}</p>{{end}}
   <form id="v2-content-filter-form" method="post" action="/settings/checkbox" hx-post="/settings/checkbox" hx-target="#v2-content-filter-section" hx-swap="outerHTML" data-v2-track>
     <input type="hidden" name="key" value="{{.Key}}" />
     <div class="toolbar checkbox-row">
       {{range .Options}}<label class="check"><input type="checkbox" name="value" value="{{.Value}}"{{if .Selected}} checked{{end}} /> <span>{{tr .Label}}</span></label>{{end}}
     </div>
-    {{if .Custom}}<div class="form-actions v2-checkbox-custom-actions"><input class="input" name="custom" placeholder="{{tr .CustomPlaceholder}}" /><button class="btn sm primary" type="submit">{{tr "Salva"}}</button></div>{{else}}<div class="form-actions"><button class="btn sm primary" type="submit">{{tr "Salva"}}</button></div>{{end}}
+    {{if .Custom}}<div class="form-actions v2-checkbox-custom-actions"><input class="input" name="custom" placeholder="{{tr .CustomPlaceholder}}" aria-label="{{tr .CustomPlaceholder}}" /><button class="btn sm primary" type="submit">{{tr "Salva"}}</button></div>{{else}}<div class="form-actions"><button class="btn sm primary" type="submit">{{tr "Salva"}}</button></div>{{end}}
   </form>
 </section>
 {{end}}
 
 {{define "v2_checkbox_group"}}
 <div class="panel settings-panel v2-checkbox-panel-{{.Key}}">
-  <div class="panel-head"><h3>{{tr .Title}}</h3><small class="muted">{{if .Status}}<span class="htx-status ok">{{tr .Status}}</span>{{end}}</small></div>
+  <div class="panel-head"><h2>{{tr .Title}}</h2><small class="muted">{{if .Status}}<span class="htx-status ok">{{tr .Status}}</span>{{end}}</small></div>
   <div class="panel-body">
     {{if .Hint}}<p class="hint">{{tr .Hint}}</p>{{end}}
     <form method="post" action="/settings/checkbox" hx-post="/settings/checkbox" hx-target="closest .panel" hx-swap="outerHTML" data-v2-track>
@@ -409,7 +409,7 @@
       <div class="toolbar checkbox-row">
          {{range .Options}}<label class="check"><input type="checkbox" name="value" value="{{.Value}}"{{if .Selected}} checked{{end}} /> <span>{{tr .Label}}</span></label>{{end}}
       </div>
-      {{if .Custom}}<div class="form-actions v2-checkbox-custom-actions"><input class="input" name="custom" placeholder="{{tr .CustomPlaceholder}}" /><button class="btn sm primary" type="submit">{{tr "Salva"}}</button></div>{{else}}<div class="form-actions">{{if .TestKind}}<input class="input" id="v2-test-query-{{.Key}}" name="q" value="{{.TestQuery}}" placeholder="{{tr "Termine di prova"}}" /><button class="btn sm" type="button" hx-get="/settings/source-test" hx-include="closest form" hx-vals='{"kind":"{{.TestKind}}"}' hx-target="#v2-source-test-{{.Key}}" hx-swap="innerHTML">{{if .TestLabel}}{{tr .TestLabel}}{{else}}{{tr "Testa selezionati"}}{{end}}</button><div id="v2-source-test-{{.Key}}" class="muted source-test-result" aria-live="polite"></div>{{end}}<button class="btn sm primary" type="submit">{{tr "Salva"}}</button></div>{{end}}
+      {{if .Custom}}<div class="form-actions v2-checkbox-custom-actions"><input class="input" name="custom" placeholder="{{tr .CustomPlaceholder}}" aria-label="{{tr .CustomPlaceholder}}" /><button class="btn sm primary" type="submit">{{tr "Salva"}}</button></div>{{else}}<div class="form-actions">{{if .TestKind}}<input class="input" id="v2-test-query-{{.Key}}" name="q" value="{{.TestQuery}}" placeholder="{{tr "Termine di prova"}}" aria-label="{{tr "Termine di prova"}}" /><button class="btn sm" type="button" hx-get="/settings/source-test" hx-include="closest form" hx-vals='{"kind":"{{.TestKind}}"}' hx-target="#v2-source-test-{{.Key}}" hx-swap="innerHTML">{{if .TestLabel}}{{tr .TestLabel}}{{else}}{{tr "Testa selezionati"}}{{end}}</button><div id="v2-source-test-{{.Key}}" class="muted source-test-result" aria-live="polite"></div>{{end}}<button class="btn sm primary" type="submit">{{tr "Salva"}}</button></div>{{end}}
     </form>
   </div>
 </div>
@@ -417,12 +417,12 @@
 
 {{define "v2_content_archive_cleanup"}}
 <section class="v2-content-archive-cleanup">
-  <div class="v2-content-tools-heading"><h4>{{tr "Pulisci i risultati già archiviati"}}</h4><small class="muted">{{tr "Ricerca nel catalogo"}}</small></div>
+  <div class="v2-content-tools-heading"><h3>{{tr "Pulisci i risultati già archiviati"}}</h3><small class="muted">{{tr "Ricerca nel catalogo"}}</small></div>
     <p class="hint">{{tr "I filtri selezionati sopra impediscono di archiviare nuove release corrispondenti. Non cancellano retroattivamente le voci esistenti: qui puoi trovarle e rimuoverle singolarmente, selezionate o tutte insieme. La ricerca usa gli stessi filtri attivi; modificali e salvali sopra per cambiare i contenuti da trovare."}}</p>
      <form method="get" action="/settings/content-archive" hx-get="/settings/content-archive" hx-target="#v2-content-archive-results" hx-swap="innerHTML">
        {{range .Options}}{{if .Selected}}<input type="hidden" name="filter" value="{{.Value}}" />{{end}}{{end}}
        <div class="toolbar">
-         <input class="input" type="search" name="q" placeholder="{{tr "Parole nel titolo, es. adult o xxx"}}" />
+         <input class="input" type="search" name="q" placeholder="{{tr "Parole nel titolo, es. adult o xxx"}}" aria-label="{{tr "Parole nel titolo, es. adult o xxx"}}" />
          <button class="btn sm primary" type="submit">{{tr "Cerca nell’Archivio"}}</button>
        </div>
      </form>
@@ -465,7 +465,7 @@
 
 {{define "v2_list_editor"}}
 <div class="card editor-card" id="v2-editor-{{.Key}}">
-  <h3>{{tr .Title}}</h3>
+  <h2>{{tr .Title}}</h2>
   {{if .Hint}}<p class="hint">{{tr .Hint}}</p>{{end}}
   <form method="post" action="/settings/editor-save" hx-post="/settings/editor-save" hx-swap="none" data-v2-track>
     <input type="hidden" name="editor" value="{{.Key}}" />
@@ -501,7 +501,7 @@
 
 {{define "v2_rename_editor"}}
 <div class="panel settings-panel" id="v2-rename-editor">
-  <div class="panel-head"><h3>{{tr "Composizione del nome"}}</h3>{{if .Status}}<small class="muted">{{tr .Status}}</small>{{end}}</div>
+  <div class="panel-head"><h2>{{tr "Composizione del nome"}}</h2>{{if .Status}}<small class="muted">{{tr .Status}}</small>{{end}}</div>
   <div class="panel-body">
     <form method="post" action="/settings/rename-save" hx-post="/settings/rename-save" hx-swap="none" class="form-grid v2-rename-form" data-v2-track>
       <label class="field" {{trTitle "Scegli il formato predefinito per il nome"}}><span>{{tr "Formato"}}</span><select class="input" name="format" hx-post="/settings/rename-preview" hx-include="#v2-rename-editor" hx-target="#v2-rename-preview-code" hx-swap="outerHTML" hx-sync="#v2-rename-preview-code:replace" hx-trigger="change">{{range .Formats}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{tr .Label}}</option>{{end}}</select></label>
@@ -587,11 +587,11 @@
 {{define "v2_profile_question"}}
 <div class="block overlay">
   <div class="modal v2-profile-question" role="alertdialog" aria-modal="true" aria-labelledby="v2-profile-question-title" aria-describedby="v2-profile-question-text">
-    <div class="modal-head"><h3 id="v2-profile-question-title">{{tr "Aggiornare anche i titoli che usano il profilo?"}}</h3></div>
+    <div class="modal-head"><h2 id="v2-profile-question-title">{{tr "Aggiornare anche i titoli che usano il profilo?"}}</h2></div>
     <div class="modal-body">
       <p id="v2-profile-question-text">{{tr "Queste serie e questi film hanno ancora i valori che il profilo aveva prima della modifica. Aggiornandoli prendono quelli nuovi; i titoli che avevi personalizzato a mano non compaiono e non vengono toccati."}}</p>
       {{range .Changes}}<section class="v2-profile-question-group">
-        <h4><span>{{.Name}}</span> · <span>{{.Count}}</span></h4>
+        <h3><span>{{.Name}}</span> · <span>{{.Count}}</span></h3>
         <ul>{{range .Series}}<li><span class="badge">{{tr "Serie"}}</span> {{.}}</li>{{end}}{{range .Movies}}<li><span class="badge">{{tr "Film"}}</span> {{.}}</li>{{end}}</ul>
       </section>{{end}}
       <form method="post" action="/settings/quality-profiles/linked" class="v2-profile-question-actions">

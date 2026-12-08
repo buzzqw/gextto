@@ -5,19 +5,125 @@ const scan = async (page: import("@playwright/test").Page, path: string) => {
   await page.goto(path);
   await page.waitForLoadState("domcontentloaded");
   const results = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa"])
+    .withTags(["wcag2a", "wcag2aa", "best-practice"])
     .analyze();
   if (results.violations.length) {
     throw new Error(results.violations.map((violation) =>
-      `${violation.id}: ${violation.nodes.map((node) => node.html).join(" | ")}`
+      `${violation.id}: ${violation.nodes.map((node) => {
+        const data = node.any[0]?.data as { fgColor?: string; bgColor?: string; contrastRatio?: number } | undefined;
+        return data?.fgColor ? `${node.html} [${data.fgColor} on ${data.bgColor}, ${data.contrastRatio}]` : node.html;
+      }).join(" | ")}`
     ).join("\n"));
   }
 };
 
 test.describe("accessibilità automatizzata", () => {
-  for (const path of ["/", "/?view=downloads", "/?view=maintenance&tab=import", "/?view=series&tab=gaps", "/?view=settings", "/?view=settings&tab=maintenance", "/?view=maintenance", "/?view=maintenance&tab=archive-sql", "/?view=integrations", "/?view=health", "/?view=logs", "/?view=ed2k"]) {
+  // Every page of the menu, every tab of Configurazione and the pages reached
+  // from a link (licence, list import, first-start wizard).
+  const settingsTabs = ["daemon", "sources", "ed2k", "scores", "backend", "network", "performance", "seeding", "rename", "paths", "maintenance", "notify", "access", "system"];
+  for (const path of [
+    "/", "/?view=downloads", "/?view=maintenance&tab=import", "/?view=series", "/?view=series&tab=gaps", "/?view=movies",
+    "/?view=search", "/?view=comics", "/?view=archive", "/?view=blocklist", "/?view=list-import",
+    "/?view=settings", ...settingsTabs.map((tab) => `/?view=settings&tab=${tab}`),
+    "/?view=maintenance", "/?view=maintenance&tab=archive-sql", "/?view=integrations",
+    "/?view=health", "/?view=health&tab=notifiche", "/?view=health&tab=trust",
+    "/?view=logs", "/?view=ed2k", "/?view=license", "/?view=setup",
+  ]) {
     test(`nessuna violazione axe su ${path}`, async ({ page }) => {
       await scan(page, path);
+    });
+  }
+
+  // The series and movie pages need a title: one of each is added through the
+  // API, scanned and removed, so the group's data directory is left as found.
+  test("nessuna violazione axe sulle schede di una serie e di un film", async ({ page }) => {
+    const library = await (await page.request.get("/api/config/library")).json();
+    test.skip((library.series || []).length > 0 || (library.movies || []).length > 0, "the data directory already holds titles: the test would replace them");
+    expect((await page.request.post("/api/config/series", { data: [{ name: "Serie Di Prova", seasons: "1+", enabled: true }] })).ok()).toBeTruthy();
+    expect((await page.request.post("/api/config/movies", { data: [{ id: 1, name: "Film Di Prova", year: "2001", enabled: true }] })).ok()).toBeTruthy();
+    try {
+      await scan(page, "/?view=series&series=Serie%20Di%20Prova");
+      await expect(page.locator("main h2").filter({ hasText: "Serie Di Prova" }).first()).toBeVisible();
+      await scan(page, "/?view=movies&movie=1");
+      await expect(page.locator("main h2").filter({ hasText: "Film Di Prova" }).first()).toBeVisible();
+    } finally {
+      await page.request.post("/api/config/series", { data: [] });
+      await page.request.post("/api/config/movies", { data: [] });
+    }
+  });
+
+  // The pages above run in the default dark theme. Contrast depends on the
+  // palette: the light and cream themes are scanned on the main pages too.
+  for (const theme of ["light", "cream"]) {
+    for (const path of ["/", "/?view=downloads", "/?view=series", "/?view=movies", "/?view=search", "/?view=archive",
+      "/?view=settings&tab=scores", "/?view=maintenance", "/?view=health", "/?view=logs", "/?view=ed2k", "/?view=list-import"]) {
+      test(`nessuna violazione axe su ${path} con il tema ${theme}`, async ({ page }) => {
+        await page.addInitScript((value) => localStorage.setItem("gextto_theme", value), theme);
+        await scan(page, path);
+        expect(await page.evaluate(() => document.documentElement.getAttribute("data-theme"))).toBe(theme);
+      });
+    }
+  }
+
+  // The keyboard pass of every page: Tab walks the controls in order, each
+  // focused control is on screen with a visible focus ring, and Tab never gets
+  // stuck on one control (a trap). The first 40 stops of each page are walked.
+  for (const path of ["/", "/?view=downloads", "/?view=series", "/?view=series&tab=gaps", "/?view=movies", "/?view=search",
+    "/?view=comics", "/?view=archive", "/?view=blocklist", "/?view=list-import", "/?view=settings&tab=scores",
+    "/?view=maintenance", "/?view=integrations", "/?view=health", "/?view=health&tab=notifiche", "/?view=logs", "/?view=ed2k"]) {
+    test(`la tastiera percorre ${path} con il focus visibile`, async ({ page }) => {
+      await page.goto(path);
+      await page.waitForLoadState("domcontentloaded");
+      // Without transitions the style read after blur() is the resting one,
+      // not a frame halfway back from the focused look.
+      await page.addStyleTag({ content: "*, *::before, *::after { transition: none !important; animation: none !important; }" });
+      const problems: string[] = [];
+      let previous = "";
+      let repeats = 0;
+      let walked = 0;
+      for (let stop = 0; stop < 40; stop++) {
+        await page.keyboard.press("Tab");
+        const info = await page.evaluate(() => {
+          const element = document.activeElement as HTMLElement | null;
+          if (!element || element === document.body) return null;
+          element.scrollIntoView({ block: "nearest" });
+          const box = element.getBoundingClientRect();
+          // The focus must change how the control looks: compare its outline,
+          // shadow, border and background with and without the focus.
+          const look = () => {
+            const style = getComputedStyle(element);
+            return [style.outlineStyle === "none" ? "" : style.outlineStyle + style.outlineWidth + style.outlineColor,
+              style.boxShadow, style.borderColor, style.backgroundColor, style.textDecorationLine].join("|");
+          };
+          const focused = look();
+          element.blur();
+          const resting = look();
+          element.focus({ preventScroll: true });
+          const ring = focused !== resting;
+          const path: string[] = [];
+          for (let node: Element | null = element; node && path.length < 4; node = node.parentElement) {
+            path.unshift(node.tagName.toLowerCase() + (node.id ? "#" + node.id : ""));
+          }
+          return {
+            key: path.join(">") + "|" + (element.getAttribute("name") || "") + "|" + (element.textContent || "").trim().slice(0, 30),
+            html: element.outerHTML.slice(0, 160),
+            visible: box.width > 0 && box.height > 0,
+            ring,
+          };
+        });
+        if (!info) break;
+        walked++;
+        if (!info.visible) problems.push(`not visible: ${info.html}`);
+        if (!info.ring) problems.push(`no focus ring: ${info.html}`);
+        repeats = info.key === previous ? repeats + 1 : 0;
+        if (repeats >= 3) {
+          problems.push(`focus stuck: ${info.html}`);
+          break;
+        }
+        previous = info.key;
+      }
+      expect(problems).toEqual([]);
+      expect(walked, "Tab reaches the controls of the page").toBeGreaterThan(3);
     });
   }
 

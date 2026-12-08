@@ -26,7 +26,7 @@ test("dashboard and configuration areas are usable", async ({ page }) => {
   await expect(page.locator("#v2-dashboard-feed")).not.toContainText("Premi \"Carica risultati\"", { timeout: 15000 });
 
   await nav(page, "Blocklist").click();
-  await expect(page.locator("h3").filter({ hasText: "Blocklist" })).toBeVisible();
+  await expect(page.locator("h2").filter({ hasText: "Blocklist" })).toBeVisible();
 
   await nav(page, "Integrazioni").click();
   await expect(page.getByRole("heading", { name: "Simkl", exact: true })).toBeVisible();
@@ -47,10 +47,10 @@ test("dashboard and configuration areas are usable", async ({ page }) => {
 
   // "Grafici"/"Attività" non sono più pagine a sé: i dati live sono in Salute/Log.
   await nav(page, "Salute").click();
-  await expect(page.locator("h3").filter({ hasText: "Stato provider" })).toBeVisible();
+  await expect(page.locator("h2").filter({ hasText: "Stato provider" })).toBeVisible();
   await nav(page, "Log").click();
-  await expect(page.locator("h3").filter({ hasText: "Log daemon" })).toBeVisible();
+  await expect(page.locator("h2").filter({ hasText: "Log daemon" })).toBeVisible();
 
   await nav(page, "Licenza").click();
-  await expect(page.locator("h3").filter({ hasText: "Licenza" })).toBeVisible();
+  await expect(page.locator("h2").filter({ hasText: "Licenza" })).toBeVisible();
 });

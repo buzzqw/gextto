@@ -202,7 +202,7 @@ html, body {
 .v2-discover-choice > .btn.active {
   background: var(--accent);
   border-color: var(--accent);
-  color: var(--on-accent);
+  color: var(--on-accent-fill);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 24%, transparent);
 }
 
@@ -430,7 +430,7 @@ html, body {
   color: var(--muted);
   white-space: nowrap;
 }
-.session-panel .panel-head h3 {
+.session-panel .panel-head h2 {
   min-width: 0;
 }
 /* The bandwidth menu sits in the panel head, right of the live counter. */
@@ -822,7 +822,7 @@ form.htmx-request:not([hx-trigger*="every"]):not([data-v2-no-busy]) button[type=
   padding: 12px 16px;
   border-bottom: 1px solid var(--border, rgba(128, 128, 128, .25));
 }
-.torrent-drawer-head h3 {
+.torrent-drawer-head h2 {
   margin: 0;
   flex: 1;
   min-width: 0;
@@ -1033,7 +1033,7 @@ textarea:focus-visible,
   gap: 12px;
   margin-bottom: 10px;
 }
-.v2-content-tools-heading h4 {
+.v2-content-tools-heading h3 {
   margin: 0;
 }
 .v2-score-group-row {
@@ -1325,7 +1325,7 @@ textarea:focus-visible,
     justify-content: space-between;
     gap: 10px;
   }
-  .modal-head h3 {
+  .modal-head h2 {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1387,9 +1387,9 @@ textarea:focus-visible,
 }
 .v2-ep-search:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .v2-ep-search-head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
-.v2-ep-search-head h4 { margin: 0; flex: 1; min-width: 0; }
-.v2-ep-search-body h5 { margin: 14px 0 6px; font-size: .9rem; }
-.v2-ep-search-body h5:first-of-type { margin-top: 0; }
+.v2-ep-search-head h3 { margin: 0; flex: 1; min-width: 0; }
+.v2-ep-search-body h4 { margin: 14px 0 6px; font-size: .9rem; }
+.v2-ep-search-body h4:first-of-type { margin-top: 0; }
 .v2-ep-progress { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
 .v2-ep-total { margin: 4px 0 8px; }
 .v2-gap-ep-result { margin: 0 0 10px; }
@@ -1632,7 +1632,7 @@ details.add-torrent-panel > summary::-webkit-details-marker { display: none; }
   /* The title carries the live count ("Torrent: 3 · HTTP: 0 · eD2k: 4 ·
      aggiornato 05:30"): on a phone it wraps on a second line instead of being
      cut mid-word by the ellipsis. */
-  .session-panel .panel-head h3 { min-width: 0; white-space: normal; overflow: visible; text-overflow: clip; }
+  .session-panel .panel-head h2 { min-width: 0; white-space: normal; overflow: visible; text-overflow: clip; }
   .session-panel .panel-head .session-count { white-space: normal; }
   .session-panel .session-panel-note { display: none; }
   .downloads-view.has-selection .download-bulk-toolbar {
@@ -1686,12 +1686,6 @@ details.add-torrent-panel > summary::-webkit-details-marker { display: none; }
    Configurazione: section navigation, setting rows and the save bar.
    ------------------------------------------------------------------------ */
 
-/* The light and cream themes use a dark --accent for the fill, where dark text
-   would be below AA: the active chip/tab uses white text instead. */
-:root[data-theme="light"] .chip.active,
-:root[data-theme="cream"] .chip.active,
-:root[data-theme="light"] .torrent-detail-tabs [role="tab"].tab-active,
-:root[data-theme="cream"] .torrent-detail-tabs [role="tab"].tab-active { color: var(--on-accent-strong); }
 
 .settings-mode { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; background: var(--surface-2); }
 .settings-mode-btn { padding: 5px 14px; text-decoration: none; color: var(--muted); font-weight: 600; font-size: 0.85rem; }
@@ -1735,12 +1729,12 @@ details.add-torrent-panel > summary::-webkit-details-marker { display: none; }
     border-radius: calc(var(--radius) - 1px) calc(var(--radius) - 1px) 0 0;
     box-shadow: 0 10px 14px -12px rgba(2, 8, 23, 0.9);
   }
-  .settings-main .settings-panel > .panel-head h3 {
+  .settings-main .settings-panel > .panel-head h2 {
     display: flex;
     align-items: center;
     letter-spacing: 0.01em;
   }
-  .settings-main .settings-panel > .panel-head h3::before {
+  .settings-main .settings-panel > .panel-head h2::before {
     content: "";
     flex: none;
     width: 3px;
@@ -1875,10 +1869,10 @@ html.settings-only-modified .settings-panel:not(:has(.setting-modified-row)):not
 /* Closed panels: expert knobs and settings the active engine ignores. */
 .settings-collapsible > summary { cursor: pointer; list-style: none; }
 .settings-collapsible > summary::-webkit-details-marker { display: none; }
-.settings-collapsible > summary h3::before { content: "▸ "; color: var(--muted); }
-.settings-collapsible[open] > summary h3::before { content: "▾ "; }
+.settings-collapsible > summary h2::before { content: "▸ "; color: var(--muted); }
+.settings-collapsible[open] > summary h2::before { content: "▾ "; }
 .settings-collapsible:not([open]) > .panel-body { display: none; }
-.settings-inactive > summary h3 { color: var(--muted); }
+.settings-inactive > summary h2 { color: var(--muted); }
 
 /* Setting rows: label and description on the left at a readable width, the
    control with its unit in the middle, the result and actions on the right. */
@@ -2145,7 +2139,7 @@ html.settings-only-modified .settings-panel:not(:has(.setting-modified-row)):not
   gap: 8px;
   padding: 12px;
 }
-.appearance-panel h4 {
+.appearance-panel h2 {
   margin: 4px 0 0;
   font-size: .68rem;
   letter-spacing: .09em;
@@ -2221,7 +2215,7 @@ html.settings-only-modified .settings-panel:not(:has(.setting-modified-row)):not
    Configurazione iniziale (procedura guidata al primo avvio).
    ------------------------------------------------------------------------ */
 .v2-setup { max-width: 820px; margin: 0 auto; }
-.v2-setup h3 { margin: 18px 0 6px; }
+.v2-setup h2 { margin: 18px 0 6px; }
 .v2-setup-steps { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; margin: 0 0 14px; padding: 0; }
 .v2-setup-steps a { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 999px; border: 1px solid var(--line-soft); color: var(--muted, inherit); text-decoration: none; font-size: 0.85rem; }
 .v2-setup-steps li.current a { border-color: var(--accent-action); color: var(--accent-action); font-weight: 600; }
@@ -2465,7 +2459,7 @@ html.settings-only-modified .settings-panel:not(:has(.setting-modified-row)):not
 .dashboard-traffic-panel .traffic-periods > .btn[aria-pressed="true"] {
   background: var(--accent);
   border-color: var(--accent);
-  color: var(--on-accent);
+  color: var(--on-accent-fill);
 }
 :is(.dashboard-traffic-panel, .detail-traffic) .traffic-stat { font-weight: 600; }
 :is(.dashboard-traffic-panel, .detail-traffic) .traffic-stat.down { color: var(--chart-down); }
@@ -2580,7 +2574,7 @@ html.settings-only-modified .settings-panel:not(:has(.setting-modified-row)):not
   border-radius: 10px;
 }
 .v2-archive-sql-groups { display: grid; gap: 18px; margin-top: 14px; }
-.v2-archive-sql-group h4 { margin: 0 0 8px; font-size: 0.95rem; }
+.v2-archive-sql-group h3 { margin: 0 0 8px; font-size: 0.95rem; }
 .v2-archive-sql-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .v2-archive-sql-op {
   display: flex;
@@ -3278,7 +3272,7 @@ body { -webkit-font-smoothing: antialiased; }
   box-shadow: var(--shadow);
   font-variant-numeric: tabular-nums;
 }
-.dash-tile h3 {
+.dash-tile h2 {
   margin: 0 0 6px;
   font-size: 0.64rem;
   font-weight: 600;

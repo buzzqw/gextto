@@ -2,7 +2,7 @@
 
 {{define "v2_http_download_detail"}}
 <div class="block overlay"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="v2-http-title">
-   <div class="modal-head"><h3 id="v2-http-title">{{tr .Title}}</h3><button class="btn sm" type="button" hx-get="/empty" hx-target="#v2-modal" hx-swap="innerHTML" {{trTitle "Chiudi i dettagli del download HTTP"}}>{{tr "Chiudi"}}</button></div>
+   <div class="modal-head"><h2 id="v2-http-title">{{tr .Title}}</h2><button class="btn sm" type="button" hx-get="/empty" hx-target="#v2-modal" hx-swap="innerHTML" {{trTitle "Chiudi i dettagli del download HTTP"}}>{{tr "Chiudi"}}</button></div>
   <div class="modal-body"><div class="stat-grid"><div class="row"><span>{{tr "Metodo"}}</span><strong>{{tr .Method}}</strong></div><div class="row"><span>{{tr "Stato"}}</span><strong>{{tr .Status}}</strong></div><div class="row"><span>{{tr "Progresso"}}</span><strong>{{printf "%.1f" .Progress}}%</strong></div><div class="row"><span>{{tr "Scaricato"}}</span><strong>{{bytesU .DownloadedBytes}}</strong></div><div class="row"><span>{{tr "Velocità"}}</span><strong>{{rate .SpeedBytes}}</strong></div><div class="row"><span>{{tr "ETA"}}</span><strong>{{if .ETASeconds}}{{.ETASeconds}} s{{else}}—{{end}}</strong></div></div>
     {{if .URL}}<p class="muted"><strong>{{tr "URL:"}}</strong> <code>{{tr .URL}}</code></p>{{end}}{{if .Destination}}<p class="muted"><strong>{{tr "Destinazione:"}}</strong> <code>{{tr .Destination}}</code></p>{{end}}{{if .Temporary}}<p class="muted"><strong>{{tr "Temporaneo:"}}</strong> <code>{{tr .Temporary}}</code></p>{{end}}{{if .Error}}<p class="alert">{{tr .Error}}</p>{{end}}
   </div>
@@ -11,7 +11,7 @@
 
 {{define "v2_ed2k_detail"}}
 <div class="block overlay"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="v2-ed2k-detail-title">
-  <div class="modal-head"><h3 id="v2-ed2k-detail-title" class="truncate" {{trTitle .Name}}>{{tr .Name}}</h3><button class="btn sm" type="button" hx-get="/empty" hx-target="#v2-modal" hx-swap="innerHTML" {{trTitle "Chiudi i dettagli del download eD2k"}}>{{tr "Chiudi"}}</button></div>
+  <div class="modal-head"><h2 id="v2-ed2k-detail-title" class="truncate" {{trTitle .Name}}>{{tr .Name}}</h2><button class="btn sm" type="button" hx-get="/empty" hx-target="#v2-modal" hx-swap="innerHTML" {{trTitle "Chiudi i dettagli del download eD2k"}}>{{tr "Chiudi"}}</button></div>
   <div class="modal-body" id="v2-ed2k-detail-body">{{template "v2_ed2k_detail_body" .}}</div>
 </div></div>
 {{end}}
@@ -76,7 +76,7 @@
 </table></div>
 {{else}}<p class="muted">{{ed2kTr "aMule non sta condividendo file."}}</p>{{end}}
 {{if .Uploads}}
-<h4>{{tr "Chi sta scaricando da te"}}</h4>
+<h3>{{tr "Chi sta scaricando da te"}}</h3>
 <div class="table-wrap"><table class="data-table ed2k-uploads-table">
   <thead><tr><th scope="col">{{tr "Client"}}</th><th scope="col">{{tr "Software"}}</th><th scope="col">{{tr "File"}}</th><th scope="col" class="numeric">{{tr "Velocità"}}</th><th scope="col" class="numeric">{{tr "Caricato"}}</th><th scope="col" class="numeric">{{tr "Posizione in coda"}}</th></tr></thead>
   <tbody>{{range .Uploads}}<tr><td>{{if .Name}}{{tr .Name}}{{else}}{{tr .IP}}{{end}}</td><td>{{tr .Software}}</td><td><span class="ed2k-file-name" {{trTitle .FileName}}>{{tr .FileName}}</span></td><td class="numeric">{{rateI .UpSpeed}}</td><td class="numeric">{{bytes .Uploaded}}</td><td class="numeric">{{tr .WaitingPosition}}</td></tr>{{end}}</tbody>
@@ -150,7 +150,7 @@
 
 {{define "v2_tmdb_manual"}}
 <div class="block overlay"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="v2-manual-add-title">
-  <div class="modal-head"><h3 id="v2-manual-add-title">{{if eq .Kind "movie"}}{{tr "Aggiungi film"}}{{else}}{{tr "Aggiungi serie"}}{{end}}</h3><button class="btn sm" type="button" hx-get="/empty" hx-target="#v2-modal" hx-swap="innerHTML">{{tr "Chiudi"}}</button></div>
+  <div class="modal-head"><h2 id="v2-manual-add-title">{{if eq .Kind "movie"}}{{tr "Aggiungi film"}}{{else}}{{tr "Aggiungi serie"}}{{end}}</h2><button class="btn sm" type="button" hx-get="/empty" hx-target="#v2-modal" hx-swap="innerHTML">{{tr "Chiudi"}}</button></div>
   <div class="modal-body"><form class="form-grid" method="post" action="/tmdb/add" hx-post="/tmdb/add" hx-target="#v2-tmdb-add-result" hx-swap="innerHTML">
     <input type="hidden" name="kind" value="{{.Kind}}"><input type="hidden" name="source" value="discover"><input type="hidden" name="redirect" value="{{.Redirect}}">
     <label class="field"><span>{{tr "Titolo"}}</span><input class="input" name="name" value="{{.Name}}" required></label><label class="field"><span>{{tr "Anno"}}</span><input class="input" name="year" value="{{.Year}}"></label>

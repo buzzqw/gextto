@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 
 const jobsPanel = (state: string, includeCancel: boolean) => `
   <div class="panel" id="v2-jobs-panel">
-    <div class="panel-head"><h3>Operazioni in background</h3><small>1 in corso · 1 recenti</small></div>
+    <div class="panel-head"><h2>Operazioni in background</h2><small>1 in corso · 1 recenti</small></div>
     <div class="panel-body"><div class="table-wrap"><table class="data-table jobs-table"><tbody><tr>
       <td class="job-kind">scan-archives</td><td class="job-state"><span class="badge">${state}</span></td>
       <td class="job-progress-cell"><div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="25"><span style="width:25%"></span></div><small>25%</small></td>

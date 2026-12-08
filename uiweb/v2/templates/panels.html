@@ -59,7 +59,7 @@
 {{if eq .Kind "table"}}{{if .Table}}{{template "v2_table_panel" .Table}}{{end}}
 {{else if eq .Kind "actions"}}
 <div class="panel">
-  <div class="panel-head"><h3>{{tr .Title}}</h3></div>
+  {{if .Title}}<div class="panel-head"><h2>{{tr .Title}}</h2></div>{{end}}
   <div class="panel-body">
     {{if .Hint}}<p class="hint">{{tr .Hint}}</p>{{end}}
     <div class="toolbar">{{range .Buttons}}{{template "v2_button" .}}{{end}}</div>
@@ -67,7 +67,7 @@
 </div>
 {{else if eq .Kind "form"}}
 <div class="panel">
-  <div class="panel-head"><h3>{{tr .Title}}</h3></div>
+  {{if .Title}}<div class="panel-head"><h2>{{tr .Title}}</h2></div>{{end}}
   <div class="panel-body">
     {{if .Hint}}<p class="hint">{{tr .Hint}}</p>{{end}}
     <form class="form-grid" method="post" action="/section/form" hx-post="/section/form" {{if .FormRender}}hx-target="#v2-form-output-{{.View}}-{{.FormRender}}" hx-swap="innerHTML"{{else}}hx-swap="none"{{end}}>
@@ -83,7 +83,7 @@
 </div>
 {{else if eq .Kind "settings"}}
 <div class="panel settings-panel">
-  <div class="panel-head"><h3>{{tr .Title}}</h3></div>
+  {{if .Title}}<div class="panel-head"><h2>{{tr .Title}}</h2></div>{{end}}
   <div class="panel-body">
     {{if .Hint}}<p class="hint">{{tr .Hint}}</p>{{end}}
     <div class="settings-rows">{{range .SettingFields}}{{template "v2_setting_field" .}}{{end}}</div>
@@ -92,7 +92,7 @@
 </div>
 {{else if eq .Kind "config_transfer"}}
 <div class="panel">
-  <div class="panel-head"><h3>{{tr .Title}}</h3></div>
+  {{if .Title}}<div class="panel-head"><h2>{{tr .Title}}</h2></div>{{end}}
   <div class="panel-body">
     {{if .Hint}}<p class="hint">{{tr .Hint}}</p>{{end}}
     <div class="toolbar"><a class="btn sm" href="/api/config/export" download>{{tr "Scarica configurazione"}}</a></div>
@@ -109,7 +109,7 @@
 </div>
 {{else if eq .Kind "links"}}
 <div class="panel">
-  <div class="panel-head"><h3>{{tr .Title}}</h3></div>
+  {{if .Title}}<div class="panel-head"><h2>{{tr .Title}}</h2></div>{{end}}
   <div class="panel-body">
     {{if .Hint}}<p class="hint">{{tr .Hint}}</p>{{end}}
     <div class="toolbar">{{range .Links}}<a class="btn sm" href="{{.Href}}"{{if .Hint}} {{trTitle .Hint}}{{end}}>{{tr .Label}}</a>{{end}}</div>
@@ -117,7 +117,7 @@
 </div>
 {{else if eq .Kind "comics_links"}}
 <div class="panel comics-links-panel">
-  <div class="panel-head"><h3>{{tr .Title}}</h3></div>
+  {{if .Title}}<div class="panel-head"><h2>{{tr .Title}}</h2></div>{{end}}
   <div class="panel-body">
     {{if .Hint}}<p class="hint">{{tr .Hint}}</p>{{end}}
     <form class="toolbar" hx-post="/comics/links" hx-target="#v2-comics-links-output" hx-swap="innerHTML">
@@ -139,7 +139,7 @@
 {{else if eq .Kind "list_editor"}}{{if .ListEditor}}{{template "v2_list_editor" .ListEditor}}{{end}}
 {{else if eq .Kind "sources_check"}}
 <div class="panel">
-  <div class="panel-head"><h3>{{tr "Verifica sorgenti"}}</h3></div>
+  <div class="panel-head"><h2>{{tr "Verifica sorgenti"}}</h2></div>
   <div class="panel-body">
     <form class="toolbar" hx-get="/partial/sources-check" hx-target="#v2-sources-check-output" hx-swap="innerHTML">
       <input class="input" type="search" name="q" placeholder="{{tr "Termine di prova (es. ita 1080p)"}}" aria-label="{{tr "Termine di prova"}}" />
@@ -150,7 +150,7 @@
 </div>
 {{else if eq .Kind "trash_panel"}}
 <div class="panel">
-  <div class="panel-head"><h3>{{tr "Cestino"}}</h3></div>
+  <div class="panel-head"><h2>{{tr "Cestino"}}</h2></div>
   <div class="panel-body">
     <p class="hint">{{tr "Gli elementi nel cestino non occupano la libreria; eliminali singolarmente o svuota tutto."}}</p>
     <div class="toolbar">
@@ -165,7 +165,7 @@
 </div>
 {{else}}
 <div class="panel">
-  <div class="panel-head"><h3>{{if .Title}}{{tr .Title}}{{else}}{{tr .Kind}}{{end}}</h3></div>
+  <div class="panel-head"><h2>{{if .Title}}{{tr .Title}}{{else}}{{tr .Kind}}{{end}}</h2></div>
   <div class="panel-body">
     {{if .Hint}}<p class="hint">{{tr .Hint}}</p>{{end}}
     <p class="muted">{{tr "Questo widget non è ancora migrato nella UI v2."}}</p>
@@ -181,11 +181,11 @@
 
 {{define "v2_integration_card"}}
 <div class="panel integration-card">
-  <div class="panel-head"><h3>{{tr .Title}}</h3>{{if .Status}}<span class="badge {{.StatusClass}}">{{tr .Status}}</span>{{end}}</div>
+  <div class="panel-head"><h2>{{tr .Title}}</h2>{{if .Status}}<span class="badge {{.StatusClass}}">{{tr .Status}}</span>{{end}}</div>
   <div class="panel-body integration-body">
     {{range .Children}}
     <section class="integration-block">
-      <h4 class="integration-subtitle">{{template "v2_section_title" .}}</h4>
+      <h3 class="integration-subtitle">{{template "v2_section_title" .}}</h3>
       {{template "v2_section" .}}
     </section>
     {{end}}
@@ -195,7 +195,7 @@
 
 {{define "v2_oauth_section"}}
 <div class="panel">
-  <div class="panel-head"><h3>{{tr .Title}}</h3></div>
+  {{if .Title}}<div class="panel-head"><h2>{{tr .Title}}</h2></div>{{end}}
   <div class="panel-body">
     <div class="toolbar">
       <form hx-post="/oauth/start" hx-target="#v2-oauth-output-simkl" hx-swap="innerHTML" class="inline">
@@ -219,7 +219,7 @@
 {{define "v2_duplicates_panel"}}
 {{if .Notify}}<div id="v2-toast-region" hx-swap-oob="innerHTML"><div class="v2-toast{{if .NotifyError}} error{{end}}" role="status"><strong>{{tr "Duplicati video"}}</strong><span>{{tr .NotifyMessage}}</span></div></div>{{end}}
 <div class="panel" id="v2-duplicates-panel">
-  <div class="panel-head"><h3>{{tr "Duplicati video in libreria"}}</h3></div>
+  <div class="panel-head"><h2>{{tr "Duplicati video in libreria"}}</h2></div>
   <div class="panel-body">
     <p class="hint">{{tr "Confronta le risoluzioni archiviate: l'anteprima non elimina nulla, la pulizia sposta le copie inferiori nel cestino."}}</p>
     <div class="toolbar">
@@ -249,7 +249,7 @@
 {{define "v2_db_panel"}}
 {{if .Notify}}<div id="v2-toast-region" hx-swap-oob="innerHTML"><div class="v2-toast{{if .NotifyError}} error{{end}}" role="status"><strong>{{tr "Manutenzione database"}}</strong><span>{{tr .NotifyMessage}}</span></div></div>{{end}}
 <div class="panel" id="v2-db-panel">
-  <div class="panel-head"><h3>{{tr "Ottimizzazione database"}}</h3>{{if .TotalBytes}}<small class="muted"><span>{{tr "totale:"}}</span> {{bytes .TotalBytes}}</small>{{end}}{{if .Message}}<small class="muted">{{tr .Message}}</small>{{end}}</div>
+  <div class="panel-head"><h2>{{tr "Ottimizzazione database"}}</h2>{{if .TotalBytes}}<small class="muted"><span>{{tr "totale:"}}</span> {{bytes .TotalBytes}}</small>{{end}}{{if .Message}}<small class="muted">{{tr .Message}}</small>{{end}}</div>
   <div class="panel-body">
     <p class="hint">{{tr "Le operazioni coinvolgono tutti i database SQLite (serie, archivio, configurazione e fumetti): VACUUM compatta i file, ANALYZE aggiorna le statistiche e Verifica controlla integrità, chiavi esterne e indici (compreso FTS dell’archivio), senza modificare dati."}}</p>
     <div class="table-wrap"><table class="data-table">
@@ -283,7 +283,7 @@
 
 {{define "v2_media_integrity_panel"}}
 <div class="panel" id="v2-media-integrity-panel"{{if .Running}} data-v2-poll hx-get="/settings/media-integrity" hx-trigger="every 4s [window.gexttoCanPoll()], v2wake" hx-swap="outerHTML" aria-busy="true"{{end}}>
-  <div class="panel-head"><h3>{{tr "Stato del controllo"}}</h3></div>
+  <div class="panel-head"><h2>{{tr "Stato del controllo"}}</h2></div>
   <div class="panel-body">
     <p class="hint">{{tr "Legge ogni file archiviato con ffprobe e poi lo decodifica con ffmpeg, un file alla volta e in secondo piano, per trovare puntate e film danneggiati. Il controllo riparte dal punto salvato anche dopo un riavvio: puoi interromperlo e riprenderlo quando vuoi."}}</p>
     <p class="hint">{{tr "I file già controllati e non cambiati vengono saltati; «Riavvia da capo» li ricontrolla tutti."}}</p>
@@ -340,7 +340,7 @@
 
 {{define "v2_night_maintenance_panel"}}
 <div class="panel" id="v2-night-maintenance-panel"{{if .Activity}} data-v2-poll hx-get="/settings/night-maintenance" hx-trigger="every 10s [window.gexttoCanPoll()], v2wake" hx-swap="outerHTML" aria-busy="true"{{end}}>
-  <div class="panel-head"><h3>{{tr "Stato della manutenzione notturna"}}</h3></div>
+  <div class="panel-head"><h2>{{tr "Stato della manutenzione notturna"}}</h2></div>
   <div class="panel-body">
     <p class="hint">{{tr "Nella finestra notturna Gextto unisce i titoli duplicati dell'archivio, ottimizza i database, controlla la libreria e, se attivato, pulisce l'audio dei file già archiviati: un lavoro alla volta, solo quando nessun download sta trasferendo, nessun download viene archiviato e il sistema non è sotto carico."}}</p>
     <p class="hint"><span>{{tr "Finestra:"}}</span> <strong>{{tr .Window}}</strong>{{if .HeavyWindow}} <span>{{tr "— anche il controllo integrità e l'analisi MediaInfo aspettano la finestra."}}</span>{{end}}</p>
@@ -353,13 +353,13 @@
     </div>
     {{if .Message}}<p class="alert{{if not .Error}} ok{{end}}" role="{{if .Error}}alert{{else}}status{{end}}">{{tr .Message}}</p>{{end}}
 
-    <h4>{{tr "Titoli duplicati dell'archivio"}}</h4>
+    <h3>{{tr "Titoli duplicati dell'archivio"}}</h3>
     {{if not .ArchiveOn}}<p class="muted">{{tr "Spenta: si attiva con «Unisci i titoli duplicati dell'archivio ogni notte»."}}</p>
     {{else if .ArchiveAt}}<p><span>{{tr "Ultima pulizia:"}}</span> <strong>{{tr .ArchiveAt}}</strong>{{if .ArchiveCut}} <span>—</span> <strong>{{tr .ArchiveCut}}</strong> <span>{{tr "Copie tolte"}}</span>{{end}}</p>
     {{if .ArchiveError}}<p class="alert" role="alert"><span>{{tr "L'ultima pulizia non è stata completata:"}}</span> <code>{{tr .ArchiveError}}</code></p>{{end}}
     {{else}}<p class="muted">{{tr "La pulizia dei titoli duplicati non è ancora stata eseguita."}}</p>{{end}}
 
-    <h4>{{tr "Database"}}</h4>
+    <h3>{{tr "Database"}}</h3>
     {{if not .DatabaseOn}}<p class="muted">{{tr "La manutenzione del database è disattivata."}}</p>
     {{else if .DBAt}}<p><span>{{tr "Ultima ottimizzazione:"}}</span> <strong>{{tr .DBAt}}</strong>{{if .DBSize}} <span>{{tr "— dimensione totale"}}</span> <strong>{{tr .DBSize}}</strong>{{end}}{{if .DBFreed}} <span>{{tr "— spazio recuperato"}}</span> <strong>{{tr .DBFreed}}</strong>{{end}}</p>
     {{if .DBCompacted}}<p class="muted"><span>{{tr "Compattati:"}}</span> <span>{{tr .DBCompacted}}</span></p>{{end}}
@@ -368,7 +368,7 @@
     {{if .DBError}}<p class="alert" role="alert"><span>{{tr "L'ultima manutenzione non è stata completata:"}}</span> <code>{{tr .DBError}}</code></p>{{end}}
     {{else}}<p class="muted">{{tr "La manutenzione del database non è ancora stata eseguita."}}</p>{{end}}
 
-    <h4>{{tr "Pulizia audio della libreria"}}</h4>
+    <h3>{{tr "Pulizia audio della libreria"}}</h3>
     {{if not .AudioOn}}<p class="muted">{{tr "Spenta: si attiva con «Pulisci l'audio dei file già in libreria», insieme a «Rimuovi le tracce audio in altre lingue»."}}</p>
     {{else if .AudioTotal}}<div class="stat-grid" aria-live="polite">
       <span class="stat"><strong>{{tr .AudioChecked}}</strong> <span>{{tr "di"}}</span> <strong>{{tr .AudioTotal}}</strong> <span>{{tr "Controllati"}}</span></span>
@@ -381,7 +381,7 @@
     <p class="muted">{{tr "I file ancora in seed con un hardlink aspettano la fine del seed."}}</p>
     {{else}}<p class="muted">{{tr "La pulizia della libreria non è ancora partita: comincia alla prossima finestra."}}</p>{{end}}
 
-    <h4>{{tr "Libreria"}}</h4>
+    <h3>{{tr "Libreria"}}</h3>
     {{if .CheckAt}}<p><span>{{tr "Ultimo controllo della libreria:"}}</span> <strong>{{tr .CheckAt}}</strong> <span>—</span> <strong>{{tr .CheckSeries}}</strong> <span>{{tr "Serie,"}}</span> <strong>{{tr .CheckCorrect}}</strong> <span>{{tr "File corretti,"}}</span> <strong>{{tr .CheckRenamed}}</strong> <span>{{tr "Rinominati,"}}</span> <strong>{{tr .CheckRemoved}}</strong> <span>{{tr "Doppioni nel cestino,"}}</span> <strong>{{tr .CheckErrors}}</strong> <span>{{tr "Errori"}}</span></p>{{end}}
     {{if .ReportAt}}<p><span>{{tr "Ultimo rapporto:"}}</span> <strong>{{tr .ReportAt}}</strong> <span>—</span> <strong>{{tr .ReportFiles}}</strong> <span>{{tr "File in archivio"}}</span></p>
     {{if .Unreachable}}<p class="alert" role="status"><span>{{tr "Cartelle che non si potevano leggere (non contate come mancanti):"}}</span> <span>{{tr .Unreachable}}</span></p>{{end}}
@@ -420,7 +420,7 @@
           </select></span>
         </fieldset>
       </form>
-      <h3>{{tr "Chi può usare Gextto?"}}</h3>
+      <h2>{{tr "Chi può usare Gextto?"}}</h2>
       <p class="hint">{{tr "L'interfaccia ascolta su tutta la rete. Una password impedisce a chiunque altro di cambiare la configurazione o avviare download. Dalla rete locale puoi lasciare l'accesso libero."}}</p>
       <form method="post" action="/setup/auth" class="v2-setup-form">
         <label class="check"><input type="checkbox" name="auth" value="on"{{if or .AuthEnabled (not .AuthHasPass)}} checked{{end}} data-v2-setup-toggle="v2-setup-auth" /> <span>{{tr "Proteggi l'accesso con una password"}}</span></label>
@@ -434,7 +434,7 @@
       </form>
 
       {{else if eq .Step 2}}
-      <h3>{{tr "Dove salvare i file"}}</h3>
+      <h2>{{tr "Dove salvare i file"}}</h2>
       <p class="hint">{{tr "Verifica controlla ogni cartella con l'utente del servizio: se esiste, se è scrivibile, il tipo di disco e lo spazio libero. Download e temporanei sullo stesso disco della libreria permettono spostamenti istantanei."}}</p>
       {{if .ServiceUser}}<p class="hint"><span>{{tr "Utente del servizio:"}}</span> <code>{{tr .ServiceUser}}</code></p>{{end}}
       {{if .Mounts}}<p class="hint"><span>{{tr "Cartelle di rete e dischi montati trovati:"}}</span> {{range .Mounts}}<button class="btn sm" type="button" data-v2-setup-fill="archive_root" data-value="{{.}}">{{tr .}}</button> {{end}}</p>{{end}}
@@ -461,7 +461,7 @@
       </form>
 
       {{else if eq .Step 3}}
-      <h3>{{tr "Da dove cercare"}}</h3>
+      <h2>{{tr "Da dove cercare"}}</h2>
       <p class="hint">{{tr "Gextto cerca le release negli indexer di Prowlarr, Jackett o indexarr e prende titoli, stagioni, episodi, locandine e calendario da TMDB (consigliato) oppure da TVDB. Basta una delle due chiavi: se ci sono entrambe vince TMDB. Puoi aggiungere altro dopo, in Impostazioni."}}</p>
       {{if .Indexers}}<p><span class="badge ok">{{tr "Indexer configurati"}}</span> {{range .Indexers}}<code>{{tr .Name}}</code> {{end}}</p>{{end}}
       <form method="post" action="/setup/sources" class="v2-setup-form">
@@ -488,7 +488,7 @@
       </form>
 
       {{else if eq .Step 4}}
-      <h3>{{tr "La tua prima serie o il tuo primo film"}}</h3>
+      <h2>{{tr "La tua prima serie o il tuo primo film"}}</h2>
       <p class="hint"><span>{{tr "Cerca un titolo su"}}</span> {{if .TmdbSet}}{{tr "TMDB"}}{{else}}{{tr "TVDB"}}{{end}} <span>{{tr "e aggiungilo: Gextto lo cercherà e lo scaricherà al prossimo ciclo."}}</span></p>
       {{if or .SeriesCount .MoviesCount}}<p><span class="badge ok">{{tr "In libreria"}}</span> <span>{{tr "Serie TV"}}</span> <strong>{{tr .SeriesCount}}</strong> · <span>{{tr "Film"}}</span> <strong>{{tr .MoviesCount}}</strong></p>{{end}}
       {{if or .TmdbSet .TvdbSet}}
@@ -508,7 +508,7 @@
       </div>
 
       {{else}}
-      <h3>{{tr "Pronto a partire"}}</h3>
+      <h2>{{tr "Pronto a partire"}}</h2>
       <ul class="v2-setup-summary">
         <li>{{if .ArchiveSet}}<span class="badge ok">{{tr "OK"}}</span>{{else}}<span class="badge warn">{{tr "Manca"}}</span>{{end}} <span>{{tr "Cartella della libreria"}}</span></li>
         <li>{{if .HasIndexer}}<span class="badge ok">{{tr "OK"}}</span>{{else}}<span class="badge warn">{{tr "Manca"}}</span>{{end}} <span>{{tr "Almeno un indexer"}}</span></li>
@@ -536,7 +536,7 @@
 
 {{define "v2_update_panel"}}
 <div class="panel" id="v2-update-panel"{{if .Requested}} data-v2-poll hx-get="/maintenance/update?from={{.Version}}" hx-trigger="every 5s [window.gexttoCanPoll()], v2wake" hx-swap="outerHTML"{{end}}>
-  <div class="panel-head"><h3>{{tr "Aggiornamenti"}}</h3><small class="muted">{{.Version}} · {{.Channel}}</small></div>
+  <div class="panel-head"><h2>{{tr "Aggiornamenti"}}</h2><small class="muted">{{.Version}} · {{.Channel}}</small></div>
   <div class="panel-body">
     {{if .Message}}<p class="alert{{if not .Error}} ok{{end}}" role="status">{{tr .Message}}</p>{{end}}
     {{if not .Managed}}
@@ -575,7 +575,7 @@
 
 {{define "v2_ramdisk_panel"}}
 <div class="panel" id="v2-ramdisk-panel">
-  <div class="panel-head"><h3>{{tr "RAM disk"}}</h3><small class="muted">{{if .Configured}}<span>{{tr "in uso:"}}</span> {{tr .Configured}}{{else}}{{tr "non configurato"}}{{end}}</small></div>
+  <div class="panel-head"><h2>{{tr "RAM disk"}}</h2><small class="muted">{{if .Configured}}<span>{{tr "in uso:"}}</span> {{tr .Configured}}{{else}}{{tr "non configurato"}}{{end}}</small></div>
   <div class="panel-body">
     {{if .Problem}}<p class="alert">{{tr .Problem}}</p>{{end}}
     <p class="hint">{{tr "Scegli una destinazione temporanea tmpfs/ramfs scrivibile: Gextto la configura con soglia e margine consigliati. /dev/shm viene perso al riavvio."}}</p>
@@ -586,7 +586,7 @@
     {{if .Paths}}
     <div class="table-wrap"><table class="data-table">
       <caption class="sr-only">{{tr "Percorsi RAM disk"}}</caption>
-      <thead><tr><th scope="col">{{tr "Percorso"}}</th><th scope="col">{{tr "Filesystem"}}</th><th scope="col">{{tr "Liberi"}}</th><th scope="col">{{tr "Totali"}}</th><th scope="col"></th></tr></thead>
+      <thead><tr><th scope="col">{{tr "Percorso"}}</th><th scope="col">{{tr "Filesystem"}}</th><th scope="col">{{tr "Liberi"}}</th><th scope="col">{{tr "Totali"}}</th><th scope="col"><span class="sr-only">{{tr "Azioni"}}</span></th></tr></thead>
       <tbody>{{range .Paths}}<tr>
         <td class="truncate" {{trTitle .Path}}>{{tr .Path}}</td><td>{{tr .Filesystem}}</td>
         <td class="numeric">{{bytes .FreeBytes}}</td><td class="numeric">{{bytes .TotalBytes}}</td>
@@ -610,7 +610,7 @@
 
 {{define "v2_folder_rename_panel"}}
 <div class="panel" id="v2-folder-rename-panel">
-  <div class="panel-head"><h3>{{tr "Rinomina contenuto cartella"}}</h3>{{if .Message}}<small class="muted">{{tr .Message}}</small>{{end}}</div>
+  <div class="panel-head"><h2>{{tr "Rinomina contenuto cartella"}}</h2>{{if .Message}}<small class="muted">{{tr .Message}}</small>{{end}}</div>
   <div class="panel-body">
     <p class="hint">{{tr "Scansiona una cartella di serie o film: Gextto confronta i nomi con TMDB/TVDB e propone le rinomine. La scansione non modifica nulla; vengono applicate solo le righe accettate."}}</p>
     <form class="toolbar" hx-post="/maintenance/folder-rename/scan" hx-target="#v2-folder-rename-panel" hx-swap="outerHTML">
@@ -631,7 +631,7 @@
           <td class="truncate" {{trTitle .Source}}>{{tr .Relative}}</td>
           <td>{{if eq .Kind "series"}}{{tr "Serie"}}{{else if eq .Kind "movie"}}{{tr "Film"}}{{else}}—{{end}}</td>
           <td>{{tr .Detected}}</td>
-          <td>{{if .Candidates}}<select class="input compact" name="cand__{{.Index}}">{{range $i, $c := .Candidates}}<option value="{{$i}}">{{$c.Provider}} · {{$c.Title}}{{if $c.Year}} ({{$c.Year}}){{end}}</option>{{end}}</select>{{else}}{{tr .Reason}}{{end}}</td>
+          <td>{{if .Candidates}}<select class="input compact" name="cand__{{.Index}}" aria-label="{{tr "Confronto TMDB/TVDB"}}">{{range $i, $c := .Candidates}}<option value="{{$i}}">{{$c.Provider}} · {{$c.Title}}{{if $c.Year}} ({{$c.Year}}){{end}}</option>{{end}}</select>{{else}}{{tr .Reason}}{{end}}</td>
           <td class="truncate" {{trTitle .Target}}>{{tr .Target}}</td>
           <td>{{if .Conflict}}{{tr "Conflitto"}}{{else if eq .Status "unmatched"}}{{tr "Non identificato"}}{{else if eq .Status "proposta"}}{{tr "Proposta forte"}}{{else}}{{tr "Da verificare"}}{{end}}</td>
         </tr>{{end}}</tbody>
@@ -645,7 +645,7 @@
 
 {{define "v2_rename_progress_panel"}}
 <div class="panel">
-  <div class="panel-head"><h3>{{tr "Progresso rinomina"}}</h3></div>
+  <div class="panel-head"><h2>{{tr "Progresso rinomina"}}</h2></div>
   <div class="panel-body" data-v2-poll hx-get="/partial/rename-progress" hx-trigger="load, every 2s [window.gexttoCanPoll()], v2wake" hx-swap="innerHTML">{{template "v2_rename_progress" .}}</div>
 </div>
 {{end}}
@@ -657,7 +657,7 @@
 
 {{define "v2_jobs"}}
 <div class="panel" id="v2-jobs-panel" data-v2-poll hx-get="/partial/jobs" hx-trigger="every 3s [window.gexttoCanPoll()], v2wake" hx-target="this" hx-swap="outerHTML"{{if not .Jobs}} hidden{{end}}>
-  <div class="panel-head"><h3>{{tr "Operazioni in background"}}</h3><small class="muted">{{tr .Active}} <span>{{tr "in corso"}}</span> · {{len .Jobs}} <span>{{tr "recenti"}}</span></small></div>
+  <div class="panel-head"><h2>{{tr "Operazioni in background"}}</h2><small class="muted">{{tr .Active}} <span>{{tr "in corso"}}</span> · {{len .Jobs}} <span>{{tr "recenti"}}</span></small></div>
   <div class="panel-body">
     {{if .Jobs}}
     <div class="table-wrap"><table class="data-table jobs-table">

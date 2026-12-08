@@ -497,8 +497,11 @@ func v2PageLabel(view string) string {
 			}
 		}
 	}
-	if view == "setup" {
+	switch view {
+	case "setup":
 		return "Configurazione iniziale"
+	case "list-import":
+		return "Importa una lista"
 	}
 	return view
 }

@@ -13,12 +13,12 @@
   {{end}}
   {{if and .Enabled (eq .Tab "shared")}}
   <div class="panel">
-    <div class="panel-head"><h3>{{tr "File condivisi"}}</h3><small class="muted">{{ed2kTr "Cosa aMule sta caricando e le cartelle che condivide"}}</small></div>
+    <div class="panel-head"><h2>{{tr "File condivisi"}}</h2><small class="muted">{{ed2kTr "Cosa aMule sta caricando e le cartelle che condivide"}}</small></div>
     <div class="panel-body">{{template "v2_ed2k_shared" .Shared}}</div>
   </div>
   {{else if and .Enabled (eq .Tab "log")}}
   <div class="panel">
-    <div class="panel-head"><h3>{{ed2kTr "Log di aMule"}}</h3><small class="muted">{{tr "Le ultime righe del log di amuled"}}</small></div>
+    <div class="panel-head"><h2>{{ed2kTr "Log di aMule"}}</h2><small class="muted">{{tr "Le ultime righe del log di amuled"}}</small></div>
     <div class="panel-body">
       <a class="btn sm" href="/?view=ed2k&amp;tab=log" {{ed2kTitle "Rilegge il log da aMule"}}>{{tr "Aggiorna"}}</a>
       {{template "v2_ed2k_log" .Log}}
@@ -28,7 +28,7 @@
   <div id="v2-ed2k-state">{{template "v2_ed2k_state" .}}</div>
   {{if .Enabled}}
   <div class="panel">
-    <div class="panel-head"><h3>{{tr "Cerca su eD2k e Kad"}}</h3><small class="muted">{{ed2kTr "La ricerca la esegue aMule; i risultati restano finché non ne avvii un'altra"}}</small></div>
+    <div class="panel-head"><h2>{{tr "Cerca su eD2k e Kad"}}</h2><small class="muted">{{ed2kTr "La ricerca la esegue aMule; i risultati restano finché non ne avvii un'altra"}}</small></div>
     <div class="panel-body">
       <form class="search-row" method="post" action="/ed2k/search" hx-post="/ed2k/search" hx-target="#v2-ed2k-results" hx-swap="innerHTML" hx-indicator="#v2-ed2k-searching" hx-disabled-elt="find button">
         <input type="search" name="query" aria-label="{{tr "Cosa cercare su eD2k e Kad"}}" placeholder="{{tr "Serie S01E02, titolo del film…"}}" {{ed2kTitle "Parole da cercare: aMule restituisce i file che le contengono tutte"}} required />
@@ -45,7 +45,7 @@
     </div>
   </div>
   <div class="panel">
-    <div class="panel-head"><h3>{{tr "Incolla link eD2k"}}</h3><small class="muted">{{tr "Uno o più link ed2k://, anche mescolati a testo"}}</small></div>
+    <div class="panel-head"><h2>{{tr "Incolla link eD2k"}}</h2><small class="muted">{{tr "Uno o più link ed2k://, anche mescolati a testo"}}</small></div>
     <div class="panel-body">
       <form method="post" action="/ed2k/add" hx-post="/ed2k/add" hx-target="#v2-ed2k-links-result" hx-swap="innerHTML" hx-disabled-elt="find button">
         <label class="field span-full"><span>{{tr "Link eD2k"}}</span><textarea class="input" name="links" rows="4" placeholder="{{tr "ed2k://|file|nome.mkv|123456789|0123456789ABCDEF0123456789ABCDEF|/"}}" {{ed2kTitle "Incolla uno o più link eD2k, uno per riga (o separati da spazi): vengono aggiunti ad aMule"}} required></textarea></label>
@@ -64,7 +64,7 @@
 {{define "v2_ed2k_state"}}
 {{if .Message}}<p class="{{if .MessageErr}}alert{{else}}muted{{end}}" role="{{if .MessageErr}}alert{{else}}status{{end}}"><span>{{tr .Message}}</span>{{if .Detail}} {{tr .Detail}}{{end}}</p>{{end}}
 <div class="panel">
-  <div class="panel-head"><h3>{{ed2kTr "aMule"}}</h3><small class="muted">{{if .Address}}{{tr .Address}}{{end}}</small></div>
+  <div class="panel-head"><h2>{{ed2kTr "aMule"}}</h2><small class="muted">{{if .Address}}{{tr .Address}}{{end}}</small></div>
   <div class="panel-body">
   {{if .DirIssues}}
   <p class="alert" role="alert"><span>{{ed2kTr "Cartelle di aMule non utilizzabili:"}}</span> {{range .DirIssues}}<code {{trTitle .Path}}>{{tr .Path}}</code> {{end}}<span>{{ed2kTr "aMule registra «Failed to get file system statistics» a ogni controllo."}}</span></p>
@@ -107,7 +107,7 @@
 </div>
 {{if and .Enabled (not .Error)}}
 <div class="panel">
-  <div class="panel-head"><h3>{{tr "Server eD2k"}}</h3><small class="muted">{{len .Servers}} <span>{{ed2kTr "server nella lista di aMule"}}</span></small></div>
+  <div class="panel-head"><h2>{{tr "Server eD2k"}}</h2><small class="muted">{{len .Servers}} <span>{{ed2kTr "server nella lista di aMule"}}</span></small></div>
   <div class="panel-body">
     {{if .Servers}}
     <div class="table-wrap" role="region" aria-label="{{tr "Server eD2k"}}"><table class="data-table">

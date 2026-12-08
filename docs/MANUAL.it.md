@@ -375,6 +375,10 @@ chiudi con la ✕ e viene annunciato subito come avviso. `/` porta il focus sul 
 Scarico, la ricerca in Configurazione, il filtro del log) quando non stai
 scrivendo in un campo. In una lista con le caselle di selezione, `Maiusc`+clic
 seleziona o deseleziona tutte le righe tra la casella cliccata prima e questa.
+Con un lettore di schermo ogni pagina ha un solo titolo principale (il nome
+della pagina in alto), i pannelli sono titoli di secondo livello e le loro
+sezioni di terzo: la navigazione per titoli li percorre in ordine. I temi
+chiaro e crema hanno lo stesso contrasto minimo del tema scuro.
 Le verifiche automatiche (axe-core e Playwright) si lanciano dal
 checkout con `cd uiweb/end2end && npm ci && npm run test:a11y`. Non sono una
 dichiarazione di conformità WCAG: per quella serve anche una verifica manuale.

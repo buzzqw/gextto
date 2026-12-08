@@ -136,19 +136,19 @@
             <span class="appearance-glyph" aria-hidden="true">{{tr "Aa"}}</span><span>{{tr "Aspetto"}}</span><span class="appearance-caret" aria-hidden="true">▾</span>
           </summary>
           <div class="v2-menu-panel appearance-panel">
-            <h4>{{tr "Tema"}}</h4>
+            <h2>{{tr "Tema"}}</h2>
             <div class="appearance-quick">{{range quickThemes}}{{template "v2_quick_theme_card" .}}{{end}}</div>
             <button class="appearance-more" type="button" hx-get="/theme" hx-target="#v2-modal" hx-swap="innerHTML">{{tr "Altri temi e personalizzato…"}}</button>
-            <h4>{{tr "Testo"}}</h4>
+            <h2>{{tr "Testo"}}</h2>
             <div class="appearance-size">
               <button class="btn sm" type="button" data-font="-5" {{trTitle "Testo più piccolo"}} aria-label="{{tr "Testo più piccolo"}}">{{tr "A−"}}</button>
               <span class="appearance-value" data-font-label>{{tr "Testo"}} 100%</span>
               <button class="btn sm" type="button" data-font="+5" {{trTitle "Testo più grande"}} aria-label="{{tr "Testo più grande"}}">{{tr "A+"}}</button>
               <button class="btn sm appearance-reset" type="button" data-font="100" {{trTitle "Torna alla dimensione predefinita"}}>{{tr "Ripristina"}}</button>
             </div>
-            <h4>{{tr "Carattere"}}</h4>
+            <h2>{{tr "Carattere"}}</h2>
             <button class="btn sm" type="button" data-font-open aria-haspopup="dialog" {{trTitle "Scegli il tipo di carattere dell'interfaccia"}}>{{tr "Scegli il carattere"}}</button>
-            <h4>{{tr "Lingua"}}</h4>
+            <h2>{{tr "Lingua"}}</h2>
             <form method="post" action="/language" class="appearance-row">
               <select class="input lang-select" name="lang" aria-label="{{tr "Lingua dell'interfaccia"}}" {{trTitle "Lingua dell'interfaccia"}} onchange="this.form.submit()">
                 <option value="it"{{if eq .Chrome.Lang "it"}} selected{{end}}>{{tr "Italiano"}}</option><option value="en"{{if eq .Chrome.Lang "en"}} selected{{end}}>{{tr "English"}}</option><option value="de"{{if eq .Chrome.Lang "de"}} selected{{end}}>{{tr "Deutsch"}}</option><option value="fr"{{if eq .Chrome.Lang "fr"}} selected{{end}}>{{tr "Français"}}</option><option value="es"{{if eq .Chrome.Lang "es"}} selected{{end}}>{{tr "Español"}}</option><option value="pl"{{if eq .Chrome.Lang "pl"}} selected{{end}}>{{tr "Polski"}}</option>
@@ -163,7 +163,7 @@
          <details> so it works without script too, and it lives outside #v2-page
          so «Aggiorna» does not close a form you are filling in. */}}
     <details class="panel add-torrent-panel" id="v2-add-torrent">
-      <summary class="panel-head"><h3><span class="add-torrent-plus" aria-hidden="true">＋ </span>{{tr "Aggiungi torrent"}}</h3><small class="muted">{{tr "Magnet, URL .torrent o file locale"}}</small></summary>
+      <summary class="panel-head"><h2><span class="add-torrent-plus" aria-hidden="true">＋ </span>{{tr "Aggiungi torrent"}}</h2><small class="muted">{{tr "Magnet, URL .torrent o file locale"}}</small></summary>
       <button class="btn sm add-torrent-close" type="button" data-add-torrent-close aria-label="{{tr "Chiudi"}}" {{trTitle "Chiude il modulo senza aggiungere niente; quello che hai scritto resta finché non ricarichi la pagina (Esc fa lo stesso)"}}><span aria-hidden="true">✕</span></button>
       <div class="panel-body">
         <form class="torrent-add-form" method="post" action="/downloads/add" enctype="multipart/form-data">
@@ -237,6 +237,7 @@
       {{else if eq .Body "v2_setup"}}{{template "v2_setup" .Content}}
       {{else if eq .Body "v2_series_detail"}}{{template "v2_series_detail" .Content}}
       {{else if eq .Body "v2_movie_detail"}}{{template "v2_movie_detail" .Content}}
+      {{else if eq .Body "v2_list_import"}}{{template "v2_list_import" .Content}}
       {{else}}{{template "v2_unavailable" .Content}}{{end}}
     </div>
   </main>
@@ -244,7 +245,7 @@
 <div id="v2-modal"></div>
 {{with .UpdateNotes}}<div class="overlay" id="v2-update-notes">
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="v2-update-notes-title">
-    <div class="modal-head"><h3 id="v2-update-notes-title">{{tr "Gextto aggiornato"}}</h3></div>
+    <div class="modal-head"><h2 id="v2-update-notes-title">{{tr "Gextto aggiornato"}}</h2></div>
     <div class="modal-body">
       <p><strong>{{tr .FromVersion}}</strong> → <strong>{{tr .ToVersion}}</strong></p>
       {{if .Changes}}<p class="hint">{{tr "Cosa è cambiato:"}}</p>
@@ -265,8 +266,8 @@
   });
 }());
 </script>{{end}}
-{{if .Update.Available}}<a class="v2-update-badge" href="/?view=maintenance#v2-update-panel" {{trTitle "Nuova versione disponibile: apri Manutenzione"}}><span aria-hidden="true">⬆️</span><span class="v2-update-badge-label">{{tr "Aggiornamento disponibile"}}</span></a>{{end}}
-<a class="v2-donate" href="https://www.paypal.com/cgi-bin/webscr?cmd=_donations&business=azanzani@gmail.com&item_name=Support+Gextto+Project" target="_blank" rel="noopener noreferrer" aria-label="{{tr "Sostieni Gextto con una donazione PayPal"}}"><span class="v2-donate-icon" aria-hidden="true">{{icon "i-heart"}}</span><span class="v2-donate-label">{{tr "Dona"}}</span></a>
+<footer class="v2-floating-links">{{if .Update.Available}}<a class="v2-update-badge" href="/?view=maintenance#v2-update-panel" {{trTitle "Nuova versione disponibile: apri Manutenzione"}}><span aria-hidden="true">⬆️</span><span class="v2-update-badge-label">{{tr "Aggiornamento disponibile"}}</span></a>{{end}}
+<a class="v2-donate" href="https://www.paypal.com/cgi-bin/webscr?cmd=_donations&business=azanzani@gmail.com&item_name=Support+Gextto+Project" target="_blank" rel="noopener noreferrer" aria-label="{{tr "Sostieni Gextto con una donazione PayPal"}}"><span class="v2-donate-icon" aria-hidden="true">{{icon "i-heart"}}</span><span class="v2-donate-label">{{tr "Dona"}}</span></a></footer>
 </body>
 </html>{{end}}
 
@@ -316,7 +317,7 @@
 {{define "v2_unavailable"}}
 <div class="view">
   <div class="panel">
-    <div class="panel-head"><h3>{{tr .Title}}</h3></div>
+    <div class="panel-head"><h2>{{tr .Title}}</h2></div>
     <div class="panel-body">
       <p class="muted">{{tr "Questa sezione non è disponibile."}}</p>
       <p><a class="btn" href="/">{{tr "Torna alla dashboard"}}</a></p>

@@ -2,7 +2,7 @@
 <div class="view">
   <div class="toolbar"><a class="btn sm" href="/?view=integrations">{{tr "← Integrazioni"}}</a></div>
   <div class="panel">
-    <div class="panel-head"><h3>{{tr "Importa una lista"}}</h3></div>
+    <div class="panel-head"><h2>{{tr "Importa una lista"}}</h2></div>
     <div class="panel-body">
       <p>{{tr "L'anteprima legge la lista del provider scelto e mostra cosa manca in libreria. Non aggiunge nulla finché non scegli i titoli e confermi."}}</p>
       <form hx-post="/list-import/preview" hx-target="#v2-list-import-panel" hx-swap="innerHTML" hx-disabled-elt="find button">
@@ -25,7 +25,7 @@
   <input type="hidden" name="source" value="{{.Source}}" />
   <input type="hidden" name="items" value="{{.ItemsJSON}}" />
   <div class="panel">
-    <div class="panel-head"><h3>{{tr "Titoli trovati"}}</h3><small class="muted">{{tr "Solo i nuovi sono selezionati; i duplicati restano invariati"}}</small></div>
+    <div class="panel-head"><h2>{{tr "Titoli trovati"}}</h2><small class="muted">{{tr "Solo i nuovi sono selezionati; i duplicati restano invariati"}}</small></div>
     <div class="panel-body">
       {{if .Items}}
       <div class="table-wrap"><table class="data-table">
@@ -44,7 +44,7 @@
     </div>
   </div>
   <div class="panel">
-    <div class="panel-head"><h3>{{tr "Impostazioni per i nuovi titoli"}}</h3></div>
+    <div class="panel-head"><h2>{{tr "Impostazioni per i nuovi titoli"}}</h2></div>
     <div class="panel-body form-grid">
       <label class="field"><span>{{tr "Profilo di qualità"}}</span><select class="input" name="quality_profile_id"><option value="0">{{tr "Valori predefiniti"}}</option>{{range .Profiles}}<option value="{{.ID}}">{{tr .Name}} — {{tr .Summary}}</option>{{end}}</select></label>
       <label class="field"><span>{{tr "Cartella radice delle serie"}}</span><input class="input" name="series_root" value="{{.SeriesRoot}}" placeholder="{{tr "Vuoto: percorso automatico"}}" /></label>

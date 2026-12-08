@@ -1,6 +1,6 @@
 {{define "v2_detail_modal"}}
 <div class="torrent-drawer-head">
-  <h3 id="v2-detail-title">{{tr .Name}}</h3>
+  <h2 id="v2-detail-title">{{tr .Name}}</h2>
   <button class="btn sm" type="button" data-v2-detail-close {{trTitle "Chiudi i dettagli del torrent"}}>{{tr "Chiudi"}}</button>
 </div>
 <div class="torrent-drawer-body">
@@ -100,7 +100,7 @@
       {{range .Pieces}}<span class="piece-run piece-{{if eq .State "have"}}have{{else if eq .State "downloading"}}down{{else if eq .State "skipped"}}skip{{else}}missing{{end}}" style="--pct:{{.Pct}}%" title="{{if eq .State "have"}}{{tr "scaricato"}}{{else if eq .State "downloading"}}{{tr "in corso"}}{{else if eq .State "skipped"}}{{tr "saltato"}}{{else}}{{tr "mancante"}}{{end}} · {{tr "pezzi %d–%d" .Begin .End}}"></span>{{end}}
     </div>
     {{if .AvailKnown}}
-    <h4 class="detail-subhead">{{tr "Disponibilità tra i peer"}}</h4>
+    <h3 class="detail-subhead">{{tr "Disponibilità tra i peer"}}</h3>
     <p class="hint">{{if .AvailMissing}}<span>{{tr "Pezzi che nessun peer connesso ha"}}</span>: {{.AvailMissing}}. {{end}}<span>{{tr "Più è pieno, più peer connessi hanno i pezzi che mancano; rosso: nessuno li ha; spento: niente da scaricare lì."}}</span></p>
     <div class="avail-bar" role="img" aria-label="{{if .AvailMissing}}{{tr "Disponibilità dei pezzi: %d pezzi mancanti non li ha nessun peer connesso" .AvailMissing}}{{else}}{{tr "Disponibilità dei pezzi: ogni pezzo mancante ha almeno un peer connesso"}}{{end}}">{{range .Avail}}<span class="avail-{{.Class}}" style="--op:{{.Op}}" title="{{if eq .Class "done"}}{{tr "niente da scaricare"}}{{else if eq .Class "none"}}{{tr "nessun peer connesso"}}{{else}}{{tr "almeno %d peer connessi" .Holders}}{{end}}"></span>{{end}}</div>
     {{end}}
@@ -142,7 +142,7 @@
   {{if and .Caps.PeerOptions .Torrent.PeerOptions}}
   <form class="form-grid" hx-post="/downloads/detail/action" hx-target="#v2-detail-panel" hx-swap="innerHTML">
     <input type="hidden" name="hash" value="{{.Hash}}" /><input type="hidden" name="tab" value="limits" /><input type="hidden" name="op" value="peer-options" />
-    <h3 class="span-full">{{tr "Peer e quota di banda"}}</h3>
+    <h2 class="span-full">{{tr "Peer e quota di banda"}}</h2>
     <label class="field"><span>{{tr "Quota di banda (%)"}}</span><input class="input" type="number" name="bandwidth_weight" min="10" max="1000" step="10" value="{{.Torrent.BandwidthWeight}}" {{trTitle "Quota di questo torrent quando la linea è limitata: 100 è normale, 200 prende il doppio di un torrent normale, 50 la metà (da 10 a 1000). Conta solo mentre c'è un limite di velocità."}} /></label>
     {{if .Torrent.Private}}<p class="hint span-full">{{tr "Torrent privato: DHT, PEX e scoperta locale restano spenti, come richiede il tracker."}}</p>
     {{if .Torrent.DHTOn}}<input type="hidden" name="dht" value="1" />{{end}}{{if .Torrent.PEXOn}}<input type="hidden" name="pex" value="1" />{{end}}{{if .Torrent.LSDOn}}<input type="hidden" name="lsd" value="1" />{{end}}
@@ -188,7 +188,7 @@
 {{define "v2_orphans_modal"}}
 <div class="block overlay">
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="v2-orphans-title">
-    <div class="modal-head"><h3 id="v2-orphans-title">{{tr "File orfani"}}</h3>
+    <div class="modal-head"><h2 id="v2-orphans-title">{{tr "File orfani"}}</h2>
       <button class="btn sm" type="button" hx-get="/empty" hx-target="#v2-modal" hx-swap="innerHTML" {{trTitle "Chiudi la finestra dei file orfani"}}>{{tr "Chiudi"}}</button></div>
     <div class="modal-body">
       {{if .Message}}<p class="htx-status {{if .Error}}err{{else}}ok{{end}}">{{tr .Message}}</p>{{end}}
@@ -210,7 +210,7 @@
 {{define "v2_remove_modal"}}
 <div class="block overlay">
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="v2-remove-title">
-    <div class="modal-head"><h3 id="v2-remove-title">{{tr "Rimuovi torrent"}}</h3>
+    <div class="modal-head"><h2 id="v2-remove-title">{{tr "Rimuovi torrent"}}</h2>
       <button class="btn sm" type="button" hx-get="/empty" hx-target="#v2-modal" hx-swap="innerHTML" {{trTitle "Chiudi la finestra di rimozione"}}>{{tr "Chiudi"}}</button></div>
      <div class="modal-body">
        <p class="muted">{{tr .Name}}</p>
