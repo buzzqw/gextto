@@ -3418,3 +3418,9 @@ body { -webkit-font-smoothing: antialiased; }
   .dash-meter i,
   .live-side-bars i { transition: none; }
 }
+
+/* The question asked after a quality profile edit: the titles that share it. */
+.overlay .modal.v2-profile-question { width: min(640px, 96vw); }
+.v2-profile-question-group ul { max-height: 40vh; overflow-y: auto; margin: 6px 0 12px; padding-left: 0; list-style: none; }
+.v2-profile-question-group li { padding: 2px 0; }
+.v2-profile-question-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin-top: 12px; }

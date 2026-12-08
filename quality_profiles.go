@@ -540,6 +540,12 @@ func matchingQualityProfile(profiles []QualityProfile, title profileTitleValues,
 			values.Qualities = qualityListFromLegacy(values.Quality)
 		}
 		values.Qualities = normalizeQualityList(values.Qualities)
+		// With a list, the release check reads the list and never the legacy
+		// expression (resolutionInList): derive it from the list, so a title
+		// whose expression was left empty still matches its profile.
+		if len(values.Qualities) > 0 {
+			values.Quality = legacyQualityFromList(values.Qualities)
+		}
 		values.Language = normalizeLanguageList(values.Language)
 		values.Subtitle = normalizeLanguageList(values.Subtitle)
 		values.Audio = normalizeAudioRequirement(values.Audio)

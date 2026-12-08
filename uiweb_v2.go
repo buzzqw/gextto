@@ -256,6 +256,8 @@ func registerV2Routes(s *AppState, mux *http.ServeMux) {
 	v2Handle(s, mux, "POST /settings/checkbox", V2SettingsCheckbox)
 	v2Handle(s, mux, "GET /settings/editor-row", V2SettingsEditorRow)
 	v2Handle(s, mux, "POST /settings/editor-save", V2SettingsEditorSave)
+	v2Handle(s, mux, "GET /settings/quality-profiles/linked", V2ProfileQuestion)
+	v2Handle(s, mux, "POST /settings/quality-profiles/linked", V2ProfileQuestionAnswer)
 	v2Handle(s, mux, "POST /settings/editor-test", V2SettingsEditorTest)
 	v2Handle(s, mux, "GET /settings/source-test", V2SettingsSourceTest)
 	v2Handle(s, mux, "POST /settings/rename-token", V2SettingsRenameToken)
@@ -917,6 +919,11 @@ func v2Content(s *AppState, r *http.Request, view string) (string, any) {
 				settings.Flash = string(runes[:300])
 			}
 			settings.FlashErr = r.URL.Query().Get("flash_err") == "1"
+		}
+		if token := strings.TrimSpace(r.URL.Query().Get("profile_question")); token != "" {
+			if _, ok := loadProfileQuestion(token); ok {
+				settings.ProfileQuestion = token
+			}
 		}
 		return "v2_settings", settings
 	case "health":
@@ -3186,11 +3193,14 @@ type v2SettingsArea struct {
 }
 
 type v2SettingsView struct {
-	Tabs        []uiSettingsTabRef
-	Areas       []v2SettingsArea
-	ActiveID    string
-	ActiveLabel string
-	Intro       string
+	// ProfileQuestion is the token of the question asked after a quality
+	// profile edit: the page loads it into its dialog.
+	ProfileQuestion string
+	Tabs            []uiSettingsTabRef
+	Areas           []v2SettingsArea
+	ActiveID        string
+	ActiveLabel     string
+	Intro           string
 	// Brief is the Facilitata mode: internals are hidden. BriefURL/ExpertURL are
 	// the switches, which keep the current section.
 	Brief     bool

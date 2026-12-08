@@ -526,6 +526,12 @@ func V2SettingsEditorSave(w http.ResponseWriter, r *http.Request, s *AppState) {
 		body = encoded
 	}
 	raw, status := []byte(nil), 0
+	// The profiles before the save: an edited profile asks whether the titles
+	// that share it should follow (quality_profile_relink.go).
+	var profilesBefore []QualityProfile
+	if key == "quality_profiles" {
+		profilesBefore = qualityProfilesFromConfig(latestConfig(s))
+	}
 	if strings.HasPrefix(editor.PostPath, "/api/") {
 		raw, status = v2InternalJSON(s, http.MethodPost, editor.PostPath, nil, body)
 	}
@@ -553,6 +559,19 @@ func V2SettingsEditorSave(w http.ResponseWriter, r *http.Request, s *AppState) {
 		}
 		v2SettingsRedirectError(w, r, tab, message)
 		return
+	}
+	if key == "quality_profiles" {
+		var saved struct {
+			Items []QualityProfile `json:"items"`
+		}
+		if json.Unmarshal(raw, &saved) == nil {
+			if changes := linkedProfileChanges(latestConfig(s), profilesBefore, saved.Items); len(changes) > 0 {
+				if token := storeProfileQuestion(changes); token != "" {
+					v2SettingsRedirectTo(w, r, v2SettingsTarget(tab)+"&profile_question="+token)
+					return
+				}
+			}
+		}
 	}
 	v2SettingsRedirect(w, r, tab)
 }

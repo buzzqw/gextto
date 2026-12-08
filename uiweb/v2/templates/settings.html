@@ -66,6 +66,7 @@
       <h2 id="v2-settings-heading" tabindex="-1">{{tr .ActiveLabel}}</h2>
       {{if .Intro}}<p class="settings-intro">{{tr .Intro}}</p>{{end}}
       {{if .Flash}}<p class="{{if .FlashErr}}alert{{else}}muted{{end}}" role="{{if .FlashErr}}alert{{else}}status{{end}}"><span>{{tr .Flash}}</span></p>{{end}}
+      {{if .ProfileQuestion}}<div hidden hx-get="/settings/quality-profiles/linked?token={{.ProfileQuestion}}&amp;tab={{.ActiveID}}" hx-trigger="load" hx-target="#v2-modal" hx-swap="innerHTML"></div>{{end}}
     </div>
     {{if or (gt (len .Groups) 1) .LeadGroups}}<nav class="settings-group-index" aria-label="{{tr "Gruppi di questa sezione"}}">
       <span class="settings-group-index-label">{{tr "In questa sezione"}}</span>
@@ -581,4 +582,25 @@
 <table class="data-table"><caption class="sr-only">{{tr "Risultati della ricerca impostazioni"}}</caption><thead><tr><th scope="col">{{tr "Impostazione"}}</th><th scope="col">{{tr "Chiave"}}</th><th scope="col">{{tr "Sezione"}}</th></tr></thead>
 <tbody>{{range .Matches}}<tr><td><a href="/?view=settings&amp;tab={{.Tab}}{{if .Key}}&amp;highlight={{.Key}}#v2-setting-{{.Key}}{{end}}" hx-get="/settings/body?tab={{.Tab}}{{if .Key}}&amp;highlight={{.Key}}{{end}}" hx-target="#v2-settings-body" hx-swap="outerHTML">{{tr .Label}}</a></td><td>{{if .Key}}<code>{{tr .Key}}</code>{{end}}</td><td>{{tr .TabLabel}}</td></tr>{{end}}</tbody></table>
 {{else}}<p class="muted"><span>{{tr "Nessuna impostazione corrisponde a"}}</span> «{{.Query}}».</p>{{end}}
+{{end}}
+
+{{define "v2_profile_question"}}
+<div class="block overlay">
+  <div class="modal v2-profile-question" role="alertdialog" aria-modal="true" aria-labelledby="v2-profile-question-title" aria-describedby="v2-profile-question-text">
+    <div class="modal-head"><h3 id="v2-profile-question-title">{{tr "Aggiornare anche i titoli che usano il profilo?"}}</h3></div>
+    <div class="modal-body">
+      <p id="v2-profile-question-text">{{tr "Queste serie e questi film hanno ancora i valori che il profilo aveva prima della modifica. Aggiornandoli prendono quelli nuovi; i titoli che avevi personalizzato a mano non compaiono e non vengono toccati."}}</p>
+      {{range .Changes}}<section class="v2-profile-question-group">
+        <h4><span>{{.Name}}</span> · <span>{{.Count}}</span></h4>
+        <ul>{{range .Series}}<li><span class="badge">{{tr "Serie"}}</span> {{.}}</li>{{end}}{{range .Movies}}<li><span class="badge">{{tr "Film"}}</span> {{.}}</li>{{end}}</ul>
+      </section>{{end}}
+      <form method="post" action="/settings/quality-profiles/linked" class="v2-profile-question-actions">
+        <input type="hidden" name="token" value="{{.Token}}">
+        <input type="hidden" name="tab" value="{{.Tab}}">
+        <button class="btn primary" type="submit" name="answer" value="apply" {{trTitle "Scrive i nuovi valori del profilo in tutti i titoli elencati"}}>{{tr "Aggiorna i titoli"}}</button>
+        <button class="btn" type="submit" name="answer" value="keep" {{trTitle "I titoli tengono i valori attuali; il profilo modificato vale per i titoli a cui lo assegnerai da ora"}}>{{tr "Lascia come sono"}}</button>
+      </form>
+    </div>
+  </div>
+</div>
 {{end}}

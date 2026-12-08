@@ -1581,8 +1581,15 @@ audio, language, subtitles and exclusions. They are managed in
 
 **Profiles are templates, not rules.** When you pick a profile for a title, its
 values — accepted qualities and upgrade mode included — are **copied** into the
-title. Changing the profile later does not change the titles already created: to
-update many at once use [Edit selected](#editing-several-titles-at-once).
+title. When you later edit a profile and save, Gextto looks for the series and
+movies that still have exactly the values the profile had before the edit and
+asks you, in a dialog listing them, whether to update them: **Update the titles**
+writes the new values into all of them, **Leave them as they are** (or Esc)
+touches nothing and the edited profile applies to the titles you assign it to
+from then on. Titles you customised by hand no longer have the profile's values,
+are not listed and are never touched; a profile that was only renamed asks
+nothing. To change titles that do not follow a profile together, use
+[Edit selected](#editing-several-titles-at-once).
 The profile list is also what Jellyseerr sees: it keeps receiving
 `upgradeAllowed`, a valid `cutoff` (the highest accepted quality) and the list of
 accepted resolutions. Each profile keeps its number even if you rename it,

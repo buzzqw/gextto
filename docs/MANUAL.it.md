@@ -1605,8 +1605,15 @@ upgrade → Profili di qualità*.
 
 **I profili sono modelli, non regole.** Quando scegli un profilo per un titolo,
 i suoi valori — qualità accettate e scelta di upgrade comprese — vengono
-**copiati** nel titolo. Cambiare il profilo dopo non cambia i titoli già creati:
-per aggiornarne molti insieme usa [Modifica selezionati](#modificare-più-titoli-insieme).
+**copiati** nel titolo. Quando poi modifichi un profilo e salvi, Gextto cerca le
+serie e i film che hanno ancora esattamente i valori che il profilo aveva prima
+della modifica e ti chiede, in una finestra con il loro elenco, se aggiornarli:
+**Aggiorna i titoli** scrive i nuovi valori in tutti, **Lascia come sono** (o Esc)
+non tocca niente e il profilo modificato vale per i titoli a cui lo assegnerai da
+quel momento. I titoli che avevi personalizzato a mano non hanno più i valori del
+profilo, non compaiono nell'elenco e non vengono mai toccati; un profilo solo
+rinominato non fa nessuna domanda. Per cambiare insieme titoli che non seguono un
+profilo usa [Modifica selezionati](#modificare-più-titoli-insieme).
 La lista dei profili è anche quella che vede Jellyseerr, che continua a ricevere
 `upgradeAllowed`, un `cutoff` valido (la qualità accettata più alta) e l'elenco
 delle risoluzioni accettate. Ogni profilo conserva il suo numero anche se lo

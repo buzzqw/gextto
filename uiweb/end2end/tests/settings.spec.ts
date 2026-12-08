@@ -313,3 +313,48 @@ test("Annulla modifiche ripristina il campo lingua personalizzato", async ({ pag
   await expect(custom).toBeHidden();
   await expect(page.locator("[data-v2-savebar]")).toBeHidden();
 });
+
+// Editing a profile shared by titles asks, in a dialog, whether they should
+// follow. A series with the values of a test profile is added through the API
+// and removed at the end, so the group's data directory is left as found.
+test("modificare un profilo condiviso chiede se aggiornare i titoli", async ({ page }) => {
+  const library = await (await page.request.get("/api/config/library")).json();
+  test.skip((library.series || []).length > 0, "the data directory already holds series: the test would replace them");
+  const name = "E2E Profilo Condiviso";
+  const editor = page.locator("#v2-editor-quality_profiles");
+  await page.goto("/?view=settings&tab=scores");
+  await editor.getByRole("button", { name: "Aggiungi riga" }).click();
+  await editor.locator('input[name^="name__"]').last().fill(name);
+  await editor.locator('input[name^="qualities__"]').last().fill("720p,1080p");
+  await editor.getByRole("button", { name: "Salva", exact: true }).click();
+  await expect(page.locator(`input[name^="name__"][value="${name}"]`)).toHaveCount(1);
+  const row = () => editor.locator(".list-row").filter({ has: page.locator(`input[value="${name}"]`) });
+  const language = await row().locator('[name^="language__"]').inputValue();
+  const saved = await page.request.post("/api/config/series", {
+    data: [{ name: "E2E Serie Condivisa", qualities: ["720p", "1080p"], language, enabled: true }],
+  });
+  expect(saved.ok()).toBeTruthy();
+  try {
+    await page.goto("/?view=settings&tab=scores");
+    await row().locator('input[name^="qualities__"]').fill("1080p");
+    await editor.getByRole("button", { name: "Salva", exact: true }).click();
+    const dialog = page.getByRole("alertdialog", { name: "Aggiornare anche i titoli che usano il profilo?" });
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText("E2E Serie Condivisa");
+    // The dialog takes the focus, and the keyboard answers it.
+    const apply = dialog.getByRole("button", { name: "Aggiorna i titoli" });
+    await expect(apply).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(dialog.getByRole("button", { name: "Lascia come sono" })).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Enter");
+    await expect(dialog).toHaveCount(0);
+    await expect(page.locator(".settings-section-head [role=status]")).toContainText("Titoli aggiornati con il profilo: 1");
+  } finally {
+    await page.request.post("/api/config/series", { data: [] });
+    await page.goto("/?view=settings&tab=scores");
+    await row().getByRole("button", { name: "Rimuovi" }).click();
+    await editor.getByRole("button", { name: "Salva", exact: true }).click();
+    await expect(page.locator(`input[value="${name}"]`)).toHaveCount(0);
+  }
+});
