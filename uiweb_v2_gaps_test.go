@@ -574,3 +574,50 @@ func TestGapCopiesRouteOpensTheOtherCopies(t *testing.T) {
 		t.Fatalf("an expired search must say so -> %d: %s", code, body)
 	}
 }
+
+// TestGapSearchFinalTableAsksForTheOtherCopies: once the job is done the table
+// still groups by episode, and the other copies are read from the stored job
+// only when the operator opens them.
+func TestGapSearchFinalTableAsksForTheOtherCopies(t *testing.T) {
+	state := newCycleState(t)
+	t.Cleanup(state.jobs.Close)
+	server := httptest.NewServer(Router(state))
+	t.Cleanup(server.Close)
+
+	search, created := state.jobs.Create("missing-search", "missing-search:show-final")
+	if !created {
+		t.Fatal("search job not created")
+	}
+	rows := []v2SourceRow{
+		{Title: "S01E01 best", Episode: "S01E01", Season: 1, EpisodeNumber: 1, Score: 900},
+		{Title: "S01E01 other", Episode: "S01E01", Season: 1, EpisodeNumber: 1, Score: 500, OutsideProfile: true},
+	}
+	if err := state.jobs.Start(search.ID, func(ctx context.Context, id string) {
+		state.jobs.SetResult(id, v2GapSearchResult{
+			Series: "Show", Results: len(rows), Episodes: 1,
+			Sources: v2SourcesView{ShowEpisode: true, Results: rows, Groups: v2SourceGroups(rows)},
+		})
+	}); err != nil {
+		t.Fatalf("start search: %v", err)
+	}
+	waitJobState(t, state.jobs, search.ID, JobSucceeded)
+
+	code, body := v2Request(t, server, http.MethodGet, "/series/gaps/search/status?job="+url.QueryEscape(search.ID), nil)
+	if code != http.StatusOK {
+		t.Fatalf("status -> %d: %s", code, body)
+	}
+	for _, want := range []string{
+		"S01E01 best",
+		`class="v2-sources-details"`,
+		"/series/gaps/search/copies?",
+		"season=1&amp;episode=1",
+		"1 altra copia",
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("missing %q in:\n%s", want, body)
+		}
+	}
+	if strings.Contains(body, "S01E01 other") {
+		t.Fatalf("the other copy must not be in the page:\n%s", body)
+	}
+}
