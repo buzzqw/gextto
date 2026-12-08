@@ -25,9 +25,9 @@ Nessun account cloud, nessuna telemetria.
 
 **Vai a:** [Cosa fa](#cosa-fa) · [Screenshot](#uno-sguardo) · [Installa](#installa-su-linux) · [Funzionalità](#funzionalità) · [Numeri](#numeri) · [Motore torrent](#motore-torrent) · [Documentazione](#documentazione)
 
-<p align="center"><img src="docs/screenshots/it/demo.gif" alt="Gextto in azione: dashboard, scarico e dettagli del torrent" width="800"></p>
+<p align="center"><img src="docs/screenshots/it/demo.gif" alt="Gextto in azione: dashboard, serie TV e la finestra Aggiungi serie, film e la finestra Aggiungi film" width="800"></p>
 
-*Dashboard, scarico e mappa dei pezzi, in dieci secondi.*
+*Dashboard, serie TV e la finestra Aggiungi serie, film e la finestra Aggiungi film, in venti secondi.*
 
 ## Cosa fa
 

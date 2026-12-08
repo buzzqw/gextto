@@ -25,9 +25,9 @@ No cloud account, no telemetry.
 
 **Jump to:** [What it does](#what-it-does) · [Screenshots](#a-look) · [Install](#install-on-linux) · [Features](#features) · [Numbers](#numbers) · [Torrent engine](#torrent-engine) · [Documentation](#documentation)
 
-<p align="center"><img src="docs/screenshots/en/demo.gif" alt="Gextto in action: dashboard, downloads and torrent details" width="800"></p>
+<p align="center"><img src="docs/screenshots/en/demo.gif" alt="Gextto in action: dashboard, TV series and the Add series dialog, movies and the Add movie dialog" width="800"></p>
 
-*Dashboard, downloads and the piece map, in ten seconds.*
+*Dashboard, TV series and the Add series dialog, movies and the Add movie dialog, in twenty seconds.*
 
 ## What it does
 
