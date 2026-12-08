@@ -23,11 +23,11 @@ Nessun account cloud, nessuna telemetria.
 > **Contribuire:** [guida per sviluppatori](docs/DEVELOPERS.md) ·
 > **Sito della documentazione:** <https://buzzqw.github.io/gextto/>
 
-**Vai a:** [Cosa fa](#cosa-fa) · [Screenshot](#uno-sguardo) · [Installa](#installa-su-linux) · [Funzionalità](#funzionalità) · [Numeri](#numeri) · [Motore torrent](#motore-torrent) · [Documentazione](#documentazione)
+**Vai a:** [Cosa fa](#cosa-fa) · [Screenshot](#uno-sguardo) · [Aggiungere un titolo](#aggiungere-una-serie-o-un-film) · [Installa](#installa-su-linux) · [Funzionalità](#funzionalità) · [Numeri](#numeri) · [Motore torrent](#motore-torrent) · [Documentazione](#documentazione)
 
-<p align="center"><img src="docs/screenshots/it/demo.gif" alt="Gextto in azione: dashboard, serie TV e la finestra Aggiungi serie, film e la finestra Aggiungi film" width="800"></p>
+<p align="center"><img src="docs/screenshots/it/demo.gif" alt="Gextto in azione: dashboard, scarico e dettaglio del torrent con la mappa dei pezzi" width="800"></p>
 
-*Dashboard, serie TV e la finestra Aggiungi serie, film e la finestra Aggiungi film, in venti secondi.*
+*Dashboard, scarico e mappa dei pezzi, in sedici secondi.*
 
 ## Cosa fa
 
@@ -126,6 +126,16 @@ installa come app (PWA), e un client da terminale copre le stesse operazioni via
 <br clear="right">
 
 **[Visita guidata con tutte le schermate →](docs/TOUR.it.md)**
+
+### Aggiungere una serie o un film
+
+La finestra di aggiunta raccoglie le scelte che contano: titolo e anno, ID
+TMDB/TVDB, profilo di qualità, stagioni, alias, cartella della libreria ed
+esclusioni extra.
+
+<p align="center"><img src="docs/screenshots/it/demo-library.gif" alt="Aggiungere una serie e un film: profilo di qualità, stagioni e cartella della libreria" width="800"></p>
+
+*Aggiungere una serie e un film, con il profilo di qualità e la cartella della libreria, in meno di mezzo minuto.*
 
 ## Installa su Linux
 

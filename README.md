@@ -23,11 +23,11 @@ No cloud account, no telemetry.
 > **Contribute:** [developer guide](docs/DEVELOPERS.md) ·
 > **Documentation site:** <https://buzzqw.github.io/gextto/>
 
-**Jump to:** [What it does](#what-it-does) · [Screenshots](#a-look) · [Install](#install-on-linux) · [Features](#features) · [Numbers](#numbers) · [Torrent engine](#torrent-engine) · [Documentation](#documentation)
+**Jump to:** [What it does](#what-it-does) · [Screenshots](#a-look) · [Add a title](#adding-a-series-or-a-movie) · [Install](#install-on-linux) · [Features](#features) · [Numbers](#numbers) · [Torrent engine](#torrent-engine) · [Documentation](#documentation)
 
-<p align="center"><img src="docs/screenshots/en/demo.gif" alt="Gextto in action: dashboard, TV series and the Add series dialog, movies and the Add movie dialog" width="800"></p>
+<p align="center"><img src="docs/screenshots/en/demo.gif" alt="Gextto in action: dashboard, downloads and the torrent detail with the piece map" width="800"></p>
 
-*Dashboard, TV series and the Add series dialog, movies and the Add movie dialog, in twenty seconds.*
+*Dashboard, downloads and the piece map, in sixteen seconds.*
 
 ## What it does
 
@@ -126,6 +126,15 @@ as an app (PWA), and a terminal client covers the same work over SSH.
 <br clear="right">
 
 **[Guided tour with every screen →](docs/TOUR.en.md)**
+
+### Adding a series or a movie
+
+The add dialog gathers the choices that matter: title and year, TMDB/TVDB id,
+quality profile, seasons, aliases, library folder and extra exclusions.
+
+<p align="center"><img src="docs/screenshots/en/demo-library.gif" alt="Adding a TV series and a movie: quality profile, seasons and library folder" width="800"></p>
+
+*Adding a series and a movie, with the quality profile and the library folder, in under half a minute.*
 
 ## Install on Linux
 
