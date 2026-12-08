@@ -13,37 +13,40 @@ func fetchMaintenance(ctx context.Context, client *Client, slow bool, previous *
 		*data = *previous
 	}
 	var failures []FetchError
-	record := func(err error) {
+	// Each endpoint has its own slot: a later call that succeeds must not
+	// clear the failure of another (a backup list that failed stays reported
+	// while the RAM disk answers).
+	record := func(source string, err error) {
 		message := ""
 		if err != nil && ctx.Err() == nil {
 			message = err.Error()
 		}
-		failures = append(failures, FetchError{Source: "maintenance", Message: message})
+		failures = append(failures, FetchError{Source: source, Message: message})
 	}
 	if jobs, err := client.Jobs(ctx); err == nil {
 		data.Jobs = jobs
-		record(nil)
+		record("maintenance", nil)
 	} else {
-		record(err)
+		record("maintenance", err)
 	}
 	if slow || previous == nil {
 		if backups, err := client.Backups(ctx); err == nil {
 			data.Backups = backups
-			record(nil)
+			record("backups", nil)
 		} else {
-			record(err)
+			record("backups", err)
 		}
 		if files, err := client.DBInfo(ctx); err == nil {
 			data.DBFiles = files
-			record(nil)
+			record("dbinfo", nil)
 		} else {
-			record(err)
+			record("dbinfo", err)
 		}
 		if info, err := client.Ramdisk(ctx); err == nil {
 			data.Ramdisk = &info
-			record(nil)
+			record("ramdisk", nil)
 		} else {
-			record(err)
+			record("ramdisk", err)
 		}
 	}
 	return data, failures

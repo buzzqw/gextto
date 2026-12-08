@@ -457,33 +457,53 @@ func (m *Model) SetStatus(status Status) { m.Status = &status }
 func (m *Model) invalidateDownloads() { m.downloadGeneration++ }
 func (m *Model) invalidateLogs()      { m.logGeneration++ }
 
-// SetTorrents replaces the torrent list.
-func (m *Model) SetTorrents(torrents []Torrent) {
-	m.invalidateDownloads()
-	selectedHash := ""
-	if selected := m.SelectedDownload(); selected.Torrent != nil {
-		selectedHash = selected.Torrent.Hash
+// downloadRowKey names a download row whatever list it comes from, so the
+// selection follows the row itself when a refresh inserts or removes others.
+func downloadRowKey(row DownloadRow) string {
+	switch {
+	case row.Torrent != nil:
+		return "t:" + row.Torrent.Hash
+	case row.HTTP != nil:
+		return "h:" + row.HTTP.ID
 	}
-	m.Torrents = torrents
-	m.pruneMarks()
+	return ""
+}
+
+// selectedDownloadKey is the key of the selected row, "" when none.
+func (m *Model) selectedDownloadKey() string {
+	return downloadRowKey(m.SelectedDownload())
+}
+
+// keepDownloadSelection selects again the row named by key after a refresh;
+// when it is gone the position is kept, inside the list.
+func (m *Model) keepDownloadSelection(key string) {
 	visible := m.VisibleDownloads()
-	if selectedHash != "" {
+	if key != "" {
 		for index, row := range visible {
-			if row.Torrent != nil && row.Torrent.Hash == selectedHash {
+			if downloadRowKey(row) == key {
 				m.Selected = index
 				return
 			}
 		}
 	}
-	if m.Selected >= len(visible) {
-		m.Selected = max(0, len(visible)-1)
-	}
+	m.Selected = min(m.Selected, max(0, len(visible)-1))
+}
+
+// SetTorrents replaces the torrent list.
+func (m *Model) SetTorrents(torrents []Torrent) {
+	key := m.selectedDownloadKey()
+	m.invalidateDownloads()
+	m.Torrents = torrents
+	m.pruneMarks()
+	m.keepDownloadSelection(key)
 }
 
 // SetHTTPDownloads replaces the live HTTP download list and emits notifications
 // only for transitions observed after the first snapshot.
 // SetEd2k stores aMule's state and the raw eD2k rows.
 func (m *Model) SetEd2k(status *Ed2kStatus, rows []Ed2kDownload) {
+	key := m.selectedDownloadKey()
+	defer m.keepDownloadSelection(key)
 	m.invalidateDownloads()
 	m.Ed2k = status
 	m.Ed2kRows = rows
@@ -519,11 +539,8 @@ func (m *Model) SelectedEd2k() *Ed2kDownload {
 }
 
 func (m *Model) SetHTTPDownloads(downloads []ComicDownload) {
+	key := m.selectedDownloadKey()
 	m.invalidateDownloads()
-	selectedID := ""
-	if selected := m.SelectedDownload(); selected.HTTP != nil {
-		selectedID = selected.HTTP.ID
-	}
 	first := len(m.HTTPStates) == 0 && len(m.HTTPDownloads) == 0
 	current := make(map[string]string, len(downloads))
 	for _, download := range downloads {
@@ -538,15 +555,7 @@ func (m *Model) SetHTTPDownloads(downloads []ComicDownload) {
 	}
 	m.HTTPStates = current
 	m.HTTPDownloads = append([]ComicDownload(nil), downloads...)
-	if selectedID != "" {
-		for index, item := range m.VisibleDownloads() {
-			if item.HTTP != nil && item.HTTP.ID == selectedID {
-				m.Selected = index
-				return
-			}
-		}
-	}
-	m.Selected = min(m.Selected, max(0, len(m.VisibleDownloads())-1))
+	m.keepDownloadSelection(key)
 }
 
 func (m *Model) SetLibrary(items any) {
