@@ -25,7 +25,10 @@ LAST_CODE=0
 capture() { LAST_OUT="$("$@" 2>&1)"; LAST_CODE=$?; }
 pass() { printf '  ok   %s\n' "$1"; }
 fail() { printf '  FAIL %s\n' "$1"; failures=$((failures + 1)); }
-contains() { printf '%s' "$LAST_OUT" | grep -qF -- "$1"; }
+# No pipe into `grep -q`: it exits at the first match, and with `pipefail` the
+# SIGPIPE that `printf` gets from the closed pipe would turn a match into a
+# failure (a flake seen on a busy CI runner).
+contains() { grep -qF -- "$1" <<<"$LAST_OUT"; }
 
 expect() {
   # expect <label> <exit-code> [must-contain]
