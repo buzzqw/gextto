@@ -423,6 +423,12 @@ func qbitSortTorrents(list []qbitTorrent, key string, reverse bool) {
 	if key == "" {
 		return
 	}
+	// The text keys compare without case: fold each row once, not twice per
+	// comparison.
+	if text := qbitTextSortField(key); text != nil {
+		qbitSortByFolded(list, text, reverse)
+		return
+	}
 	less := func(a, b qbitTorrent) bool {
 		switch key {
 		case "name":
@@ -531,6 +537,50 @@ func qbitSortTorrents(list []qbitTorrent, key string, reverse bool) {
 		}
 		return less(list[i], list[j])
 	})
+}
+
+// qbitTextSortField returns the text field a case-insensitive sort key reads,
+// nil for the other keys.
+func qbitTextSortField(key string) func(*qbitTorrent) string {
+	switch key {
+	case "name":
+		return func(t *qbitTorrent) string { return t.Name }
+	case "tags":
+		return func(t *qbitTorrent) string { return t.Tags }
+	case "tracker":
+		return func(t *qbitTorrent) string { return t.Tracker }
+	case "save_path":
+		return func(t *qbitTorrent) string { return t.SavePath }
+	case "download_path":
+		return func(t *qbitTorrent) string { return t.DownloadPath }
+	case "content_path":
+		return func(t *qbitTorrent) string { return t.ContentPath }
+	case "magnet_uri":
+		return func(t *qbitTorrent) string { return t.MagnetURI }
+	}
+	return nil
+}
+
+// qbitSortByFolded sorts by a lower-cased copy of one text field, computed
+// once per row; equal keys keep their order (stable), like the other keys.
+func qbitSortByFolded(list []qbitTorrent, field func(*qbitTorrent) string, reverse bool) {
+	type row struct {
+		key   string
+		value qbitTorrent
+	}
+	rows := make([]row, len(list))
+	for index := range list {
+		rows[index] = row{key: strings.ToLower(field(&list[index])), value: list[index]}
+	}
+	sort.SliceStable(rows, func(i, j int) bool {
+		if reverse {
+			return rows[j].key < rows[i].key
+		}
+		return rows[i].key < rows[j].key
+	})
+	for index := range rows {
+		list[index] = rows[index].value
+	}
 }
 
 // qbitPage applies the optional "limit" and "offset" parameters (offset may be

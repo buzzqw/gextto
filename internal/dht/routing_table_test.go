@@ -131,3 +131,27 @@ func TestMakeNodeAppliesRoutingTableLimits(t *testing.T) {
 		t.Fatalf("routing table maxPerSubnet = %d, want %d", got, cfg.MaxNodesPerSubnet)
 	}
 }
+
+// A table whose id changes (a restart, BEP 42 adoption) replaces its entry in
+// the reachableNodes expvar instead of leaving one per id behind.
+func TestReachableNodesExpvarKeepsOneEntryPerTable(t *testing.T) {
+	table := newRoutingTable(nil, nil)
+	table.nodeId = "aaaaaaaaaaaaaaaaaaaa"
+	table.reachableNodes()
+	oldKey := fmt.Sprintf("%x", table.nodeId)
+	if reachableNodes.Get(oldKey) == nil {
+		t.Fatalf("the first id was not published")
+	}
+	table.nodeId = "bbbbbbbbbbbbbbbbbbbb"
+	table.reachableNodes()
+	if reachableNodes.Get(oldKey) != nil {
+		t.Fatalf("the old id %s is still published after the id changed", oldKey)
+	}
+	newKey := fmt.Sprintf("%x", table.nodeId)
+	first := reachableNodes.Get(newKey)
+	table.reachableNodes()
+	if first == nil || reachableNodes.Get(newKey) != first {
+		t.Fatalf("the gauge of the current id is not updated in place")
+	}
+	reachableNodes.Delete(newKey)
+}

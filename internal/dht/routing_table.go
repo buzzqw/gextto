@@ -29,7 +29,11 @@ type routingTable struct {
 	addresses map[string]*remoteNode
 
 	// Neighborhood tracking.
-	nodeId       string
+	nodeId string
+	// publishedId is the hex id this table last published in the
+	// reachableNodes expvar, so a changed id (a restart, BEP 42 adoption)
+	// replaces its entry instead of leaving the old one behind.
+	publishedId  string
 	boundaryNode *remoteNode
 	// proximity counts the prefix bits shared by boundaryNode and nodeId.
 	proximity int
@@ -139,13 +143,26 @@ func (r *routingTable) reachableNodes() (tbl map[string][]byte) {
 		}
 	}
 
-	hexId := fmt.Sprintf("%x", r.nodeId)
-	// A fresh expvar per call: simpler than fetching, casting and ensuring
-	// the published value, and deliberately not a NewInt gauge.
-	v := new(expvar.Int)
-	v.Set(int64(len(tbl)))
-	reachableNodes.Set(hexId, v)
+	r.publishReachable(int64(len(tbl)))
 	return
+}
+
+// publishReachable sets this table's gauge in the reachableNodes expvar: the
+// value under the current id is updated in place, and the entry of an id the
+// table no longer has is removed, so the map holds one entry per live table.
+func (r *routingTable) publishReachable(count int64) {
+	hexId := fmt.Sprintf("%x", r.nodeId)
+	if r.publishedId != "" && r.publishedId != hexId {
+		reachableNodes.Delete(r.publishedId)
+	}
+	r.publishedId = hexId
+	if v, ok := reachableNodes.Get(hexId).(*expvar.Int); ok {
+		v.Set(count)
+		return
+	}
+	v := new(expvar.Int)
+	v.Set(count)
+	reachableNodes.Set(hexId, v)
 }
 
 // numNodes counts address-book entries.

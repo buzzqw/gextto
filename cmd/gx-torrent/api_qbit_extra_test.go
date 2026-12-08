@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -501,5 +502,31 @@ func TestQbitTorrentsInfoCategoryTagAndState(t *testing.T) {
 	}
 	if n := count("filter=seeding"); n != 0 {
 		t.Fatalf("filter=seeding returned %d, want 0", n)
+	}
+}
+
+// Text keys sort without case, and rows with the same key keep their order.
+func TestQbitSortTextKeysIgnoreCaseAndStayStable(t *testing.T) {
+	list := []qbitTorrent{{Hash: "1", Name: "beta"}, {Hash: "2", Name: "Alpha"}, {Hash: "3", Name: "BETA"}, {Hash: "4", Name: "alpha"}}
+	qbitSortTorrents(list, "name", false)
+	got := ""
+	for _, row := range list {
+		got += row.Hash
+	}
+	if got != "2413" {
+		t.Fatalf("case-insensitive stable sort = %s, want 2413", got)
+	}
+}
+
+func BenchmarkQbitSortByName(b *testing.B) {
+	base := make([]qbitTorrent, 100)
+	for index := range base {
+		base[index] = qbitTorrent{Name: fmt.Sprintf("Example.Release.%03d.1080p.WEB-DL", (index*37)%100)}
+	}
+	list := make([]qbitTorrent, len(base))
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		copy(list, base)
+		qbitSortTorrents(list, "name", i%2 == 0)
 	}
 }
