@@ -2455,6 +2455,18 @@ html.settings-only-modified .settings-panel:not(:has(.setting-modified-row)):not
   margin-bottom: 8px;
   font-variant-numeric: tabular-nums;
 }
+/* The period switch: 30 minutes live, then the saved 24 h / 7 / 30 days. */
+.dashboard-traffic-panel .traffic-periods {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+.dashboard-traffic-panel .traffic-periods > .btn[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
 :is(.dashboard-traffic-panel, .detail-traffic) .traffic-stat { font-weight: 600; }
 :is(.dashboard-traffic-panel, .detail-traffic) .traffic-stat.down { color: var(--chart-down); }
 :is(.dashboard-traffic-panel, .detail-traffic) .traffic-stat.up { color: var(--chart-up); }

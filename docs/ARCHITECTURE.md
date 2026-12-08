@@ -245,6 +245,7 @@ qBittorrent-nox.
 | `uiweb_v2_gaps.go`, `uiweb_v2_import.go`, `uiweb_v2_library_layout.go`, `uiweb_v2_ports.go` | *Missing* tab grouped by series and season, manual-import page, poster view of the library, peer-port panel. |
 | `uiweb_v2_settings_insights.go`, `uiweb_v2_settings_mode.go`, `uiweb_v2_feed_stats.go`, `uiweb_v2_tuning.go` | Configuration: read-only insights next to the controls, the per-feed activity panel, the Facilitata/Esperto switch and the *Gestione automatica* card. |
 | `uiweb_v2_theme.go`, `uiweb_bandwidth_history.go` | theme picker (saved themes on the server, the active one per browser) and the bandwidth chart of the dashboard. |
+| `traffic_archive.go` | the saved 10-minute traffic history (`traffic_history.json`, 30 days) behind the 24 h / 7 d / 30 d periods of the dashboard chart. |
 | `uiweb_v2_sections.go` | pages composed of sections (Maintenance, Integrations). |
 | `uiweb_v2_settings_extras.go` | structured editors of the v2 Configuration. |
 | `uiweb_v2_table.go` | generic server-side table renderer. |

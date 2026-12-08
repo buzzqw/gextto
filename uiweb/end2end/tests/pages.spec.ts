@@ -799,3 +799,16 @@ test("il filtro delle notifiche cambia l'elenco senza ricaricare la pagina", asy
   // The keyboard stays on the button it pressed.
   await expect(panel.locator('button[type="submit"]', { hasText: "Filtra" })).toBeFocused();
 });
+
+test("il grafico del traffico passa a 24 ore, 7 e 30 giorni e torna alla mezz'ora", async ({ page }) => {
+  await page.goto("/?view=dashboard");
+  const traffic = page.locator("#v2-live-traffic");
+  await expect(traffic).toHaveAttribute("data-period", "30m");
+  const group = traffic.locator(".traffic-periods");
+  await expect(group).toHaveAttribute("role", "group");
+  await traffic.getByRole("button", { name: "7 giorni" }).click();
+  await expect(page.locator("#v2-live-traffic")).toHaveAttribute("data-period", "7d");
+  await expect(page.locator("#v2-live-traffic").getByRole("button", { name: "7 giorni" })).toHaveAttribute("aria-pressed", "true");
+  await page.locator("#v2-live-traffic").getByRole("button", { name: "30 min" }).click();
+  await expect(page.locator("#v2-live-traffic")).toHaveAttribute("data-period", "30m");
+});

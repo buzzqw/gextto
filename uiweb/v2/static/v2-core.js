@@ -2524,7 +2524,13 @@
       stream.addEventListener("chrome-traffic", function (e) {
         // Only the Dashboard hosts this panel; elsewhere it is a no-op.
         var el = document.getElementById("v2-live-traffic");
-        if (el) el.outerHTML = e.data;
+        // The longer periods change every 10 minutes and refresh themselves:
+        // the stream carries only the last half hour.
+        if (!el || el.getAttribute("data-period") !== "30m") return;
+        el.outerHTML = e.data;
+        // The period switch inside it is htmx: wire the new node.
+        var fresh = document.getElementById("v2-live-traffic");
+        if (fresh && window.htmx) window.htmx.process(fresh);
       });
     }
     // A hidden tab keeps no stream open: the server stops rendering four

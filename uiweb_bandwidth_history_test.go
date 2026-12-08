@@ -297,6 +297,7 @@ func TestV2TrafficViewCountsHTTPDownloads(t *testing.T) {
 // pushes and checks the accessible SVG plus the limit line are present.
 func TestV2LiveTrafficTemplateRendersChart(t *testing.T) {
 	view := v2TrafficView{
+		Period: "30m", ChartLabel: trafficPeriodFor("").Chart, IdleText: trafficPeriodFor("").Idle, Live: true,
 		HasData:         true,
 		Width:           trafficChartWidth,
 		Height:          trafficChartHeight,

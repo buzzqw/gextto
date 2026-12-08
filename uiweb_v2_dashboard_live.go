@@ -470,6 +470,12 @@ func V2DashboardNowPartial(w http.ResponseWriter, r *http.Request, s *AppState) 
 	v2Render(w, http.StatusOK, "v2_dash_now", v2DashNowFrom(s), s)
 }
 
+// V2DashboardTrafficPartial draws the traffic chart for the period chosen with
+// the switch (?period=30m|24h|7d|30d).
+func V2DashboardTrafficPartial(w http.ResponseWriter, r *http.Request, s *AppState) {
+	v2Render(w, http.StatusOK, "v2_live_traffic", v2TrafficViewFor(s, r.FormValue("period")), s)
+}
+
 // v2DashHealthRow is one line of the health summary.
 type v2DashHealthRow struct {
 	Label  string

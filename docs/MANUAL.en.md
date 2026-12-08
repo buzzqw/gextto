@@ -355,7 +355,7 @@ shape of what is arriving — three shimmering lines — instead of the words
 "Loading…". In the
 **TV series** and **Movies** lists every title is a card: name and status on
 one line, **Pause** and **Delete** side by side below. On the **Dashboard**,
-when nothing was transferred in the last 30 minutes, one line says so instead
+when nothing was transferred in the chosen period, one line says so instead
 of the bandwidth chart. Pages travel compressed and scripts stay in the browser cache, so the
 interface stays usable on a slow network too.
 
@@ -2052,7 +2052,12 @@ This is the page to look at every day. From the top:
   starts at 256 KB/s: background traffic of a few KB/s (DHT, eD2k) stays a thin
   line at the bottom instead of looking like a transfer, and the exact figures
   stay in the legend. Each point averages about twenty seconds, so a burst of an
-  instant does not turn into a spike;
+  instant does not turn into a spike. The **30 min**, **24 hours**, **7 days** and
+  **30 days** buttons above the chart change the period: the half hour updates
+  every 5 seconds, the longer periods show 10-minute, hourly and 4-hour
+  averages, with the highest peak of the period in the legend. Gextto keeps this
+  history in the data folder (`traffic_history.json`, at most 30 days, a few
+  hundred KB), so it survives a restart;
 - **Health** — one line per area, with a green or orange mark: active RSS feeds
   and releases taken today, **indexers** (one dot per indexer, orange when
   Gextto has paused it after errors), failing **integrations**, the **title

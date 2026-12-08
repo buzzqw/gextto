@@ -359,7 +359,7 @@ mostrano intanto la forma di ciò che sta per comparire — tre righe che scorro
 al posto della scritta «Caricamento…». Nelle
 liste **Serie TV** e **Film** ogni titolo è una scheda: nome e stato su una
 riga, **Pausa** ed **Elimina** affiancati sotto. Nella **Dashboard**, quando
-negli ultimi 30 minuti non si è trasferito nulla, al posto del grafico della
+nel periodo scelto non si è trasferito nulla, al posto del grafico della
 banda c'è una riga che lo dice. Le pagine viaggiano compresse e gli script restano nella cache
 del browser, quindi l'interfaccia resta usabile anche su una rete lenta.
 
@@ -2081,7 +2081,12 @@ le chiavi in [Chiavi di accesso](api-keys.it.md).
   parte da 256 KB/s: il traffico di fondo di pochi KB/s (DHT, eD2k) resta una
   linea sottile in basso invece di sembrare un trasferimento, e le cifre esatte
   restano nella legenda. Ogni punto è la media di una ventina di secondi, così
-  un picco di un istante non diventa una punta;
+  un picco di un istante non diventa una punta. I pulsanti **30 min**, **24 ore**,
+  **7 giorni** e **30 giorni** sopra il grafico cambiano il periodo: la mezz'ora
+  si aggiorna ogni 5 secondi, i periodi lunghi mostrano medie di 10 minuti, di
+  un'ora e di 4 ore, con il picco più alto del periodo nella legenda. Gextto
+  conserva questa cronologia nella cartella dati (`traffic_history.json`, al
+  massimo 30 giorni, poche centinaia di KB), quindi resta anche dopo un riavvio;
 - **Salute** — una riga per area, con un segno verde o arancione: feed RSS
   attivi e release prese oggi, **indexer** (un punto per indexer, arancione se
   Gextto l'ha messo in pausa dopo degli errori), **integrazioni** in errore,

@@ -14,6 +14,7 @@ package gextto
 
 import (
 	"math"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -67,6 +68,27 @@ type rateHistory struct {
 	// engine's session totals; both are sampled on the same tick.
 	torrents *torrentRateHistory
 	totals   *sessionTotals
+	// archive is the saved 10-minute history of the long chart periods, set
+	// by the sampling worker (nil until it starts, and in tests).
+	archive *trafficArchive
+}
+
+func (h *rateHistory) setArchive(archive *trafficArchive) {
+	if h == nil {
+		return
+	}
+	h.mu.Lock()
+	h.archive = archive
+	h.mu.Unlock()
+}
+
+func (h *rateHistory) savedArchive() *trafficArchive {
+	if h == nil {
+		return nil
+	}
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	return h.archive
 }
 
 func newRateHistory(capacity int) *rateHistory {
@@ -220,15 +242,79 @@ type v2TrafficView struct {
 	// transferring.
 	HasHTTP         bool
 	CurrentHTTPDown string
+	// Period is the span drawn (trafficPeriods); the texts that name it are
+	// already chosen, untranslated, for the template's tr.
+	Period      string
+	PeriodLabel string
+	IdleText    string
+	ChartLabel  string
+	Periods     []v2TrafficPeriodChoice
+	// Live: the chart follows the 5-second stream. The long periods change
+	// every 10 minutes and are not redrawn by it.
+	Live bool
+}
+
+// v2TrafficPeriodChoice is one button of the period switch.
+type v2TrafficPeriodChoice struct {
+	Key, Label, Title string
+	Current           bool
+}
+
+// trafficPeriod is one span the chart can show. The last half hour comes from
+// the in-memory samples; the longer ones from the saved 10-minute history,
+// merged into Group slices so the chart keeps a readable number of points.
+type trafficPeriod struct {
+	Key, Short, Label, Title, Idle, Chart string
+	Window, Group                         time.Duration
+}
+
+var trafficPeriods = []trafficPeriod{
+	{Key: "30m", Short: "30 min", Label: "Ultimi 30 minuti", Window: rateHistoryWindow,
+		Title: "Il traffico dell'ultima mezz'ora, aggiornato ogni 5 secondi",
+		Idle:  "Nessun trasferimento negli ultimi 30 minuti.", Chart: "Grafico del traffico totale di download e upload, ultimi 30 minuti"},
+	{Key: "24h", Short: "24 ore", Label: "Ultime 24 ore", Window: 24 * time.Hour, Group: trafficBucketSpan,
+		Title: "Il traffico dell'ultimo giorno, in medie di 10 minuti",
+		Idle:  "Nessun trasferimento nelle ultime 24 ore.", Chart: "Grafico del traffico totale di download e upload, ultime 24 ore"},
+	{Key: "7d", Short: "7 giorni", Label: "Ultimi 7 giorni", Window: 7 * 24 * time.Hour, Group: time.Hour,
+		Title: "Il traffico dell'ultima settimana, in medie orarie",
+		Idle:  "Nessun trasferimento negli ultimi 7 giorni.", Chart: "Grafico del traffico totale di download e upload, ultimi 7 giorni"},
+	{Key: "30d", Short: "30 giorni", Label: "Ultimi 30 giorni", Window: trafficArchiveRetention, Group: 4 * time.Hour,
+		Title: "Il traffico dell'ultimo mese, in medie di 4 ore",
+		Idle:  "Nessun trasferimento negli ultimi 30 giorni.", Chart: "Grafico del traffico totale di download e upload, ultimi 30 giorni"},
+}
+
+// trafficPeriodFor returns the period named by key, the last half hour when
+// the key is unknown.
+func trafficPeriodFor(key string) trafficPeriod {
+	for _, period := range trafficPeriods {
+		if period.Key == key {
+			return period
+		}
+	}
+	return trafficPeriods[0]
 }
 
 // v2TrafficViewFrom builds the chart from the rate history and the effective
 // bandwidth policy. It degrades gracefully: with fewer than two samples it
 // shows the current rates and a short "collecting" note instead of a line.
 func v2TrafficViewFrom(s *AppState) v2TrafficView {
+	return v2TrafficViewFor(s, "")
+}
+
+// v2TrafficViewFor builds the chart for the period named by key.
+func v2TrafficViewFor(s *AppState, key string) v2TrafficView {
+	period := trafficPeriodFor(key)
 	view := v2TrafficView{
-		Width:  trafficChartWidth,
-		Height: trafficChartHeight,
+		Width:       trafficChartWidth,
+		Height:      trafficChartHeight,
+		Period:      period.Key,
+		PeriodLabel: period.Label,
+		IdleText:    period.Idle,
+		ChartLabel:  period.Chart,
+		Live:        period.Key == trafficPeriods[0].Key,
+	}
+	for _, choice := range trafficPeriods {
+		view.Periods = append(view.Periods, v2TrafficPeriodChoice{Key: choice.Key, Label: choice.Short, Title: choice.Title, Current: choice.Key == period.Key})
 	}
 	// The headline figures and the two solid curves are the whole traffic:
 	// torrents, aMule and the direct HTTP downloads. The per-source numbers
@@ -269,32 +355,60 @@ func v2TrafficViewFrom(s *AppState) v2TrafficView {
 	}
 
 	// Only the window is drawn: an older sample would pile up on the left edge.
-	start := time.Now().Add(-rateHistoryWindow)
-	for len(samples) > 0 && samples[0].At.Before(start) {
-		samples = samples[1:]
+	start := time.Now().Add(-period.Window)
+	var ats []time.Time
+	var downs, ups, ed2kDowns, ed2kUps []uint64
+	var peakDown, peakUp uint64
+	if period.Group == 0 {
+		for len(samples) > 0 && samples[0].At.Before(start) {
+			samples = samples[1:]
+		}
+		for _, sample := range samples {
+			ats = append(ats, sample.At)
+			downs = append(downs, v2SampleDown(sample))
+			ups = append(ups, v2SampleUp(sample))
+			ed2kDowns = append(ed2kDowns, v2RateOrZero(sample.Ed2kDown))
+			ed2kUps = append(ed2kUps, v2RateOrZero(sample.Ed2kUp))
+			peakDown = max(peakDown, downs[len(downs)-1])
+			peakUp = max(peakUp, ups[len(ups)-1])
+		}
+	} else {
+		var archive *trafficArchive
+		if s != nil {
+			archive = s.rate_history.savedArchive()
+		}
+		half := period.Group / 2
+		for _, bucket := range groupTrafficBuckets(archive.since(start), period.Group) {
+			// Each slice is drawn at its middle.
+			ats = append(ats, time.Unix(bucket.Start, 0).Add(half))
+			downs = append(downs, bucket.Down)
+			ups = append(ups, bucket.Up)
+			ed2kDowns = append(ed2kDowns, bucket.Ed2kDown)
+			ed2kUps = append(ed2kUps, bucket.Ed2kUp)
+			peakDown = max(peakDown, bucket.PeakDown)
+			peakUp = max(peakUp, bucket.PeakUp)
+		}
 	}
-	if len(samples) < 2 {
+	if len(ats) < 2 {
 		return view
 	}
 	view.HasData = true
 
-	var peakDown, peakUp uint64
-	for _, sample := range samples {
-		if down := v2SampleDown(sample); down > peakDown {
-			peakDown = down
-		}
-		if up := v2SampleUp(sample); up > peakUp {
-			peakUp = up
-		}
-	}
-
 	view.Idle = peakDown == 0 && peakUp == 0
 
 	// The vertical scale covers both curves and the limit line, with a margin
-	// so a peak at the top of the window does not sit on the frame.
+	// so a peak at the top of the window does not sit on the frame. Over the
+	// long periods the curves are averages: the scale follows them, not the
+	// single 10-second peak, or a short burst would flatten a whole month.
 	top := peakDown
 	if peakUp > top {
 		top = peakUp
+	}
+	if period.Group > 0 {
+		top = 0
+		for index := range downs {
+			top = max(top, downs[index], ups[index])
+		}
 	}
 	if limitBytes > 0 && uint64(limitBytes) > top {
 		top = uint64(limitBytes)
@@ -305,21 +419,9 @@ func v2TrafficViewFrom(s *AppState) v2TrafficView {
 	scale := float64(top) * 1.15
 
 	height := float64(trafficChartHeight)
-	xOf := trafficXOf(start)
+	xOf := trafficXOfWindow(start, period.Window)
 	yOf := func(value uint64) float64 { return height - (float64(value)/scale)*height }
 
-	ats := make([]time.Time, len(samples))
-	downs := make([]uint64, len(samples))
-	ups := make([]uint64, len(samples))
-	ed2kDowns := make([]uint64, len(samples))
-	ed2kUps := make([]uint64, len(samples))
-	for index, sample := range samples {
-		ats[index] = sample.At
-		downs[index] = v2SampleDown(sample)
-		ups[index] = v2SampleUp(sample)
-		ed2kDowns[index] = v2RateOrZero(sample.Ed2kDown)
-		ed2kUps[index] = v2RateOrZero(sample.Ed2kUp)
-	}
 	downCurve := trafficCurve(ats, downs, xOf, yOf)
 	upCurve := trafficCurve(ats, ups, xOf, yOf)
 	view.DownLine, view.DownArea = svgCurve(downCurve), svgCurveArea(downCurve, height)
@@ -349,10 +451,15 @@ func svgPoint(x, y float64) string {
 // svgXY is one point of a chart curve, in SVG coordinates.
 type svgXY struct{ X, Y float64 }
 
-// trafficXOf maps a time inside the window to the chart's X axis.
+// trafficXOf maps a time inside the half-hour window to the chart's X axis.
 func trafficXOf(start time.Time) func(time.Time) float64 {
+	return trafficXOfWindow(start, rateHistoryWindow)
+}
+
+// trafficXOfWindow maps a time inside a window of the given length.
+func trafficXOfWindow(start time.Time, window time.Duration) func(time.Time) float64 {
 	return func(at time.Time) float64 {
-		frac := math.Min(math.Max(at.Sub(start).Seconds()/rateHistoryWindow.Seconds(), 0), 1)
+		frac := math.Min(math.Max(at.Sub(start).Seconds()/window.Seconds(), 0), 1)
 		return frac * float64(trafficChartWidth)
 	}
 }
@@ -495,9 +602,15 @@ func bandwidthHistoryWorker(s *AppState) {
 	// this worker is the only sampler.
 	httpPrevious := map[string]uint64{}
 	httpPreviousAt := time.Now()
+	var archive *trafficArchive
+	if s.cfg != nil && strings.TrimSpace(s.cfg.DataDir) != "" {
+		archive = newTrafficArchive(filepath.Join(s.cfg.DataDir, trafficArchiveFile))
+		s.rate_history.setArchive(archive)
+	}
 	for {
 		select {
 		case <-s.bgStop:
+			archive.flush()
 			return
 		case <-ticker.C:
 			now := time.Now()
@@ -510,7 +623,9 @@ func bandwidthHistoryWorker(s *AppState) {
 			ed2kDown, ed2kUp := v2Ed2kRates(s)
 			httpDown := httpDownloadsRate(httpPrevious, httpPreviousAt, now)
 			httpPreviousAt = now
-			s.rate_history.add(rateSample{At: now, Down: v2RateOrZero(down), Up: v2RateOrZero(up), Ed2kDown: ed2kDown, Ed2kUp: ed2kUp, HTTPDown: httpDown})
+			sample := rateSample{At: now, Down: v2RateOrZero(down), Up: v2RateOrZero(up), Ed2kDown: ed2kDown, Ed2kUp: ed2kUp, HTTPDown: httpDown}
+			s.rate_history.add(sample)
+			archive.record(sample)
 			s.rate_history.torrents.record(now, views)
 			sampleSessionTotals(s)
 		}
