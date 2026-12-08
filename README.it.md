@@ -8,10 +8,11 @@ Gextto è un demone self-hosted di automazione media: cerca, scarica, verifica,
 rinomina e archivia serie, film e fumetti. Ha un motore BitTorrent nativo scritto in
 Go puro (`gx-torrent`), un'interfaccia web server-side e un client da terminale. Due
 binari, nessuna dipendenza C, nessuna build Node.js, sei lingue.
+Nessun account cloud, nessuna telemetria.
 
 [![Licenza: EUPL-1.2](https://img.shields.io/badge/licenza-EUPL--1.2-blue.svg)](LICENSE)
 ![Go](https://img.shields.io/badge/Go-puro%2C%20zero%20CGO-00ADD8?logo=go)
-![Test](https://img.shields.io/badge/test-3.808%20Go%20%C2%B7%20119%20E2E%20%C2%B7%2026%20fuzz-success)
+![Test](https://img.shields.io/badge/test-3.910%20Go%20%C2%B7%20129%20E2E%20%C2%B7%2026%20fuzz-success)
 ![Piattaforme](https://img.shields.io/badge/piattaforme-Linux%20%C2%B7%20Windows%20(gx--torrent)-informational)
 ![BEP](https://img.shields.io/badge/BEP%20BitTorrent-34%20implementati-success)
 ![Lingue](https://img.shields.io/badge/UI-IT%20%C2%B7%20EN%20%C2%B7%20DE%20%C2%B7%20FR%20%C2%B7%20ES%20%C2%B7%20PL-lightgrey)
@@ -22,6 +23,8 @@ binari, nessuna dipendenza C, nessuna build Node.js, sei lingue.
 > [bug e richieste](https://github.com/buzzqw/gextto/issues) ·
 > **Contribuire:** [guida per sviluppatori](docs/DEVELOPERS.md) ·
 > **Sito della documentazione:** <https://buzzqw.github.io/gextto/>
+
+**Vai a:** [Cosa fa](#cosa-fa) · [Screenshot](#uno-sguardo) · [Installa](#installa-su-linux) · [Funzionalità](#funzionalità) · [Numeri](#numeri) · [Motore torrent](#motore-torrent) · [Documentazione](#documentazione)
 
 ## Cosa fa
 
@@ -151,7 +154,7 @@ Vedi la [guida per sviluppatori](docs/DEVELOPERS.md) per i dettagli.
 2. Lascia attiva la modalità **dry-run**, aggiungi un titolo di prova e lancia una ricerca manuale.
 3. Controlla le pagine **Salute** e **Log**, quindi attiva la modalità operativa.
 
-Configurazione NAS e risoluzione problemi: il [manuale utente](docs/MANUAL.it.md) e la [guida avanzata](docs/ADVANCED.en.md).
+Configurazione NAS e risoluzione problemi: il [manuale utente](docs/MANUAL.it.md) e la [guida avanzata](docs/ADVANCED.it.md).
 
 ### Aggiornamento e disinstallazione
 
@@ -212,7 +215,7 @@ sudo bash install.sh --uninstall --purge   # cancella anche la cartella dati
 - **Finestra di manutenzione notturna**: esegue le operazioni pesanti a riposo (unione dei titoli
   duplicati dell'archivio, compattazione database, controllo d'integrità settimanale, scansione MediaInfo, pulizia audio).
 
-→ *Documentazione completa: [Strumenti libreria nel manuale](docs/MANUAL.it.md#strumenti-della-libreria) · [Guida NAS avanzata](docs/ADVANCED.en.md)*
+→ *Documentazione completa: [Strumenti libreria nel manuale](docs/MANUAL.it.md#strumenti-della-libreria) · [Guida NAS avanzata](docs/ADVANCED.it.md)*
 
 ### Controllo della banda e della linea
 
@@ -331,13 +334,13 @@ Cosa gira a ogni push (`make test`, `make test-ui`, `make fuzz-smoke` e CI):
 
 | Livello | Cosa gira |
 |---|---|
-| **Unitari e integrazione** | 3.808 funzioni di test Go: motore, DHT, uTP, storage, punteggi, post-elaborazione, API, rendering della UI. La TUI viene pilotata contro il router reale |
-| **End-to-end** | 119 test Playwright pilotano il demone reale in un browser — pagine, mobile, sei lingue, sicurezza, impostazioni — compresi 20 test di accessibilità, 12 con audit WCAG axe-core |
+| **Unitari e integrazione** | 3.910 funzioni di test Go: motore, DHT, uTP, storage, punteggi, post-elaborazione, API, rendering della UI. La TUI viene pilotata contro il router reale |
+| **End-to-end** | 129 test Playwright pilotano il demone reale in un browser — pagine, mobile, sei lingue, sicurezza, impostazioni — compresi 21 test di accessibilità, 13 con audit WCAG axe-core |
 | **Fuzzing** | 26 parser esposti alla rete (DHT, bencode, magnet, BEP 10/52, tracker, Torznab, RSS, MSE) sotto fuzzing in CI; ogni crash trovato diventa un seed committato |
 | **Misure sul mondo reale** | 14 misure opzionali: swarm pubblici reali, la DHT pubblica, un peer libtorrent reale, riuso locale su ISO reali, choking e pipelining, i Jackett/Prowlarr in uso, la latenza della linea di casa |
 | **Guardie statiche** | Ogni bottone della UI punta a una rotta registrata, ogni chiamata interna si risolve sul router reale, ogni impostazione è salvabile, tradotta in sei lingue e ha il suo tooltip, ogni rotta API è documentata |
 | **Piattaforme e pacchetti** | La CI cross-compila motore e demone per Windows ed esegue i test di piattaforma Windows e un'installazione reale del servizio; gli installer hanno auto-test (ogni opzione, un dry-run che non cambia nulla) e le immagini Docker standalone e completa vengono costruite e provate; CodeQL analizza ogni push |
-| **Benchmark** | 108 benchmark Go sui percorsi caldi (picker, storage, uTP, archivio, riuso, logging), lanciati prima e dopo ogni modifica a un percorso dati |
+| **Benchmark** | 112 benchmark Go sui percorsi caldi (picker, storage, uTP, archivio, riuso, logging), lanciati prima e dopo ogni modifica a un percorso dati |
 
 ## Accessibilità
 
@@ -358,7 +361,7 @@ manuali con screen reader e tecnologie assistive
 | Lavori aperti | [TODO](docs/todo.md) |
 | Architettura e progetto | [Architettura](docs/ARCHITECTURE.md) |
 | Specifiche BitTorrent (BEP) | [Conformità BEP](docs/bep.md) |
-| NAS, reverse proxy, recupero | [Guida avanzata](docs/ADVANCED.en.md) |
+| NAS, reverse proxy, recupero | [Guida avanzata](docs/ADVANCED.it.md) |
 | Integrazioni HTTP | [Riferimento API](docs/API.md) |
 | Spostare un'installazione | [Guida alla migrazione](docs/MIGRATION.md) |
 | Client da terminale | [Riferimento TUI](docs/tui.md) |
@@ -372,9 +375,10 @@ Albero completo: l'[indice della documentazione](docs/README.md).
 
 ## Sostieni il progetto
 
-Se Gextto ti è utile e vuoi sostenerne lo sviluppo, una donazione PayPal è
-benvenuta — grazie. Un pulsante **Dona** è sempre visibile anche nella UI, in
-basso a destra; la pagina di gx-torrent standalone ha lo stesso pulsante.
+Se Gextto ti è utile, metti una stella al repository per aiutare altre persone
+a trovarlo. Se vuoi anche sostenerne lo sviluppo, una donazione PayPal è
+benvenuta — grazie. Un pulsante **Dona** è sempre visibile nella UI, in basso a
+destra; la pagina di gx-torrent standalone ha lo stesso pulsante.
 
 [![Dona con PayPal](https://img.shields.io/badge/Dona-PayPal-0070BA.svg?logo=paypal)](https://www.paypal.com/cgi-bin/webscr?cmd=_donations&business=azanzani@gmail.com&item_name=Support+Gextto+Project) [![Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20me-FF5E5B?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/buzzqw)
 

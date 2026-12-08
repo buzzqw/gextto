@@ -8,10 +8,11 @@ Gextto is a self-hosted media automation daemon: it searches, downloads,
 verifies, renames and archives series, movies and comics. It features its own
 pure-Go BitTorrent engine (`gx-torrent`), a server-rendered web UI and a terminal
 client. Two binaries, no C dependencies, no Node.js build, six languages.
+No cloud account, no telemetry.
 
 [![License: EUPL-1.2](https://img.shields.io/badge/license-EUPL--1.2-blue.svg)](LICENSE)
 ![Go](https://img.shields.io/badge/Go-pure%2C%20zero%20CGO-00ADD8?logo=go)
-![Tests](https://img.shields.io/badge/tests-3%2C808%20Go%20%C2%B7%20119%20E2E%20%C2%B7%2026%20fuzz-success)
+![Tests](https://img.shields.io/badge/tests-3%2C910%20Go%20%C2%B7%20129%20E2E%20%C2%B7%2026%20fuzz-success)
 ![Platforms](https://img.shields.io/badge/platforms-Linux%20%C2%B7%20Windows%20(gx--torrent)-informational)
 ![BEPs](https://img.shields.io/badge/BitTorrent%20BEPs-34%20implemented-success)
 ![Languages](https://img.shields.io/badge/UI-IT%20%C2%B7%20EN%20%C2%B7%20DE%20%C2%B7%20FR%20%C2%B7%20ES%20%C2%B7%20PL-lightgrey)
@@ -22,6 +23,8 @@ client. Two binaries, no C dependencies, no Node.js build, six languages.
 > [bugs and feature requests](https://github.com/buzzqw/gextto/issues) ·
 > **Contribute:** [developer guide](docs/DEVELOPERS.md) ·
 > **Documentation site:** <https://buzzqw.github.io/gextto/>
+
+**Jump to:** [What it does](#what-it-does) · [Screenshots](#a-look) · [Install](#install-on-linux) · [Features](#features) · [Numbers](#numbers) · [Torrent engine](#torrent-engine) · [Documentation](#documentation)
 
 ## What it does
 
@@ -331,13 +334,13 @@ What runs on every push (`make test`, `make test-ui`, `make fuzz-smoke` and CI):
 
 | Layer | What runs |
 |---|---|
-| **Unit and integration** | 3,808 Go test functions: engine, DHT, uTP, storage, scoring, post-processing, API, UI rendering. The TUI is driven against the real router |
-| **End-to-end** | 119 Playwright tests drive the real daemon in a browser — pages, mobile, six languages, security, settings — including 20 accessibility tests, 12 of them axe-core WCAG audits |
+| **Unit and integration** | 3,910 Go test functions: engine, DHT, uTP, storage, scoring, post-processing, API, UI rendering. The TUI is driven against the real router |
+| **End-to-end** | 129 Playwright tests drive the real daemon in a browser — pages, mobile, six languages, security, settings — including 21 accessibility tests, 13 of them axe-core WCAG audits |
 | **Fuzzing** | 26 network-facing parsers (DHT, bencode, magnet, BEP 10/52, trackers, Torznab, RSS, MSE) fuzzed in CI; every crash found becomes a committed seed |
 | **Real-world harnesses** | 14 opt-in measurements: real public swarms, the public DHT, a real libtorrent peer, local merge on real ISOs, choking and pipelining, the live Jackett/Prowlarr, the latency of the home line |
 | **Static guards** | Every UI button points at a registered route, every internal call resolves on the real router, every setting is writable, translated in six languages and has its tooltip, every API route is documented |
 | **Platforms and packaging** | CI cross-compiles engine and daemon for Windows and runs the Windows platform tests and a real service install; the installers are self-tested (every flag, a dry-run that changes nothing) and the standalone and full Docker images are built and smoke-tested; CodeQL scans every push |
-| **Benchmarks** | 108 Go benchmarks on the hot paths (picker, storage, uTP, archive, merge, logging), run before and after every data-path change |
+| **Benchmarks** | 112 Go benchmarks on the hot paths (picker, storage, uTP, archive, merge, logging), run before and after every data-path change |
 
 ## Accessibility
 
@@ -372,9 +375,10 @@ Full tree: the [documentation index](docs/README.md).
 
 ## Support the project
 
-If Gextto is useful and you would like to support its development, a PayPal
-donation is welcome — thank you. A **Donate** button is also always visible in
-the UI, bottom right; the standalone gx-torrent page has the same button.
+If Gextto is useful, star the repository to help other people find it. If you
+would also like to support its development, a PayPal donation is welcome —
+thank you. A **Donate** button is always visible in the UI, bottom right; the
+standalone gx-torrent page has the same button.
 
 [![Donate with PayPal](https://img.shields.io/badge/Donate-PayPal-0070BA.svg?logo=paypal)](https://www.paypal.com/cgi-bin/webscr?cmd=_donations&business=azanzani@gmail.com&item_name=Support+Gextto+Project) [![Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20me-FF5E5B?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/buzzqw)
 

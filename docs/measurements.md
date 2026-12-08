@@ -496,7 +496,7 @@ run at once per torrent.
 | `make test-ui` (Playwright, Chromium) | 63–72 s |
 | CI (`ci.yml` / `continuous.yml` / `codeql.yml`), 2 vCPU runners | 411 s / 278 s / 210 s |
 
-The suite has 3,808 Go test functions, 119 Playwright tests and 108 Go benchmarks.
+The suite has 3,910 Go test functions, 129 Playwright tests and 112 Go benchmarks.
 
 ## Verified without a benchmark
 
