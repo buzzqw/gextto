@@ -273,3 +273,46 @@ func TestGapResultsTableGroupsTheCopiesOfAnEpisode(t *testing.T) {
 		t.Fatalf("the other copies are in the page instead of behind the disclosure:\n%s", body)
 	}
 }
+
+// TestGapSearchRunningPanelPutsTheExtrasBelowThePlan: while the search runs the
+// copies outside the profile are not in the live results block; they are a
+// section of their own below the plan and the cancel button, so it is clear
+// they are extras.
+func TestGapSearchRunningPanelPutsTheExtrasBelowThePlan(t *testing.T) {
+	rows := []v2SourceRow{
+		{Title: "Show.S01E01.1080p.ITA", Episode: "S01E01", Season: 1, EpisodeNumber: 1, Score: 900},
+		{Title: "Show.S01E01.WEB.x264-GRP", Episode: "S01E01", Season: 1, EpisodeNumber: 1, Score: 500, OutsideProfile: true},
+		{Title: "Show.S01E01.HDTV.x264", Episode: "S01E01", Season: 1, EpisodeNumber: 1, Score: 300, OutsideProfile: true},
+	}
+	results, extras := v2SplitSourceRows(rows)
+	view := v2GapSearchResult{
+		Running:     true,
+		JobID:       "job-1",
+		Slot:        "3",
+		Live:        results,
+		Groups:      v2SourceGroups(results),
+		Extras:      v2SourceGroups(extras),
+		ExtrasCount: len(extras),
+		CopiesURL:   "/series/gaps/search/copies?job=job-1",
+		LiveRev:     1,
+		Progress:    v2GapSearchProgress{Done: 0, Total: 1},
+		Sources:     v2SourcesView{Redirect: "/?view=series&tab=gaps", ShowEpisode: true},
+	}
+	var buffer bytes.Buffer
+	if err := v2Templates.ExecuteTemplate(&buffer, "v2_gap_search_result", view); err != nil {
+		t.Fatalf("render: %v", err)
+	}
+	body := buffer.String()
+	live := strings.Index(body, `id="v2-gap-live-3"`)
+	plan := strings.Index(body, "v2-gap-cancel-job-1")
+	extrasAt := strings.Index(body, `class="v2-sources-extras"`)
+	if live < 0 || plan < 0 || extrasAt < 0 {
+		t.Fatalf("missing a block (live %d, plan %d, extras %d):\n%s", live, plan, extrasAt, body)
+	}
+	if !(live < plan && plan < extrasAt) {
+		t.Fatalf("order must be results, plan, extras (%d, %d, %d):\n%s", live, plan, extrasAt, body)
+	}
+	if strings.Contains(body[:plan], "OutsideProfile") || strings.Contains(body[:plan], "WEB.x264-GRP") {
+		t.Fatalf("the extras must not be inside the results block:\n%s", body[:plan])
+	}
+}
