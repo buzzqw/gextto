@@ -3,6 +3,7 @@ package torrent
 import (
 	"fmt"
 
+	"github.com/buzzqw/gextto/internal/gxcore/internal/bitfield"
 	"github.com/buzzqw/gextto/internal/gxcore/internal/peerprotocol"
 	"github.com/buzzqw/gextto/internal/gxcore/internal/safego"
 	"github.com/buzzqw/gextto/internal/gxcore/internal/verifier"
@@ -75,6 +76,7 @@ func (t *torrent) handleVerificationDone(ve *verifier.Verifier) {
 		return
 	}
 	t.mBitfield.Lock()
+	previous := t.bitfield
 	t.bitfield = ve.Bitfield
 	t.mBitfield.Unlock()
 
@@ -87,13 +89,12 @@ func (t *torrent) handleVerificationDone(ve *verifier.Verifier) {
 	t.recomputeWantedMissing()
 	t.recomputePeerWanted()
 
-	var haveMessages []peerprotocol.HaveMessage
 	for i := uint32(0); i < t.bitfield.Len(); i++ {
 		if t.bitfield.Test(i) {
 			t.pieces[i].Done = true
-			haveMessages = append(haveMessages, peerprotocol.HaveMessage{Index: i})
 		}
 	}
+	haveMessages := newlyVerifiedHaves(previous, t.bitfield)
 	if t.piecePicker != nil {
 		t.piecePicker.RefreshPriorities()
 	}
@@ -136,4 +137,22 @@ func (t *torrent) handleVerificationDone(ve *verifier.Verifier) {
 		t.mergeRecheck = false
 		t.handleLaterMergeRequest()
 	}
+}
+
+// newlyVerifiedHaves lists a HAVE for every piece the check proved that the
+// previous bitfield did not have. A peer connected during a merge check already
+// got the old bitfield: announcing every piece again overflowed the writer
+// queue of a large torrent (past 16384 pieces) and closed the connection.
+func newlyVerifiedHaves(previous, current *bitfield.Bitfield) []peerprotocol.HaveMessage {
+	var haves []peerprotocol.HaveMessage
+	for i := uint32(0); i < current.Len(); i++ {
+		if !current.Test(i) {
+			continue
+		}
+		if previous != nil && i < previous.Len() && previous.Test(i) {
+			continue
+		}
+		haves = append(haves, peerprotocol.HaveMessage{Index: i})
+	}
+	return haves
 }
