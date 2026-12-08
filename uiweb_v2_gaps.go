@@ -175,6 +175,10 @@ type v2GapSearchResult struct {
 	Live         []v2SourceRow
 	// Groups is Live grouped by episode for the table.
 	Groups []v2SourceGroup
+	// Extras are the copies the profile refuses, grouped by episode and listed
+	// below the plan and the cancel button.
+	Extras      []v2SourceGroup
+	ExtrasCount int
 	// CopiesURL is where the table asks for the other copies of one episode.
 	CopiesURL   string
 	LiveRev     int64
@@ -284,15 +288,17 @@ func v2GapSearchResultFromOutcome(outcome missingSearchOutcome, redirect, series
 		Season:   outcome.UpgradeSeason,
 		Sources:  v2SourcesView{Redirect: redirect, ShowEpisode: true},
 	}
+	rows := make([]v2SourceRow, 0, len(outcome.Results))
 	for _, result := range outcome.Results {
-		row := v2SourceRowFromRelease(&result.Release, result.Origin, result.Season, result.Episode)
-		if row.OutsideProfile {
-			view.Sources.OutsideProfile++
-		}
-		view.Sources.Results = append(view.Sources.Results, row)
+		rows = append(rows, v2SourceRowFromRelease(&result.Release, result.Origin, result.Season, result.Episode))
 	}
-	view.Results = len(view.Sources.Results)
+	results, extras := v2SplitSourceRows(rows)
+	view.Sources.Results = results
 	view.Sources.Groups = v2SourceGroups(view.Sources.Results)
+	view.Sources.Extras = v2SourceGroups(extras)
+	view.Sources.ExtrasCount = len(extras)
+	view.Results = len(view.Sources.Results)
+	view.ExtrasCount = len(extras)
 	view.picks, view.Unshared = v2BestGapPicks(outcome.Results, outcome.Gaps, outcome.UpgradeSeason > 0)
 	view.Picks = len(view.picks)
 	return view
@@ -629,8 +635,11 @@ func v2GapSearchApplyLive(view *v2GapSearchResult, progress v2GapSearchProgress)
 	view.Units = progress.Units
 	view.Pending = progress.Pending
 	view.PendingCount = len(progress.Pending)
-	view.Live = progress.Results
-	view.Groups = v2SourceGroups(progress.Results)
+	results, extras := v2SplitSourceRows(progress.Results)
+	view.Live = results
+	view.Groups = v2SourceGroups(view.Live)
+	view.Extras = v2SourceGroups(extras)
+	view.ExtrasCount = len(extras)
 	view.LiveRev = progress.Revision
 }
 
@@ -757,16 +766,29 @@ func V2SeriesGapsSearchCopies(w http.ResponseWriter, r *http.Request, s *AppStat
 	}
 	season, _ := strconv.ParseInt(strings.TrimSpace(r.FormValue("season")), 10, 64)
 	episode, _ := strconv.ParseInt(strings.TrimSpace(r.FormValue("episode")), 10, 64)
+	// The extras table has its own disclosure: it lists only the copies the
+	// profile refuses, while the results table lists only the accepted ones.
+	extras := strings.TrimSpace(r.FormValue("outside")) == "1"
 	rows := []v2SourceRow{}
 	if job, ok := s.jobs.Get(strings.TrimSpace(r.FormValue("job"))); ok {
 		switch current := job.Result.(type) {
 		case v2GapSearchProgress:
 			rows = current.Results
 		case v2GapSearchResult:
-			rows = current.Sources.Results
+			rows = append(rows, current.Sources.Results...)
+			for _, group := range current.Sources.Extras {
+				rows = append(rows, group.Best)
+				rows = append(rows, group.Others...)
+			}
 		}
 	}
-	for _, group := range v2SourceGroups(rows) {
+	kept := make([]v2SourceRow, 0, len(rows))
+	for _, row := range rows {
+		if row.OutsideProfile == extras {
+			kept = append(kept, row)
+		}
+	}
+	for _, group := range v2SourceGroups(kept) {
 		if group.Best.Season == season && group.Best.EpisodeNumber == episode {
 			view.Rows = group.Others
 			break

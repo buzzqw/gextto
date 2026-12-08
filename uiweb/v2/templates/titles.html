@@ -251,20 +251,37 @@
 {{end}}
 
 {{define "v2_sources_rows"}}
-{{if .Results}}
+{{if .Groups}}{{template "v2_sources_table" (dict "Results" .Results "Groups" .Groups "Redirect" .Redirect "ShowEpisode" .ShowEpisode "CopiesURL" .CopiesURL)}}{{else if .Results}}{{template "v2_sources_table" (dict "Results" .Results "Groups" .Groups "Redirect" .Redirect "ShowEpisode" .ShowEpisode "CopiesURL" .CopiesURL)}}{{else if .Extras}}<p class="muted">{{tr "Nessuna copia nel profilo: qui sotto ci sono le copie fuori profilo."}}</p>{{else}}<p class="muted">{{if .Hint}}{{tr .Hint}}{{else}}{{tr "Nessuna sorgente disponibile per questa puntata."}}{{end}}</p>{{end}}
+{{template "v2_sources_extras" (dict "Groups" .Extras "Count" .ExtrasCount "Redirect" .Redirect "ShowEpisode" .ShowEpisode "CopiesURL" .CopiesURL)}}
+{{end}}
+
+{{define "v2_sources_table"}}
+{{if or .Groups .Results}}
 <div class="table-wrap"><table class="data-table sources-table">
   <thead><tr>{{if .ShowEpisode}}<th scope="col" class="sources-episode">{{tr "Puntata"}}</th>{{end}}<th scope="col" class="sources-title">{{tr "Titolo"}}</th><th scope="col" class="sources-source">{{tr "Sorgente"}}</th><th scope="col" class="sources-score">{{tr "Punteggio"}}</th><th scope="col" class="sources-size">{{tr "Dimensione"}}</th><th scope="col" class="sources-actions">{{tr "Azioni"}}</th></tr></thead>
   <tbody>{{if .Groups}}{{$cols := 6}}{{if not .ShowEpisode}}{{$cols = 5}}{{end}}{{range .Groups}}
     {{template "v2_source_row" (dict "Row" .Best "Redirect" $.Redirect "ShowEpisode" $.ShowEpisode)}}
     {{if .Others}}<tr class="v2-sources-more"><td colspan="{{$cols}}">
-      <details class="v2-sources-details"{{if $.CopiesURL}} hx-get="{{$.CopiesURL}}&amp;season={{.Best.Season}}&amp;episode={{.Best.EpisodeNumber}}&amp;redirect={{$.Redirect | urlquery}}" hx-trigger="toggle once" hx-target="find .v2-sources-alt" hx-swap="innerHTML"{{end}}>
-        <summary>{{len .Others}} {{if eq (len .Others) 1}}{{tr "altra copia"}}{{else}}{{tr "altre copie"}}{{end}}{{if .Outside}} · {{.Outside}} {{tr "fuori profilo"}}{{end}}</summary>
+      <details class="v2-sources-details"{{if $.CopiesURL}} hx-get="{{$.CopiesURL}}&amp;season={{.Best.Season}}&amp;episode={{.Best.EpisodeNumber}}&amp;outside={{if $.Extras}}1{{else}}0{{end}}&amp;redirect={{$.Redirect | urlquery}}" hx-trigger="toggle once" hx-target="find .v2-sources-alt" hx-swap="innerHTML"{{end}}>
+        <summary>{{len .Others}} {{if eq (len .Others) 1}}{{tr "altra copia"}}{{else}}{{tr "altre copie"}}{{end}}{{if and .Outside (not $.Extras)}} · {{.Outside}} {{tr "fuori profilo"}}{{end}}</summary>
         <div class="v2-sources-alt">{{if not $.CopiesURL}}{{template "v2_sources_alt" (dict "Rows" .Others "Redirect" $.Redirect)}}{{end}}</div>
       </details>
     </td></tr>{{end}}{{end}}
   {{else}}{{range .Results}}{{template "v2_source_row" (dict "Row" . "Redirect" $.Redirect "ShowEpisode" $.ShowEpisode)}}{{end}}{{end}}</tbody>
 </table></div>
-{{else}}<p class="muted">{{if .Hint}}{{tr .Hint}}{{else}}{{tr "Nessuna sorgente disponibile per questa puntata."}}{{end}}</p>{{end}}
+{{end}}
+{{end}}
+
+{{/* The copies the profile refuses, below the results: they are extras, and the
+     panel says so instead of mixing them into what the search accepted. */}}
+{{define "v2_sources_extras"}}
+{{if .Groups}}
+<section class="v2-sources-extras">
+  <h3>{{tr "Extra fuori profilo"}}{{if .Count}} <span class="badge warn">{{.Count}}</span>{{end}}</h3>
+  <p class="hint">{{tr "Copie che il profilo non può confermare: il nome del file non dichiara la lingua, quindi Gextto non le scarica da solo. Sono qui sotto, raggruppate per puntata: aprine una per vedere le altre e prenderla con «Scarica»."}}</p>
+  {{template "v2_sources_table" (dict "Groups" .Groups "Redirect" .Redirect "ShowEpisode" .ShowEpisode "CopiesURL" .CopiesURL "Extras" true)}}
+</section>
+{{end}}
 {{end}}
 
 {{define "v2_source_row"}}

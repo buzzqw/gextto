@@ -1144,6 +1144,9 @@ label.field > span, .field > span, .field-label { color: var(--muted); font-size
 .v2-sources-alt-list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; }
 .v2-sources-alt-title { flex: 1 1 320px; min-width: 0; overflow-wrap: anywhere; }
 .v2-sources-alt-list .row-actions { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.v2-sources-extras { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--line-soft); }
+.v2-sources-extras h3 { margin: 0 0 6px; font-size: 0.95rem; }
+.v2-sources-extras .hint { margin-top: 0; margin-bottom: 10px; }
 @media (max-width: 640px) {
   .v2-sources-alt-title { flex-basis: 100%; }
 }

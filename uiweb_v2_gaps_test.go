@@ -549,6 +549,8 @@ func TestGapCopiesRouteOpensTheOtherCopies(t *testing.T) {
 		{Title: "S02E03 best", Episode: "S02E03", Season: 2, EpisodeNumber: 3, Score: 900},
 		{Title: "S02E03 other", Episode: "S02E03", Season: 2, EpisodeNumber: 3, Score: 500},
 		{Title: "S02E04 best", Episode: "S02E04", Season: 2, EpisodeNumber: 4, Score: 800},
+		{Title: "S02E03 extra one", Episode: "S02E03", Season: 2, EpisodeNumber: 3, Score: 300, OutsideProfile: true},
+		{Title: "S02E03 extra two", Episode: "S02E03", Season: 2, EpisodeNumber: 3, Score: 200, OutsideProfile: true},
 	}
 	if err := state.jobs.Start(search.ID, func(ctx context.Context, id string) {
 		state.jobs.SetResult(id, v2GapSearchProgress{Results: rows})
@@ -567,6 +569,14 @@ func TestGapCopiesRouteOpensTheOtherCopies(t *testing.T) {
 	}
 	if !strings.Contains(body, `class="v2-sources-alt-list"`) {
 		t.Fatalf("the copies are not the expected list:\n%s", body)
+	}
+
+	code, body = v2Request(t, server, http.MethodGet, "/series/gaps/search/copies?job="+url.QueryEscape(search.ID)+
+		"&season=2&episode=3&outside=1", nil)
+	if code != http.StatusOK || !strings.Contains(body, "S02E03 extra two") ||
+		strings.Contains(body, "S02E03 extra one") || strings.Contains(body, "S02E03 best") ||
+		strings.Contains(body, "S02E03 other") {
+		t.Fatalf("the extras list must carry the hidden extras only -> %d: %s", code, body)
 	}
 
 	code, body = v2Request(t, server, http.MethodGet, "/series/gaps/search/copies?job=missing&season=2&episode=3", nil)

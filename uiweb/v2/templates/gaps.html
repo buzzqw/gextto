@@ -74,14 +74,16 @@
      button below. The results block has its own element so it is replaced only
      when there is something new, leaving the focus where the operator put it. */}}
 {{define "v2_gap_search_running"}}
-<div id="v2-gap-live-{{.Slot}}" class="v2-gap-live">{{if .Live}}{{template "v2_sources_rows" (dict "Results" .Live "Groups" .Groups "CopiesURL" .CopiesURL "Redirect" .Sources.Redirect "ShowEpisode" true)}}{{end}}</div>
+<div id="v2-gap-live-{{.Slot}}" class="v2-gap-live">{{if .Live}}{{template "v2_sources_table" (dict "Results" .Live "Groups" .Groups "CopiesURL" .CopiesURL "Redirect" .Sources.Redirect "ShowEpisode" true)}}{{end}}</div>
 {{template "v2_gap_search_status_body" .}}
+<div id="v2-gap-extras-{{.Slot}}" class="v2-gap-extras">{{template "v2_sources_extras" (dict "Groups" .Extras "Count" .ExtrasCount "CopiesURL" .CopiesURL "Redirect" .Sources.Redirect "ShowEpisode" true)}}</div>
 {{end}}
 
 {{/* The polling answer: it replaces the fragment only, and carries the results
      out of band when the revision moved on. */}}
 {{define "v2_gap_search_status"}}
-{{if .LiveChanged}}<div id="v2-gap-live-{{.Slot}}" class="v2-gap-live" hx-swap-oob="innerHTML">{{if .Live}}{{template "v2_sources_rows" (dict "Results" .Live "Groups" .Groups "CopiesURL" .CopiesURL "Redirect" .Sources.Redirect "ShowEpisode" true)}}{{end}}</div>{{end}}
+{{if .LiveChanged}}<div id="v2-gap-live-{{.Slot}}" class="v2-gap-live" hx-swap-oob="innerHTML">{{if .Live}}{{template "v2_sources_table" (dict "Results" .Live "Groups" .Groups "CopiesURL" .CopiesURL "Redirect" .Sources.Redirect "ShowEpisode" true)}}{{end}}</div>
+<div id="v2-gap-extras-{{.Slot}}" class="v2-gap-extras" hx-swap-oob="innerHTML">{{template "v2_sources_extras" (dict "Groups" .Extras "Count" .ExtrasCount "CopiesURL" .CopiesURL "Redirect" .Sources.Redirect "ShowEpisode" true)}}</div>{{end}}
 {{template "v2_gap_search_status_body" .}}
 {{end}}
 
@@ -119,11 +121,12 @@
 
 {{define "v2_gap_search_final"}}
 <div id="v2-gap-live-{{.Slot}}" hx-swap-oob="innerHTML"></div>
+<div id="v2-gap-extras-{{.Slot}}" hx-swap-oob="innerHTML"></div>
 {{if .Error}}<p class="err">{{tr .Error}}</p>{{else}}
 {{if .Stopped}}<p class="alert" role="status"><span>{{tr "Ricerca interrotta:"}}</span> <span>{{tr "i risultati trovati finora restano qui."}}</span></p>{{end}}
 {{if not .Episodes}}<p class="ok">{{if .Season}}{{tr "Nessuna puntata da cercare in questa stagione."}}{{else}}{{tr "Nessuna puntata mancante da cercare."}}{{end}}</p>{{else}}
-<p class="ok" role="status" aria-live="polite"><span>{{tr "Risultati:"}}</span> {{.Results}} · <span>{{tr "Puntate cercate:"}}</span> {{.Episodes}}.</p>
-{{if .Sources.Results}}
+<p class="ok" role="status" aria-live="polite"><span>{{tr "Risultati:"}}</span> {{.Results}} · <span>{{tr "Puntate cercate:"}}</span> {{.Episodes}}.{{if .ExtrasCount}} · <span>{{tr "Extra fuori profilo"}}:</span> {{.ExtrasCount}}{{end}}</p>
+{{if or .Sources.Results .Sources.Extras}}
 {{if .Picks}}<div class="toolbar v2-gap-best">
   <form method="post" action="/series/gaps/download-best" hx-post="/series/gaps/download-best" hx-swap="none" hx-disabled-elt="find button[type=submit]">
     <input type="hidden" name="job" value="{{.JobID}}" />
@@ -131,7 +134,6 @@
   </form>
 </div>{{end}}
 {{if .Unshared}}<p class="hint"><span>{{tr "Release che nessuno condivide (0 seed secondo l'indicizzatore), escluse dall'aggiunta in blocco:"}}</span> {{.Unshared}}.</p>{{end}}
-{{if .Sources.OutsideProfile}}<p class="hint"><span>{{tr "Copie «fuori profilo»: il nome del file non dichiara la lingua, quindi il profilo non può confermarle. Puoi scaricarle una per una; la ricerca automatica non le prende."}}</span></p>{{end}}
 {{template "v2_sources_rows" .Sources}}
 <p class="hint"><span>{{tr "Nessun download automatico: scegli un risultato e premi «Scarica», oppure aggiungi in un colpo solo le copie migliori."}}</span></p>
 {{else if .Season}}<p class="muted">{{tr "Nessuna versione migliore di quelle che hai."}}</p>{{else}}<p class="muted">{{tr "Nessun risultato trovato."}}</p>{{end}}

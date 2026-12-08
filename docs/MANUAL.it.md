@@ -578,10 +578,11 @@ riprovata; per provarla prima, toglila dalla blocklist.
 Quando una ricerca trova file il cui nome non dichiara la lingua — su eD2k
 capita spesso, per esempio `Serie.2x05.Il.Titolo.Della.Puntata.WEB.x264-GRUPPO.mkv`
 senza ITA né ENG — il profilo della serie non può confermarli, ma non vengono
-più buttati via: compaiono nella tabella con il badge **fuori profilo** e si
-scaricano uno per uno con **Scarica**. I risultati sono raggruppati per puntata:
-una riga con la copia migliore e le altre dietro **N altre copie**, che si aprono
-solo quando le chiedi. **Aggiungi le migliori puntate mancanti**
+più buttati via: sono in una sezione **Extra fuori profilo** in fondo al riquadro, con il badge
+**fuori profilo**, e si scaricano uno per uno con **Scarica**: sotto i risultati
+quando la ricerca è finita, sotto il piano e **Annulla** mentre è in corso. Anche i risultati sono raggruppati per puntata: una riga con la
+copia migliore e le altre dietro **N altre copie**, che si aprono solo quando le
+chiedi. **Aggiungi le migliori puntate mancanti**
 li prende solo per le puntate per cui nel profilo non c'è niente, e la ricerca
 automatica non li prende mai. Anche la ricerca di una singola puntata li
 elenca. I file che dichiarano una lingua diversa da quella chiesta restano

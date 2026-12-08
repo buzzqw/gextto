@@ -219,25 +219,31 @@ func TestGapSearchStoppedKeepsTheResults(t *testing.T) {
 }
 
 // TestGapResultsTableGroupsTheCopiesOfAnEpisode: the missing search answers with
-// dozens of copies per episode, so the table shows the best one and keeps the
-// others behind «N altre copie», asked for only when the operator opens them.
+// dozens of copies per episode. The results table shows the best accepted copy
+// of each episode, the copies the profile refuses are extras listed below, and
+// the other copies of an episode are fetched only when the operator opens them.
 func TestGapResultsTableGroupsTheCopiesOfAnEpisode(t *testing.T) {
 	rows := []v2SourceRow{
 		{Title: "Show.S01E01.1080p.ITA", Episode: "S01E01", Season: 1, EpisodeNumber: 1, Score: 900, Body: `{"items":[{"title":"Show.S01E01.1080p.ITA"}]}`},
 		{Title: "Show.S01E01.WEB.x264-GRP", Episode: "S01E01", Season: 1, EpisodeNumber: 1, Score: 500, OutsideProfile: true, Body: `{"items":[{"title":"Show.S01E01.WEB.x264-GRP"}]}`},
+		{Title: "Show.S01E01.HDTV.x264", Episode: "S01E01", Season: 1, EpisodeNumber: 1, Score: 300, OutsideProfile: true, Body: `{"items":[{"title":"Show.S01E01.HDTV.x264"}]}`},
 		{Title: "Show.S01E02.1080p.ITA", Episode: "S01E02", Season: 1, EpisodeNumber: 2, Score: 800, Body: `{"items":[{"title":"Show.S01E02.1080p.ITA"}]}`},
+		{Title: "Show.S01E02.720p.ENG", Episode: "S01E02", Season: 1, EpisodeNumber: 2, Score: 400, OutsideProfile: true, Body: `{"items":[{"title":"Show.S01E02.720p.ENG"}]}`},
 	}
+	results, extras := v2SplitSourceRows(rows)
 	view := v2GapSearchResult{
-		JobID:    "job-9",
-		Episodes: 2,
-		Results:  3,
+		JobID:       "job-9",
+		Episodes:    2,
+		Results:     len(results),
+		ExtrasCount: len(extras),
 		Sources: v2SourcesView{
-			Redirect:       "/?view=series&series=Show",
-			ShowEpisode:    true,
-			CopiesURL:      "/series/gaps/search/copies?job=job-9&filter=&slot=3",
-			Results:        rows,
-			Groups:         v2SourceGroups(rows),
-			OutsideProfile: 1,
+			Redirect:    "/?view=series&series=Show",
+			ShowEpisode: true,
+			CopiesURL:   "/series/gaps/search/copies?job=job-9&filter=&slot=3",
+			Results:     results,
+			Groups:      v2SourceGroups(results),
+			Extras:      v2SourceGroups(extras),
+			ExtrasCount: len(extras),
 		},
 	}
 	var buffer bytes.Buffer
@@ -248,18 +254,22 @@ func TestGapResultsTableGroupsTheCopiesOfAnEpisode(t *testing.T) {
 	for _, want := range []string{
 		"Show.S01E01.1080p.ITA",
 		"Show.S01E02.1080p.ITA",
+		"Extra fuori profilo",
 		"1 altra copia",
-		"1 fuori profilo",
-		`hx-get="/series/gaps/search/copies?job=job-9&amp;filter=&amp;slot=3&amp;season=1&amp;episode=1&amp;`,
-		`class="v2-sources-details"`,
+		`outside=1`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("missing %q in:\n%s", want, body)
 		}
 	}
-	// The other copy is fetched on demand: it must not be in the page, or a
-	// search with a thousand copies would be megabytes of HTML.
-	if strings.Contains(body, "Show.S01E01.WEB.x264-GRP") {
+	// The extras are listed below the results, in their own section.
+	main := strings.Index(body, "Show.S01E01.1080p.ITA")
+	extra := strings.Index(body, `class="v2-sources-extras"`)
+	if extra < 0 || main < 0 || extra < main {
+		t.Fatalf("the extras must come after the results (main %d, extras %d):\n%s", main, extra, body)
+	}
+	// The other copies are fetched on demand: they must not be in the page.
+	if strings.Contains(body, "Show.S01E01.HDTV.x264") {
 		t.Fatalf("the other copies are in the page instead of behind the disclosure:\n%s", body)
 	}
 }

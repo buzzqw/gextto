@@ -173,11 +173,12 @@ type v2SourcesView struct {
 	// one (the missing search). The table shows the best copy of each episode
 	// and opens the others under it.
 	Groups []v2SourceGroup
+	// Extras are the copies the profile refuses, grouped by episode: the panel
+	// lists them below the results, as the extras they are.
+	Extras      []v2SourceGroup
+	ExtrasCount int
 	// CopiesURL is where the table asks for the other copies of one episode.
 	CopiesURL string
-	// OutsideProfile counts the rows the profile cannot confirm because the
-	// name declares no language. The panel says so under the table.
-	OutsideProfile int
 }
 
 // v2SourceRowFromRelease builds one table row from a release. The same row is
@@ -305,6 +306,20 @@ func v2SourceGroups(rows []v2SourceRow) []v2SourceGroup {
 		return groups[i].Best.EpisodeNumber < groups[j].Best.EpisodeNumber
 	})
 	return groups
+}
+
+// v2SplitSourceRows separates the copies the profile refuses from the rest: the
+// panel lists the first ones as extras, below the results.
+func v2SplitSourceRows(rows []v2SourceRow) (results, extras []v2SourceRow) {
+	results = make([]v2SourceRow, 0, len(rows))
+	for _, row := range rows {
+		if row.OutsideProfile {
+			extras = append(extras, row)
+			continue
+		}
+		results = append(results, row)
+	}
+	return results, extras
 }
 
 // v2SourceKey returns a stable identity for a release so the same release
