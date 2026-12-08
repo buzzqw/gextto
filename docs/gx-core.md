@@ -272,7 +272,16 @@ The rule editor no longer offers series or movie presets, and a release in a fee
 there is one way to say that a title is wanted.
 At the one-time move, enabled rules were switched off and the page reported the count;
 the rules themselves were kept so they can be inspected, deleted or deliberately
-re-enabled. The qBittorrent-compatible RSS API still exposes rules for existing clients.
+re-enabled.
+
+The qBittorrent-compatible RSS API keeps rules as a full feature, on purpose: a client
+written for qBittorrent (an alternative web interface, a phone app) lists them with
+`GET /api/v2/rss/rules`, creates and edits them with `POST /api/v2/rss/setRule` and
+previews them with `GET /api/v2/rss/matchingArticles`, as it would on qBittorrent. A
+rule set through the API is enabled unless the client sends `"enabled": false`, as in
+qBittorrent, and it shows up in the *Advanced: feed rules* section of `/ui/wanted`. The
+rules the one-time move switched off read `"enabled": false` in the API too: a client
+that used them turns them back on from its own rule editor or from that section.
 
 A feed with no rule and no filter of its own only grows the archive: that is the
 intended default, not a missing setting. Links on a feed that name a covering rule open
