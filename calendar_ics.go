@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/buzzqw/gextto/internal/logging"
+	"golang.org/x/sync/singleflight"
 )
 
 const (
@@ -40,6 +41,13 @@ type icsEvent struct {
 	Summary     string
 	Description string
 }
+
+// icsBuilds shares one calendar build among concurrent requests.
+var icsBuilds singleflight.Group
+
+// icsBuildTimeout bounds one build: the metadata services answer within it or
+// the calendar is served without their dates (and not cached).
+const icsBuildTimeout = 2 * time.Minute
 
 var icsCache struct {
 	sync.Mutex
@@ -59,12 +67,31 @@ func CalendarICS(w http.ResponseWriter, r *http.Request, s *AppState) {
 	tr := func(italian string) string { return uiText(s, italian) }
 	icsCache.Lock()
 	body := icsCache.body
-	if body == nil || time.Since(icsCache.builtAt) > icsCacheTTL || icsCache.lang != lang {
-		events := icsCollectEvents(r.Context(), cfg, s.db, tr, time.Now())
-		body = []byte(renderICS(events, tr("Gextto — uscite"), time.Now()))
-		icsCache.body, icsCache.builtAt, icsCache.lang = body, time.Now(), lang
-	}
+	fresh := body != nil && time.Since(icsCache.builtAt) <= icsCacheTTL && icsCache.lang == lang
 	icsCache.Unlock()
+	if !fresh {
+		// One build at a time, shared by the requests that arrive meanwhile.
+		// It does not run on a request's context: a calendar app that hangs
+		// up must not leave a half-built calendar in the cache for everyone.
+		result := icsBuilds.DoChan(lang, func() (any, error) {
+			ctx, cancel := context.WithTimeout(context.Background(), icsBuildTimeout)
+			defer cancel()
+			events := icsCollectEvents(ctx, cfg, s.db, tr, time.Now())
+			built := []byte(renderICS(events, tr("Gextto — uscite"), time.Now()))
+			if ctx.Err() == nil {
+				icsCache.Lock()
+				icsCache.body, icsCache.builtAt, icsCache.lang = built, time.Now(), lang
+				icsCache.Unlock()
+			}
+			return built, nil
+		})
+		select {
+		case <-r.Context().Done():
+			return
+		case outcome := <-result:
+			body = outcome.Val.([]byte)
+		}
+	}
 	w.Header().Set("Content-Type", "text/calendar; charset=utf-8")
 	w.Header().Set("Content-Disposition", `inline; filename="gextto.ics"`)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
