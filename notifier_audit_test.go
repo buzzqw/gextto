@@ -10,13 +10,45 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
+
+// flushNotificationDeliveries waits until the delivery goroutine has recorded
+// everything it was handed before the call. The queue and its goroutine are
+// process-wide: a notification another test queued can still be in flight here,
+// and its row would land in the sink this test is about to install. The barrier
+// is a notification of its own event, and the goroutine is a single in-order
+// loop, so when the barrier is recorded every earlier attempt is recorded too.
+func flushNotificationDeliveries(t *testing.T) {
+	t.Helper()
+	const barrierEvent = "notification audit barrier"
+	recorded := make(chan struct{})
+	var once sync.Once
+	previous := setNotifyAudit(func(record NotificationRecord) {
+		if record.Event == barrierEvent {
+			once.Do(func() { close(recorded) })
+		}
+	})
+	defer setNotifyAudit(previous)
+
+	// No channel is configured, so the attempt is recorded at once as
+	// suppressed and nothing touches the network.
+	if err := NewNotifier().Async().NotifyEvent(barrierEvent, nil); err != nil {
+		t.Fatalf("queue the notification barrier: %v", err)
+	}
+	select {
+	case <-recorded:
+	case <-time.After(30 * time.Second):
+		t.Fatal("the delivery goroutine never caught up with the queue")
+	}
+}
 
 // captureNotifications installs a sink in place of the database and returns the
 // records it receives. The notifier calls the sink from its own goroutine, so
 // both the append and the read need a lock under -race.
 func captureNotifications(t *testing.T) func() []NotificationRecord {
 	t.Helper()
+	flushNotificationDeliveries(t)
 	var mu sync.Mutex
 	records := []NotificationRecord{}
 	previous := setNotifyAudit(func(record NotificationRecord) {
