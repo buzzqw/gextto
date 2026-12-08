@@ -663,9 +663,76 @@ var musicFilterRe = utils.MustCachedRegex(`\b(mp3|flac|wav|wave|ogg|m4a|alac|ape
 // release is a film or an episode, never music, and `[musica]` lets it pass.
 var musicFilterVideoRe = utils.MustCachedRegex(`\b(\d{3,4}p|4k|uhd|x26[45]|h ?26[45]|hevc|avc|xvid|divx|av1|bluray|bdrip|brrip|web ?dl|webrip|web|hdtv|dvdrip|dvd|remux|mkv|mp4|avi|s\d{1,2}e\d{1,3}|s\d{1,2}|\d{1,2}x\d{2})\b`)
 
-// isMusicRelease is the `[musica]` content filter on a normalised title.
+// isMusicRelease is the `[musica]` content filter on a normalised title. The
+// regular expressions are slow on a whole archive (seconds on 400,000 titles):
+// they run only on the titles whose words could make them match.
 func isMusicRelease(normalized string) bool {
+	if !musicCandidate(normalized) {
+		return false
+	}
 	return musicFilterRe.MatchString(normalized) && !musicFilterVideoRe.MatchString(normalized)
+}
+
+// adultFilterWords is adultFilterKeywords as a set: every keyword is one
+// word, so `\b(kw|…)\b` matches exactly when one word of the title is a
+// keyword.
+var adultFilterWords = func() map[string]struct{} {
+	set := make(map[string]struct{}, len(adultFilterKeywords))
+	for _, keyword := range adultFilterKeywords {
+		set[keyword] = struct{}{}
+	}
+	return set
+}()
+
+// musicFilterWords are the single words musicFilterRe can match on its own.
+var musicFilterWords = map[string]struct{}{
+	"mp3": {}, "flac": {}, "wav": {}, "wave": {}, "ogg": {}, "m4a": {}, "alac": {}, "ape": {},
+	"aiff": {}, "wma": {}, "dsd": {}, "dsf": {}, "discography": {}, "discografia": {}, "discographie": {},
+}
+
+// isRegexWordByte is \w as Go's \b sees it: ASCII letters, digits, '_'.
+func isRegexWordByte(c byte) bool {
+	return c == '_' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
+}
+
+// eachRegexWord calls visit for every maximal run of word bytes, the words a
+// `\b…\b` pattern can match; it stops when visit returns true.
+func eachRegexWord(text string, visit func(string) bool) bool {
+	start := -1
+	for index := 0; index <= len(text); index++ {
+		if index < len(text) && isRegexWordByte(text[index]) {
+			if start < 0 {
+				start = index
+			}
+			continue
+		}
+		if start >= 0 {
+			if visit(text[start:index]) {
+				return true
+			}
+			start = -1
+		}
+	}
+	return false
+}
+
+// isAdultRelease is the `[porno]` content filter on a normalised title.
+func isAdultRelease(normalized string) bool {
+	return eachRegexWord(normalized, func(word string) bool {
+		_, found := adultFilterWords[word]
+		return found
+	})
+}
+
+// musicCandidate is a quick test that never misses a title musicFilterRe
+// would match: a music word, or a word ending a bitrate or a sample depth.
+func musicCandidate(normalized string) bool {
+	return eachRegexWord(normalized, func(word string) bool {
+		if _, found := musicFilterWords[word]; found {
+			return true
+		}
+		return strings.HasSuffix(word, "kbps") || strings.HasSuffix(word, "bit") || strings.HasSuffix(word, "bits")
+	})
 }
 
 var titleIsBlacklistedReplacer = strings.NewReplacer(".", " ", "_", " ", "-", " ")
@@ -717,7 +784,7 @@ func titleIsContentFiltered(title string, filters []string) bool {
 			continue
 		}
 		if filter == "[porno]" || filter == "[adulto]" {
-			if adultFilterRe.MatchString(normalized) {
+			if isAdultRelease(normalized) {
 				return true
 			}
 			continue
