@@ -634,7 +634,8 @@ const missingSweepMinGaps = 2
 // releases of that season that match it. covered marks the gaps the sweep left
 // with an acceptable copy: they need no episode query of their own.
 func sweepMissingSeasons(ctx context.Context, s *AppState, cfg *Config, series *SeriesConfig, gaps [][2]int64,
-	perGap, accepted [][]episodeSource, covered []bool, accept func(int) []episodeSource, reporter *missingSearchReporter) {
+	perGap, accepted [][]episodeSource, covered []bool, owned map[[2]int64]models.ArchiveQuality,
+	accept func(int) []episodeSource, reporter *missingSearchReporter) {
 	bySeason := map[int64][]int{}
 	seasons := []int64{}
 	for index, gap := range gaps {
@@ -694,7 +695,10 @@ sweep:
 					continue
 				}
 				accepted[index] = accept(index)
-				reporter.results(index, accepted[index])
+				_, inHand := owned[gaps[index]]
+				listed := displayedEpisodeSources(perGap[index], accepted[index], cfg, series, inHand)
+				reporter.results(index, listed)
+				found += len(listed)
 				// Covered only by what this sweep brought: a stored row from the
 				// archive or the feeds may be stale, so it does not spare the
 				// online episode query.
@@ -702,7 +706,6 @@ sweep:
 					if key, ok := releaseDedupKey(&kept.Release); ok {
 						if _, fromSweep := fresh[key]; fromSweep {
 							covered[index] = true
-							found++
 							break
 						}
 					}
@@ -817,8 +820,10 @@ func searchSeriesEpisodes(ctx context.Context, s *AppState, cfg *Config, series 
 	for index, gap := range gaps {
 		perGap[index] = append(perGap[index], gh2StoredSeriesEpisodeSources(s, series, gap[0], gap[1])...)
 		accepted[index] = accept(index)
-		localFound += len(accepted[index])
-		reporter.results(index, accepted[index])
+		_, inHand := owned[gap]
+		listed := displayedEpisodeSources(perGap[index], accepted[index], cfg, series, inHand)
+		localFound += len(listed)
+		reporter.results(index, listed)
 	}
 	reporter.finish("local", localFound, true)
 	searchedGaps := make([]bool, len(gaps))
@@ -838,7 +843,7 @@ func searchSeriesEpisodes(ctx context.Context, s *AppState, cfg *Config, series 
 	// search below, so nothing the episode query would find is lost.
 	sweptCovered := make([]bool, len(gaps))
 	if s.engine != nil && len(gaps) > 0 {
-		sweepMissingSeasons(ctx, s, cfg, series, gaps, perGap, accepted, sweptCovered, accept, reporter)
+		sweepMissingSeasons(ctx, s, cfg, series, gaps, perGap, accepted, sweptCovered, owned, accept, reporter)
 	}
 	if s.engine != nil && len(gaps) > 0 {
 		// A generic title query can return only recent episodes and miss an old
@@ -850,7 +855,9 @@ func searchSeriesEpisodes(ctx context.Context, s *AppState, cfg *Config, series 
 		for index := range gaps {
 			if sweptCovered[index] {
 				searchedGaps[index] = true
-				reporter.finish(missingSearchEpisodeUnit(gaps[index][0], gaps[index][1]), len(accepted[index]), true)
+				_, inHand := owned[gaps[index]]
+				listed := displayedEpisodeSources(perGap[index], accepted[index], cfg, series, inHand)
+				reporter.finish(missingSearchEpisodeUnit(gaps[index][0], gaps[index][1]), len(listed), true)
 				reporter.episodes(int(done.Add(1)))
 			}
 		}
@@ -882,12 +889,14 @@ func searchSeriesEpisodes(ctx context.Context, s *AppState, cfg *Config, series 
 					}
 				}
 				accepted[index] = accept(index)
-				reporter.results(index, accepted[index])
+				_, inHand := owned[gap]
+				listed := displayedEpisodeSources(perGap[index], accepted[index], cfg, series, inHand)
+				reporter.results(index, listed)
 				complete := ctx.Err() == nil
 				if complete {
 					searchedGaps[index] = true
 				}
-				reporter.finish(unitID, len(accepted[index]), complete)
+				reporter.finish(unitID, len(listed), complete)
 				reporter.episodes(int(done.Add(1)))
 			}(index, gap[0], gap[1])
 		}
@@ -943,8 +952,9 @@ func searchSeriesEpisodes(ctx context.Context, s *AppState, cfg *Config, series 
 					}
 				}
 				accepted[index] = finalizeEpisodeSearchResults(perGap[index], cfg, series)
-				added += len(accepted[index])
-				reporter.results(index, accepted[index])
+				listed := displayedEpisodeSources(perGap[index], accepted[index], cfg, series, false)
+				added += len(listed)
+				reporter.results(index, listed)
 			}
 			reporter.finish(unitID, added, true)
 		}
@@ -952,14 +962,11 @@ func searchSeriesEpisodes(ctx context.Context, s *AppState, cfg *Config, series 
 	}
 	for index, gap := range gaps {
 		season, episode := gap[0], gap[1]
-		listed := accepted[index]
 		_, inHand := owned[gap]
-		if len(listed) == 0 && !inHand {
-			// Nothing within the profile: show the copies in the right language
-			// that miss only the resolution, marked, exactly as the cycle would
-			// take them for this episode.
-			listed = lastResortEpisodeSources(perGap[index], cfg, series)
-		}
+		// Within the profile first; then the copies the profile can confirm as a
+		// last resort, then the ones whose name declares no language, marked
+		// «fuori profilo»: the operator sees every copy the search really found.
+		listed := displayedEpisodeSources(perGap[index], accepted[index], cfg, series, inHand)
 		for _, result := range listed {
 			results = append(results, gh2EpisodeResult{
 				Release: result.Release,

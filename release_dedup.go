@@ -201,9 +201,14 @@ func releaseLink(release *models.Release) string {
 func mergeInto(kept *models.Release, other models.Release) {
 	// The gap pass marks a copy as a last resort after finding nothing else
 	// for the episode; the same file met first in the title search must not
-	// lose the mark, or the filter refuses it for its resolution.
+	// lose the mark, or the filter refuses it for its resolution. The same
+	// holds for a copy the manual search found outside the profile.
 	lastResort := kept.LastResort || other.LastResort
-	defer func() { kept.LastResort = lastResort }()
+	outsideProfile := kept.OutsideProfile || other.OutsideProfile
+	defer func() {
+		kept.LastResort = lastResort
+		kept.OutsideProfile = outsideProfile
+	}()
 	if preferredCopy(&other, kept) {
 		previous := *kept
 		mirrors := previous.Mirrors

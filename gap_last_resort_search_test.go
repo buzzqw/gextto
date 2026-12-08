@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/buzzqw/gextto/internal/models"
 )
 
 // TestGapSearchOffersOnlyLastResortCopies: when the only copies of the missing
@@ -45,5 +47,34 @@ func TestGapSearchOffersOnlyLastResortCopies(t *testing.T) {
 	}
 	if picks, _ := v2BestGapPicks(outcome.Results, outcome.Gaps, false); len(picks) != 2 {
 		t.Fatalf("want a pick for each episode, got %+v", picks)
+	}
+}
+
+// TestEpisodeSearchListsCopiesThatDeclareNoLanguage: the single-episode panel
+// used to end empty for an eD2k answer whose name carries no language, the same
+// file «Search missing» now shows. It lists it marked «fuori profilo».
+func TestEpisodeSearchListsCopiesThatDeclareNoLanguage(t *testing.T) {
+	cfg := DefaultConfig()
+	series := SeriesConfig{Name: "Show", Quality: "720p-1080p", Language: "ita", Seasons: "1+"}
+	link := "ed2k://|file|Show.S01E01.WEB.x264-GRP.mkv|1000000|0123456789ABCDEF0123456789ABCDEF|/"
+	results := []gh7EpisodeResult{{
+		Release: models.Release{
+			Title:    "Show.S01E01.WEB.x264-GRP.mkv",
+			Kind:     "series",
+			Ed2kLink: link,
+			Quality:  models.Quality{Resolution: "unknown", Language: "unknown"},
+		},
+		Origin: episodeOriginED2K,
+	}}
+	listed := displayedEpisodeResults(results, &cfg, series)
+	if len(listed) != 1 || !listed[0].Release.OutsideProfile || listed[0].Release.LastResort {
+		t.Fatalf("listed = %+v, want the copy marked outside the profile", listed)
+	}
+	declared := results[0]
+	declared.Release.Title = "Show.S01E01.720p.ENG.mkv"
+	declared.Release.Ed2kLink = "ed2k://|file|Show.S01E01.720p.ENG.mkv|1000000|FEDCBA9876543210FEDCBA9876543210|/"
+	declared.Release.Quality = models.Quality{Resolution: "720p", Language: "eng", Languages: []string{"eng"}}
+	if got := displayedEpisodeResults([]gh7EpisodeResult{declared}, &cfg, series); len(got) != 0 {
+		t.Fatalf("a declared different language stays out, got %+v", got)
 	}
 }

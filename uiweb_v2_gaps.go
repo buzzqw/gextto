@@ -281,8 +281,11 @@ func v2GapSearchResultFromOutcome(outcome missingSearchOutcome, redirect, series
 		Sources:  v2SourcesView{Redirect: redirect, ShowEpisode: true},
 	}
 	for _, result := range outcome.Results {
-		view.Sources.Results = append(view.Sources.Results,
-			v2SourceRowFromRelease(&result.Release, result.Origin, result.Season, result.Episode))
+		row := v2SourceRowFromRelease(&result.Release, result.Origin, result.Season, result.Episode)
+		if row.OutsideProfile {
+			view.Sources.OutsideProfile++
+		}
+		view.Sources.Results = append(view.Sources.Results, row)
 	}
 	view.Results = len(view.Sources.Results)
 	view.picks, view.Unshared = v2BestGapPicks(outcome.Results, outcome.Gaps, outcome.UpgradeSeason > 0)
@@ -413,14 +416,15 @@ func v2GapAddedEpisodesText(picks []v2GapPick) string {
 
 // v2GapPickPreferred reports whether candidate is the copy to queue over
 // current: a swarm someone seeds (or one the indexer does not count) beats a
-// leechers-only one, then the profile beats a last resort, then the score,
-// then the seeders, then the origin (a live indexer result over a stored one).
+// leechers-only one, then the profile beats a last resort, which beats a copy
+// whose name declares no language, then the score, then the seeders, then the
+// origin (a live indexer result over a stored one).
 func v2GapPickPreferred(candidate, current gh2EpisodeResult) bool {
 	if candidateTier, currentTier := swarmTier(&candidate.Release), swarmTier(&current.Release); candidateTier != currentTier {
 		return candidateTier > currentTier
 	}
-	if candidate.Release.LastResort != current.Release.LastResort {
-		return !candidate.Release.LastResort
+	if candidateTier, currentTier := gapReleaseTier(&candidate.Release), gapReleaseTier(&current.Release); candidateTier != currentTier {
+		return candidateTier > currentTier
 	}
 	if candidate.Release.Score != current.Release.Score {
 		return candidate.Release.Score > current.Release.Score
@@ -433,6 +437,23 @@ func v2GapPickPreferred(candidate, current gh2EpisodeResult) bool {
 	}
 	// Same score, seeders and origin: pick the same one on every run.
 	return strings.ToLower(candidate.Release.Title) < strings.ToLower(current.Release.Title)
+}
+
+// gapReleaseTier ranks a copy of the bulk action by what the profile can say
+// about it: within the profile first, then the last resort (the requested
+// language, a resolution outside it), then a copy whose name declares no
+// language at all. A higher tier wins.
+func gapReleaseTier(release *models.Release) int {
+	switch {
+	case release == nil:
+		return 2
+	case release.OutsideProfile:
+		return 0
+	case release.LastResort:
+		return 1
+	default:
+		return 2
+	}
 }
 
 func v2GapOriginRank(origin string) int {

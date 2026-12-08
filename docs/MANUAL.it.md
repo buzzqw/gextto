@@ -575,9 +575,21 @@ nel profilo. Se quella copia è nella blocklist non viene presa: il log dice
 perché è stata bloccata e, quando il blocco scade, da quale giorno verrà
 riprovata; per provarla prima, toglila dalla blocklist.
 
+Quando una ricerca trova file il cui nome non dichiara la lingua — su eD2k
+capita spesso, per esempio `Serie.2x05.Il.Titolo.Della.Puntata.WEB.x264-GRUPPO.mkv`
+senza ITA né ENG — il profilo della serie non può confermarli, ma non vengono
+più buttati via: compaiono nella tabella con il badge **fuori profilo** e si
+scaricano uno per uno con **Scarica**. **Aggiungi le migliori puntate mancanti**
+li prende solo per le puntate per cui nel profilo non c'è niente, e la ricerca
+automatica non li prende mai. Anche la ricerca di una singola puntata li
+elenca. I file che dichiarano una lingua diversa da quella chiesta restano
+fuori.
+
 Non devi fare tutto a mano: nei cicli automatici Gextto cerca i mancanti da
 solo, prima nell'archivio locale e poi online, e — se lo attivi — chiede a eD2k
-una volta per stagione quando i torrent non trovano nulla. **Cerca mancanti**
+una volta per stagione quando i torrent non trovano nulla: la ricerca di
+stagione si chiude appena i risultati smettono di crescere, senza aspettare
+sempre tutta la durata configurata. **Cerca mancanti**
 serve solo a non aspettare il ciclo successivo.
 
 ### Season pack ed episodi singoli

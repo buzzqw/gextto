@@ -453,7 +453,10 @@ in [`API.md`](API.md) (`/api/ed2k/status`, `/api/ed2k/downloads`,
   known hash) the search is restarted and, if the interference continues,
   refused with `ErrSearchBusy` instead of returning the other client's files. A
   Kad search ends when the core reports `0xfffe` and the result count is
-  stable; a server search is read until the configured duration elapses.
+  stable; a server search ends once it has brought results and the list has not
+  grown for four polls (at least 6 s, or half of its duration for a short one),
+  and otherwise when the configured duration elapses. An empty answer always
+  waits in full, because its files may still be arriving.
 
 ### Gextto side
 

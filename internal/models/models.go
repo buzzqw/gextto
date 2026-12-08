@@ -723,6 +723,11 @@ type Release struct {
 	// saved with the download so the UI and the notifications can say so, and
 	// the normal upgrade replaces it when a copy within the profile appears.
 	LastResort bool `json:"last_resort,omitempty"`
+	// OutsideProfile marks a copy the manual missing search found but the
+	// profile refuses because the name declares neither the language nor a
+	// resolution the profile accepts. The panel lists it, marked, so the
+	// operator can decide; the automatic cycle never takes one.
+	OutsideProfile bool `json:"outside_profile,omitempty"`
 }
 
 // SeasonLast is the last season the release covers: SeasonEnd for a

@@ -142,6 +142,10 @@ type v2SourceRow struct {
 	Body       string
 	Key        string
 	LastResort bool
+	// OutsideProfile marks a copy the manual missing search found but the
+	// profile cannot confirm (the name declares no language). It is shown
+	// marked, and it is downloadable one by one.
+	OutsideProfile bool
 }
 
 type v2SourcesView struct {
@@ -150,6 +154,9 @@ type v2SourcesView struct {
 	Redirect    string
 	ShowEpisode bool
 	Results     []v2SourceRow
+	// OutsideProfile counts the rows the profile cannot confirm because the
+	// name declares no language. The panel says so under the table.
+	OutsideProfile int
 }
 
 // v2SourceRowFromRelease builds one table row from a release. The same row is
@@ -174,14 +181,15 @@ func v2SourceRowFromRelease(release *models.Release, origin string, season, epis
 		"items": []map[string]string{{"title": release.Title, "magnet": link, "source": release.Source, "ed2k_link": ed2kLink}},
 	})
 	row := v2SourceRow{
-		Title:      release.Title,
-		Source:     sourceLabel,
-		Origin:     origin,
-		Score:      release.Score,
-		SizeBytes:  release.SizeBytes,
-		Magnet:     uiMagnetURL(link),
-		Key:        v2SourceKey(keyLink, release.Title),
-		LastResort: release.LastResort,
+		Title:          release.Title,
+		Source:         sourceLabel,
+		Origin:         origin,
+		Score:          release.Score,
+		SizeBytes:      release.SizeBytes,
+		Magnet:         uiMagnetURL(link),
+		Key:            v2SourceKey(keyLink, release.Title),
+		LastResort:     release.LastResort,
+		OutsideProfile: release.OutsideProfile,
 	}
 	if season > 0 && episode > 0 {
 		row.Episode = fmt.Sprintf("S%02dE%02d", season, episode)

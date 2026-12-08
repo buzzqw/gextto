@@ -262,6 +262,66 @@ func lastResortEpisodeSources(results []episodeSource, cfg *Config, series *Seri
 	return kept
 }
 
+// displayedEpisodeSources is what the missing search lists for one gap: the
+// copies within the profile; when there are none, the last resorts (requested
+// language, resolution outside or unknown) and, after them, the copies whose
+// name declares no language, marked OutsideProfile. For an episode already in
+// the library (an upgrade search) only the copies that beat it are listed.
+func displayedEpisodeSources(sources, accepted []episodeSource, cfg *Config, series *SeriesConfig, inHand bool) []episodeSource {
+	if inHand || len(accepted) > 0 {
+		return accepted
+	}
+	listed := make([]episodeSource, 0, len(sources))
+	seen := make(map[string]struct{}, len(sources))
+	add := func(list []episodeSource) {
+		for _, result := range list {
+			key, ok := releaseDedupKey(&result.Release)
+			if !ok {
+				continue
+			}
+			key += ":" + result.Origin
+			if _, exists := seen[key]; exists {
+				continue
+			}
+			seen[key] = struct{}{}
+			listed = append(listed, result)
+		}
+	}
+	add(lastResortEpisodeSources(sources, cfg, series))
+	add(outsideProfileEpisodeSources(sources, cfg, series))
+	sortByScore(listed, func(result *episodeSource) int64 {
+		return cfg.ReleaseScore(&result.Release)
+	})
+	return listed
+}
+
+// outsideProfileEpisodeSources lists the copies the profile refuses only
+// because their name does not declare the language, or a resolution the profile
+// accepts. They are shown marked «fuori profilo» after every copy the profile
+// can confirm, so an eD2k answer is not thrown away as if the search had found
+// nothing. The automatic cycle never takes them.
+func outsideProfileEpisodeSources(results []episodeSource, cfg *Config, series *SeriesConfig) []episodeSource {
+	kept := make([]episodeSource, 0, len(results))
+	for _, result := range results {
+		if !cfg.ReleaseAllowed(&result.Release) {
+			continue
+		}
+		// A file of the season that is not a video (a .nfo, an image, an
+		// archive) answers the episode query by name only: it can never be an
+		// episode.
+		if strings.TrimSpace(result.Release.Ed2kLink) != "" && !isVideoExtension(result.Release.Title) {
+			continue
+		}
+		if !cfg.SeriesOutsideProfileAllowed(series, &result.Release.Quality, result.Release.Title) {
+			continue
+		}
+		result.Release.LastResort = false
+		result.Release.OutsideProfile = true
+		kept = append(kept, result)
+	}
+	return kept
+}
+
 // RedownloadEpisode is the "Riscarica" action: it moves the archived file to
 // the trash (so the disk check does not see it), deletes the episode row and
 // records an explicit forced gap, then starts a series search. The forced gap is what makes the episode eligible
@@ -1049,6 +1109,54 @@ func lastResortEpisodeResults(results []gh7EpisodeResult, cfg *Config, series Se
 	return kept
 }
 
+// outsideProfileEpisodeResults is the single-episode panel's counterpart of
+// outsideProfileEpisodeSources: the copies the profile refuses only because the
+// name declares no language, marked so the operator can take one.
+func outsideProfileEpisodeResults(results []gh7EpisodeResult, cfg *Config, series SeriesConfig) []gh7EpisodeResult {
+	kept := make([]gh7EpisodeResult, 0, len(results))
+	for _, result := range results {
+		if !cfg.ReleaseAllowed(&result.Release) {
+			continue
+		}
+		if strings.TrimSpace(result.Release.Ed2kLink) != "" && !isVideoExtension(result.Release.Title) {
+			continue
+		}
+		if !cfg.SeriesOutsideProfileAllowed(&series, &result.Release.Quality, result.Release.Title) {
+			continue
+		}
+		result.Release.LastResort = false
+		result.Release.OutsideProfile = true
+		result.Score = cfg.ReleaseScore(&result.Release)
+		kept = append(kept, result)
+	}
+	sort.SliceStable(kept, func(i, j int) bool { return kept[i].Score > kept[j].Score })
+	return kept
+}
+
+// displayedEpisodeResults is what the single-episode panel lists when nothing
+// within the profile answered: the last resorts first, then the copies that
+// declare no language, without duplicates and best first.
+func displayedEpisodeResults(results []gh7EpisodeResult, cfg *Config, series SeriesConfig) []gh7EpisodeResult {
+	listed := append([]gh7EpisodeResult(nil), lastResortEpisodeResults(results, cfg, series)...)
+	listed = append(listed, outsideProfileEpisodeResults(results, cfg, series)...)
+	seen := map[string]struct{}{}
+	kept := listed[:0]
+	for _, result := range listed {
+		key, ok := releaseDedupKey(&result.Release)
+		if !ok {
+			continue
+		}
+		key += ":" + result.Origin
+		if _, exists := seen[key]; exists {
+			continue
+		}
+		seen[key] = struct{}{}
+		kept = append(kept, result)
+	}
+	sort.SliceStable(kept, func(i, j int) bool { return kept[i].Score > kept[j].Score })
+	return kept
+}
+
 // searchStageContextKey carries the observer of a search's stages.
 type searchStageContextKey struct{}
 
@@ -1083,8 +1191,10 @@ func searchSeriesEpisodeSources(ctx context.Context, s *AppState, cfg *Config, s
 	}
 	if len(final) == 0 {
 		// The cycle takes such a copy as a last resort; the manual search must
-		// show it, marked, instead of pretending the episode has no source.
-		final = lastResortEpisodeResults(results, cfg, series)
+		// show it, marked, instead of pretending the episode has no source. A
+		// copy whose name declares no language is shown as well, marked «fuori
+		// profilo»: it is what the search really found.
+		final = displayedEpisodeResults(results, cfg, series)
 	}
 	return final
 }

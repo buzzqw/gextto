@@ -723,6 +723,16 @@ func (c *Client) Search(ctx context.Context, query string, options SearchOptions
 	return nil, ErrSearchBusy
 }
 
+// The early end of a server search: the result list must have brought
+// something and stay the same for ed2kStablePolls polls, and the search must
+// have run for at least ed2kStableAfter (or half of its own duration, for a
+// short one). Together they turn the configured duration into "until the
+// answers stop", with a floor that leaves the first burst time to arrive.
+const (
+	ed2kStablePolls = 4
+	ed2kStableAfter = 6 * time.Second
+)
+
 // searchAttempt starts one search and polls its results. It reports replaced
 // when the list shrinks or loses every hash it had, the signature of another
 // client starting a search in the meantime; on the first poll, when there is
@@ -741,6 +751,7 @@ func (c *Client) searchAttempt(ctx context.Context, query string, search Tag, op
 		return nil, false, fmt.Errorf("%w: %s", ErrSearchRefused, message)
 	}
 	deadline := time.Now().Add(options.Wait)
+	started := time.Now()
 	var results []SearchResult
 	seen := map[string]struct{}{}
 	stable := 0
@@ -779,6 +790,21 @@ func (c *Client) searchAttempt(ctx context.Context, query string, search Tag, op
 		}
 		if options.Type == SearchKad && stable >= 1 && c.kadSearchFinished(ctx) {
 			break
+		}
+		// A server search has no "finished" signal and is otherwise read until
+		// the configured duration elapses. Once it has brought results and the
+		// list has not grown for a few polls, the rest of the wait would only
+		// repeat them: stopping here keeps the next query of a season from
+		// waiting for nothing. An empty list still waits in full, because the
+		// files may take their time to arrive.
+		if options.Type != SearchKad && len(results) > 0 && stable >= ed2kStablePolls {
+			stableAfter := ed2kStableAfter
+			if limit := options.Wait / 2; limit < stableAfter {
+				stableAfter = limit
+			}
+			if time.Since(started) >= stableAfter {
+				break
+			}
 		}
 	}
 	_, _ = c.Request(ctx, Packet{Op: OpSearchStop})

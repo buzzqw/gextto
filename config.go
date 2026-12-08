@@ -2974,6 +2974,46 @@ func gapLastResortEnabled(c *Config) bool {
 	return !ok || strings.TrimSpace(value) == "" || settingIsTrue(value)
 }
 
+// languageUndeclared reports whether a release declares no audio language:
+// eD2k file names often carry only the release group, and "unknown" is what the
+// parser reports when no code appears.
+func languageUndeclared(quality *models.Quality) bool {
+	if quality == nil {
+		return true
+	}
+	if len(quality.Languages) > 0 {
+		for _, value := range quality.Languages {
+			code := normalizeLanguageCode(value)
+			if code != "" && code != "unknown" {
+				return false
+			}
+		}
+		return true
+	}
+	code := normalizeLanguageCode(quality.Language)
+	return code == "" || code == "unknown"
+}
+
+// SeriesOutsideProfileAllowed reports whether a copy the profile refuses differs
+// from it only in facts its name does not declare: an undeclared language, or a
+// resolution the profile does not accept. A declared different language, an
+// audio below the title minimum and an excluded title still keep it out. The
+// manual missing search lists such copies marked «fuori profilo»; the automatic
+// cycle never takes them (the last resort still requires the requested
+// language).
+func (c *Config) SeriesOutsideProfileAllowed(series *SeriesConfig, quality *models.Quality, title string) bool {
+	if series == nil || quality == nil || titleExcluded(series.Exclude, title) {
+		return false
+	}
+	if !AudioAllowed(quality, series.Audio, series.AudioChannels) {
+		return false
+	}
+	if languageUndeclared(quality) {
+		return true
+	}
+	return languageSubtitleAllowed(quality, series.Language, series.Subtitle)
+}
+
 // ReleaseAllowed reports whether a release passes every global filter.
 func (c *Config) ReleaseAllowed(release *models.Release) bool {
 	return c.AllReleaseDeniedReason(release) == ""

@@ -465,3 +465,37 @@ func TestGapBestPicksSkipCopiesNobodyShares(t *testing.T) {
 		t.Fatalf("unshared = %d, want every copy without seeders", unshared)
 	}
 }
+
+// TestGapBestPicksTakeAnOutsideProfileCopyOnlyWhenNothingElse: an
+// undeclared-language copy is queued for an episode only when the profile (and
+// the last resort) have nothing for it, and it never beats a copy the profile
+// can confirm.
+func TestGapBestPicksTakeAnOutsideProfileCopyOnlyWhenNothingElse(t *testing.T) {
+	outside := gapTestRelease("ep1 outside", strings.Repeat("7", 40), 4, 1, 900, 100, false)
+	outside.OutsideProfile = true
+	lastResort := gapTestRelease("ep1 last resort", strings.Repeat("8", 40), 4, 1, 100, 5, true)
+	inProfile := gapTestRelease("ep1 in profile", strings.Repeat("9", 40), 4, 1, 100, 5, false)
+
+	for _, test := range []struct {
+		name    string
+		results []gh2EpisodeResult
+		want    string
+	}{
+		{"outside loses to the last resort", []gh2EpisodeResult{
+			{Release: outside, Origin: episodeOriginED2K, Season: 4, Episode: 1},
+			{Release: lastResort, Origin: episodeOriginED2K, Season: 4, Episode: 1},
+		}, "ep1 last resort"},
+		{"outside loses to the profile", []gh2EpisodeResult{
+			{Release: outside, Origin: episodeOriginED2K, Season: 4, Episode: 1},
+			{Release: inProfile, Origin: episodeOriginED2K, Season: 4, Episode: 1},
+		}, "ep1 in profile"},
+		{"outside fills an episode with nothing else", []gh2EpisodeResult{
+			{Release: outside, Origin: episodeOriginED2K, Season: 4, Episode: 1},
+		}, "ep1 outside"},
+	} {
+		picks, _ := v2BestGapPicks(test.results, [][2]int64{{4, 1}}, false)
+		if len(picks) != 1 || picks[0].Result.Release.Title != test.want {
+			t.Fatalf("%s: picks = %+v, want %q", test.name, picks, test.want)
+		}
+	}
+}

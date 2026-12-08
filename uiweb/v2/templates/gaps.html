@@ -127,10 +127,11 @@
 {{if .Picks}}<div class="toolbar v2-gap-best">
   <form method="post" action="/series/gaps/download-best" hx-post="/series/gaps/download-best" hx-swap="none" hx-disabled-elt="find button[type=submit]">
     <input type="hidden" name="job" value="{{.JobID}}" />
-    {{if .Season}}<button class="btn sm primary" type="submit" {{trTitle "Aggiunge ai download la copia migliore trovata per ogni puntata, scelta tra quelle che qualcuno condivide: quando arriva prende il posto di quella in archivio. Una release che copre più puntate viene aggiunta una volta sola."}}>{{tr "Aggiungi le versioni migliori"}}</button>{{else}}<button class="btn sm primary" type="submit" {{trTitle "Aggiunge ai download la copia migliore di ogni puntata trovata: prima quelle che qualcuno condivide, poi il punteggio più alto, poi più seed. Una release che copre più puntate viene aggiunta una volta sola."}}>{{tr "Aggiungi le migliori puntate mancanti"}}</button>{{end}}
+    {{if .Season}}<button class="btn sm primary" type="submit" {{trTitle "Aggiunge ai download la copia migliore trovata per ogni puntata, scelta tra quelle che qualcuno condivide: quando arriva prende il posto di quella in archivio. Una release che copre più puntate viene aggiunta una volta sola."}}>{{tr "Aggiungi le versioni migliori"}}</button>{{else}}<button class="btn sm primary" type="submit" {{trTitle "Aggiunge ai download la copia migliore di ogni puntata trovata: prima quelle che qualcuno condivide, poi il punteggio più alto, poi più seed. Per una puntata senza niente nel profilo prende anche una copia «fuori profilo», con la lingua non dichiarata. Una release che copre più puntate viene aggiunta una volta sola."}}>{{tr "Aggiungi le migliori puntate mancanti"}}</button>{{end}}
   </form>
 </div>{{end}}
 {{if .Unshared}}<p class="hint"><span>{{tr "Release che nessuno condivide (0 seed secondo l'indicizzatore), escluse dall'aggiunta in blocco:"}}</span> {{.Unshared}}.</p>{{end}}
+{{if .Sources.OutsideProfile}}<p class="hint"><span>{{tr "Copie «fuori profilo»: il nome del file non dichiara la lingua, quindi il profilo non può confermarle. Puoi scaricarle una per una; la ricerca automatica non le prende."}}</span></p>{{end}}
 {{template "v2_sources_rows" .Sources}}
 <p class="hint"><span>{{tr "Nessun download automatico: scegli un risultato e premi «Scarica», oppure aggiungi in un colpo solo le copie migliori."}}</span></p>
 {{else if .Season}}<p class="muted">{{tr "Nessuna versione migliore di quelle che hai."}}</p>{{else}}<p class="muted">{{tr "Nessun risultato trovato."}}</p>{{end}}

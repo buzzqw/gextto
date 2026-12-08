@@ -516,7 +516,9 @@ The suite has 3,910 Go test functions, 199 Playwright tests and 112 Go benchmark
   material change in metadata.
 - **Gap fill on eD2k.** A series with 37 gaps across two seasons needed 2 season queries of
   about a minute each, returning 35 usable copies; one query per episode would have been 37
-  waits.
+  waits. On the live installation (8 December 2026, 20 gaps, two names searched on Kad and
+  the servers, 30 s configured) a season query takes **1 m 38 s**, 60 s of which is the search
+  of the localized title that brings nothing, and returns a copy of every episode.
 - **Upgrade decisions on the live library.** 0 of 1,861 archived episodes differ from a rescore
   or would re-download themselves. 259 feed releases replayed in a dry run took 1.46 s and
   would replace 2 episodes. `ffprobe` on a 1.9 GB file takes 274 ms cold, 81 ms warm.

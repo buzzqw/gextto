@@ -462,8 +462,11 @@ sono documentate in [`API.md`](API.md) (`/api/ed2k/status`,
   accorcia o non contiene più nessun hash già visto) la ricerca viene rifatta e,
   se il disturbo continua, rifiutata con `ErrSearchBusy` invece di restituire i
   file dell'altro client. Una ricerca Kad finisce quando il core riporta
-  `0xfffe` e il numero di risultati è stabile; una ricerca sui server viene
-  letta fino allo scadere della durata configurata.
+  `0xfffe` e il numero di risultati è stabile; una ricerca sui server finisce
+  quando ha portato dei risultati e la lista non è più cresciuta per quattro
+  giri di polling (almeno 6 s, o metà della sua durata se è breve), altrimenti
+  allo scadere della durata configurata. Una risposta vuota aspetta sempre
+  tutta la durata, perché i file possono ancora arrivare.
 
 ### Lato Gextto
 

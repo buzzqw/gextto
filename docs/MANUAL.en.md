@@ -567,10 +567,21 @@ the profile comes out. If that copy is on the blocklist it is not taken: the log
 says why it was blocked and, when the block expires, from which day it will be
 tried again; to try it sooner, remove it from the blocklist.
 
+When a search finds files whose name does not declare the language — common on
+eD2k, for example `Series.2x05.The.Episode.Title.WEB.x264-GROUP.mkv` with
+neither ITA nor ENG — the series profile cannot confirm them, but they are no
+longer thrown away: they appear in the table with the **outside profile** badge
+and are downloaded one by one with **Download**. **Add the best missing
+episodes** takes them only for the episodes with nothing within the profile, and
+the automatic search never takes them. The single-episode search lists them
+too. Files that declare a language other than the one requested stay out.
+
 You do not have to do it all by hand: in the automatic cycles Gextto searches
 for missing episodes on its own, first in the local archive and then online,
-and — if you enable it — asks eD2k once per season when torrents find nothing.
-**Search missing** only saves you waiting for the next cycle.
+and — if you enable it — asks eD2k once per season when torrents find nothing:
+the season search closes as soon as the results stop growing, instead of always
+waiting the whole configured duration. **Search missing** only saves you waiting
+for the next cycle.
 
 ### Season packs and single episodes
 

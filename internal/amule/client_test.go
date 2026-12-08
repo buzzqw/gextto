@@ -185,3 +185,43 @@ func TestSearchReportsTheContextWhileWaitingToRetry(t *testing.T) {
 		t.Fatalf("err = %v, want the context deadline", err)
 	}
 }
+
+// TestServerSearchEndsWhenTheResultsAreStable: a server search used to be read
+// until the configured duration even after the answers had stopped, so a season
+// of the missing search paid the full timeout for every name and network. It
+// now ends once the list has brought something and stopped growing; an empty
+// answer still waits in full, because its files may take their time.
+func TestServerSearchEndsWhenTheResultsAreStable(t *testing.T) {
+	core, err := amuletest.Start("secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer core.Close()
+	client := amule.New(amule.Config{Address: core.Address(), Password: "secret"})
+	defer client.Close()
+
+	core.SetResults([]amuletest.Result{
+		{Hash: "11111111111111111111111111111111", Name: "SurrealEstate.S02E01.mkv", Size: 10, Sources: 3},
+	}, "")
+	started := time.Now()
+	results, err := client.Search(context.Background(), "surrealestate s02", amule.SearchOptions{
+		Type: amule.SearchGlobal, Wait: 2 * time.Second, Poll: 10 * time.Millisecond,
+	})
+	if err != nil || len(results) != 1 {
+		t.Fatalf("results = %+v, %v", results, err)
+	}
+	if elapsed := time.Since(started); elapsed > 1500*time.Millisecond {
+		t.Fatalf("a stable answer took %s, want it closed as soon as the list stopped growing", elapsed)
+	}
+
+	core.SetResults(nil, "")
+	started = time.Now()
+	if results, err := client.Search(context.Background(), "surrealestate s02", amule.SearchOptions{
+		Type: amule.SearchGlobal, Wait: 400 * time.Millisecond, Poll: 10 * time.Millisecond,
+	}); err != nil || len(results) != 0 {
+		t.Fatalf("empty results = %+v, %v", results, err)
+	}
+	if elapsed := time.Since(started); elapsed < 350*time.Millisecond {
+		t.Fatalf("an empty answer came back after %s, want the full wait", elapsed)
+	}
+}
