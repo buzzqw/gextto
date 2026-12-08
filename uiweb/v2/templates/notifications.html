@@ -7,7 +7,7 @@
 {{end}}
 
 {{define "v2_notifications_panel"}}
-  <div class="panel">
+  <div class="panel" id="v2-notifications-panel">
     <div class="panel-head">
       <h3 {{trTitle "Ogni tentativo di invio, con i canali e l'esito: serve a capire se un avviso è partito, se è arrivato e quale canale ha fallito."}}>{{tr "Notifiche"}}</h3>
       <form method="post" action="/notifications/clear" hx-post="/notifications/clear">
@@ -15,9 +15,9 @@
       </form>
     </div>
     <div class="panel-body">
-      <p class="muted">{{tr "Nel registro"}}: {{.Total}} · <a href="/?view=health&amp;tab=notifiche&amp;outcome=sent">{{tr "inviate"}}: {{.Sent}}</a> · <a href="/?view=health&amp;tab=notifiche&amp;outcome=failed">{{tr "fallite"}}: {{.Failed}}</a> · <a href="/?view=health&amp;tab=notifiche&amp;outcome=suppressed">{{tr "non inviate"}}: {{.Suppressed}}</a></p>
+      <p class="muted">{{tr "Nel registro"}}: {{.Total}} · <a href="/?view=health&amp;tab=notifiche&amp;outcome=sent" hx-get="/?view=health&amp;tab=notifiche&amp;outcome=sent" hx-select="#v2-notifications-panel" hx-target="#v2-notifications-panel" hx-swap="outerHTML" hx-push-url="true">{{tr "inviate"}}: {{.Sent}}</a> · <a href="/?view=health&amp;tab=notifiche&amp;outcome=failed" hx-get="/?view=health&amp;tab=notifiche&amp;outcome=failed" hx-select="#v2-notifications-panel" hx-target="#v2-notifications-panel" hx-swap="outerHTML" hx-push-url="true">{{tr "fallite"}}: {{.Failed}}</a> · <a href="/?view=health&amp;tab=notifiche&amp;outcome=suppressed" hx-get="/?view=health&amp;tab=notifiche&amp;outcome=suppressed" hx-select="#v2-notifications-panel" hx-target="#v2-notifications-panel" hx-swap="outerHTML" hx-push-url="true">{{tr "non inviate"}}: {{.Suppressed}}</a></p>
 
-      <form method="get" action="/" class="form-grid">
+      <form method="get" action="/" class="form-grid" hx-get="/" hx-select="#v2-notifications-panel" hx-target="#v2-notifications-panel" hx-swap="outerHTML" hx-push-url="true">
         <input type="hidden" name="view" value="health" />
         <input type="hidden" name="tab" value="notifiche" />
         <label class="field"><span>{{tr "Esito"}}</span>

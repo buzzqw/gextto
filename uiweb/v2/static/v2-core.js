@@ -1319,22 +1319,83 @@
   // One slot per swap target: a page can have several polls running at once,
   // and a global slot let the first (unrelated) swap consume the focus of
   // another request before the panel that really replaced the control arrived.
+  // A control without an id is found again by its place among the focusable
+  // controls of the panel (same tag, same position), so a Cancel button of the
+  // jobs panel keeps the keyboard too.
   var focusByTarget = {};
+  var focusableSelector = "a[href], button, input, select, textarea, summary, [tabindex]";
+  function focusPlace(target, active) {
+    if (active.id) return { id: active.id };
+    var list = target.querySelectorAll(focusableSelector);
+    for (var i = 0; i < list.length; i++) {
+      if (list[i] === active) return { index: i, tag: active.tagName };
+    }
+    return null;
+  }
+  function focusFind(target, place) {
+    if (place.id) return document.getElementById(place.id);
+    var list = target.querySelectorAll(focusableSelector);
+    var found = list[place.index];
+    return found && found.tagName === place.tag ? found : null;
+  }
   document.addEventListener("htmx:beforeRequest", function (event) {
     var detail = event.detail || {};
     var target = detail.target;
     var active = document.activeElement;
-    if (!target || !target.id || !active || !active.id || !target.contains(active)) return;
-    focusByTarget[target.id] = active.id;
+    if (!target || !target.id || !active || active === document.body || !target.contains(active)) return;
+    var place = focusPlace(target, active);
+    if (place) focusByTarget[target.id] = place;
   });
   document.addEventListener("htmx:afterSwap", function (event) {
     var target = (event.detail || {}).target;
     if (!target || !target.id) return;
-    var id = focusByTarget[target.id];
-    if (!id) return;
+    var place = focusByTarget[target.id];
+    if (!place) return;
     delete focusByTarget[target.id];
-    var next = document.getElementById(id);
+    // An outerHTML swap leaves the old node detached: read the new one.
+    var panel = document.getElementById(target.id);
+    if (!panel) return;
+    // The focus moved on by itself (the user went elsewhere): leave it.
+    var active = document.activeElement;
+    if (active && active !== document.body && document.contains(active)) return;
+    var next = focusFind(panel, place);
     if (next && !next.disabled) { try { next.focus(); } catch (error) { /* ignore */ } }
+  });
+
+  // An automatic refresh must not pull a control from under the user: while a
+  // button is pressed inside the panel (the click would land on a detached
+  // node and be lost), while a field of it is being edited, or while one of its
+  // menus is open, this refresh is skipped and the next one brings the data.
+  var pressedNode = null;
+  document.addEventListener("pointerdown", function (event) { pressedNode = event.target; }, true);
+  function releasePress() {
+    // Let the click that follows pointerup reach the control first.
+    window.setTimeout(function () { pressedNode = null; }, 0);
+  }
+  document.addEventListener("pointerup", releasePress, true);
+  document.addEventListener("pointercancel", releasePress, true);
+  function isAutomaticRefresh(detail) {
+    var config = detail.requestConfig || {};
+    var trig = config.triggeringEvent;
+    var elt = config.elt || detail.elt;
+    if (!elt || !elt.hasAttribute || !elt.hasAttribute("data-v2-poll")) return false;
+    return !trig || trig.type === "hx:poll:trigger" || trig.type === "v2wake";
+  }
+  function userIsWorkingIn(target) {
+    if (pressedNode && target.contains(pressedNode)) return true;
+    var active = document.activeElement;
+    if (active && target.contains(active) && active.matches &&
+        active.matches("input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]), select, textarea")) {
+      return true;
+    }
+    return !!target.querySelector("details[data-v2-menu][open]");
+  }
+  window.gexttoRefreshWouldInterrupt = userIsWorkingIn;
+  document.addEventListener("htmx:beforeSwap", function (event) {
+    var detail = event.detail || {};
+    var target = detail.target;
+    if (!target || target.id === "v2-logs-view" || !isAutomaticRefresh(detail)) return;
+    if (userIsWorkingIn(target)) detail.shouldSwap = false;
   });
 
   // ------------------------------------------------------------- menus --

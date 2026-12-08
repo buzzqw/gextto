@@ -75,3 +75,49 @@ test.describe("operazioni in background su un telefono", () => {
     }
   });
 });
+
+// The jobs panel refreshes itself every few seconds. Its Cancel buttons have
+// no id: the keyboard must stay on the same button across the refresh, and a
+// refresh that arrives while the button is pressed must not take it away.
+const polledJobsPanel = (state: string) =>
+  jobsPanel(state, true).replace('<div class="panel" id="v2-jobs-panel">',
+    '<div class="panel" id="v2-jobs-panel" data-v2-poll hx-get="/partial/jobs" hx-trigger="v2wake" hx-target="this" hx-swap="outerHTML">');
+
+test("l'aggiornamento automatico non toglie il focus né il click al pulsante Annulla", async ({ page }) => {
+  let state = "in corso";
+  let served = 0;
+  await page.route("**/partial/jobs", async (route) => {
+    served++;
+    await route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: polledJobsPanel(state) });
+  });
+  await page.goto("/?view=maintenance");
+  await insertJobsPanel(page, polledJobsPanel(state));
+  const wake = () => page.evaluate(() => {
+    const panel = document.querySelector("#v2-jobs-panel");
+    (window as unknown as { htmx: { trigger(node: Element, name: string): void } }).htmx.trigger(panel!, "v2wake");
+  });
+
+  // Keyboard: the button keeps the focus after the panel is replaced.
+  await page.locator("#v2-jobs-panel button").focus();
+  state = "al 50%";
+  await wake();
+  await expect(page.locator("#v2-jobs-panel")).toContainText("al 50%");
+  await expect(page.locator("#v2-jobs-panel button")).toBeFocused();
+
+  // Mouse: while the button is pressed the refresh is skipped.
+  const box = (await page.locator("#v2-jobs-panel button").boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  state = "al 75%";
+  const before = served;
+  await wake();
+  await expect.poll(() => served).toBeGreaterThan(before);
+  await page.waitForTimeout(200);
+  await expect(page.locator("#v2-jobs-panel")).toContainText("al 50%");
+  // Release away from the button, so no cancel is sent.
+  await page.mouse.move(2, 2);
+  await page.mouse.up();
+  // The next refresh brings the data again.
+  await wake();
+  await expect(page.locator("#v2-jobs-panel")).toContainText("al 75%");
+});

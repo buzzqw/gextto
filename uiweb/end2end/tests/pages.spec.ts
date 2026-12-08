@@ -782,3 +782,20 @@ test("la tabella degli episodi non spinge le azioni fuori dal pannello", async (
   expect(geometry.sourcesButtonsOnOneLine).toBe(true);
   expect(geometry.sourcesScrolls).toBeLessThanOrEqual(1);
 });
+
+test("il filtro delle notifiche cambia l'elenco senza ricaricare la pagina", async ({ page }) => {
+  await page.goto("/?view=health&tab=notifiche");
+  const panel = page.locator("#v2-notifications-panel");
+  await expect(panel).toBeVisible();
+  // A full reload would lose this marker.
+  await page.evaluate(() => { (window as unknown as { keptAcross: boolean }).keptAcross = true; });
+  await panel.locator('select[name="outcome"]').selectOption("failed");
+  const filter = panel.locator('button[type="submit"]', { hasText: "Filtra" });
+  await filter.focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/outcome=failed/);
+  await expect(panel.locator('select[name="outcome"]')).toHaveValue("failed");
+  expect(await page.evaluate(() => (window as unknown as { keptAcross?: boolean }).keptAcross)).toBe(true);
+  // The keyboard stays on the button it pressed.
+  await expect(panel.locator('button[type="submit"]', { hasText: "Filtra" })).toBeFocused();
+});
