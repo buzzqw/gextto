@@ -25,6 +25,7 @@ the other hand, apply to both.
 
 ## 8 December 2026
 - **Removing a torrent from the temporary folder no longer leaves its files there.** In the *Remove torrent* dialog the first choice is now **Move to the download folder — remove from sharing**: it moves the files into the user's download folder and then takes the torrent out of the session. **Torrent only** remains for leaving the files where they are. If the move fails, the files go back to where they were and the torrent stays active. **What you have to do:** nothing.
+- **The seasons label on the series page now explains what turning a season off does.** A tooltip says that a disabled season is no longer searched for, receives no better versions and disappears from the episode list, while files already archived stay on disk; turning it back on makes it visible again and resumes the search. **What you have to do:** nothing.
 
 ## 6 December 2026
 - **gx-torrent: the magnet copied is a link that works for v2 torrents too.** The page's «Magnet link» button and the `magnet_uri` field of the qBittorrent-compatible API always rebuilt a `btih` link from the first 20 bytes of the identity: for a v2-only torrent those bytes are the truncated form used on the wire and the link named no torrent. Now a v2-only torrent carries `btmh` with the full digest, a hybrid carries both topics (v1 first) and a v1 torrent stays `btih`. **What you need to do:** nothing.

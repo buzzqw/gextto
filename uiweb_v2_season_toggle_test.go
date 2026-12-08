@@ -69,6 +69,9 @@ func TestV2SeriesSeasonChipTogglesBothWays(t *testing.T) {
 		if code != http.StatusOK {
 			t.Fatalf("series page -> %d", code)
 		}
+		if !strings.Contains(page, "Spegni una stagione per smettere di cercarla") {
+			t.Fatal("the season chips lost their explanatory tooltip")
+		}
 		fields := v2SeasonChipForm(t, page, 2)
 		if !strings.Contains(fields.Get("body"), `"enabled":`+want) || strings.Contains(fields.Get("body"), `"ignored"`) {
 			t.Fatalf("the season chip carries the wrong body: %q", fields.Get("body"))

@@ -45,7 +45,7 @@
            {{if .Cast}}<p class="muted series-cast"><small><span>{{tr "Cast:"}}</span> {{range $index, $person := .Cast}}{{if $index}}, {{end}}{{if $person.URL}}<a href="{{$person.URL}}" target="_blank" rel="noopener">{{tr $person.Name}}</a>{{else}}{{tr $person.Name}}{{end}}{{if $person.Character}} ({{$person.Character}}){{end}}{{end}}</small></p>{{end}}
            {{if .SeasonButtons}}
            <div class="season-toggles">
-             <span class="muted"><small>{{tr "Stagioni (clicca per attivare/disattivare):"}}</small></span>
+             <span class="muted" {{trTitle "Spegni una stagione per smettere di cercarla: Gextto non ne cerca più le puntate mancanti né versioni migliori, e la stagione non compare nell'elenco delle puntate. I file già archiviati restano sul disco. Riaccendendola torna visibile e la ricerca riparte."}}><small>{{tr "Stagioni (clicca per attivare/disattivare):"}}</small></span>
              {{range .SeasonButtons}}
              <form method="post" action="/section/action" hx-post="/section/action" hx-swap="none" class="inline">
                <input type="hidden" name="redirect" value="/?view=series&amp;series={{$.PathName}}" />

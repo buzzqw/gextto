@@ -4026,6 +4026,7 @@ eng:
   "spostamento non riuscito": "move failed"
   "Spostamento nella cartella download in corso...": "Moving to the download folder..."
   "Stagioni (clicca per attivare/disattivare):": "Seasons (click to toggle):"
+  "Spegni una stagione per smettere di cercarla: Gextto non ne cerca più le puntate mancanti né versioni migliori, e la stagione non compare nell'elenco delle puntate. I file già archiviati restano sul disco. Riaccendendola torna visibile e la ricerca riparte.": "Turn a season off to stop looking for it: Gextto no longer searches for its missing episodes or better versions, and the season disappears from the episode list. Files already archived stay on disk. Turn it back on to show it again and resume the search."
   "Stato del servizio": "Service status"
   "Successiva ›": "Next ›"
   "Svuota cestino": "Empty trash"

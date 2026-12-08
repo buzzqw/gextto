@@ -26,6 +26,7 @@ correzioni al motore valgono invece per entrambi.
 
 ## 8 dicembre 2026
 - **Rimuovere un torrent dalla cartella temporanea non lascia più i file lì.** Nel dialog «Rimuovi torrent» la prima scelta è ora **Sposta in trasferimento — rimuovi dalla condivisione**: porta i file nella cartella download dell'utente e poi toglie il torrent dalla sessione. **Solo torrent** resta per chi vuole lasciare i file dove sono. Se lo spostamento non riesce, i file tornano nella cartella di partenza e il torrent resta attivo. **Cosa devi fare:** niente.
+- **La scritta delle stagioni nella scheda serie ora spiega cosa cambia a spegnerle.** Un tooltip dice che una stagione spenta non viene più cercata, non riceve versioni migliori e sparisce dall'elenco delle puntate, mentre i file già archiviati restano sul disco; riaccendendola torna visibile e la ricerca riparte. **Cosa devi fare:** niente.
 
 ## 6 dicembre 2026
 - **gx-torrent: il magnet copiato è un link che funziona anche per i torrent v2.** Il pulsante «Magnet link» della pagina e il campo `magnet_uri` dell'API compatibile con qBittorrent ricostruivano sempre un link `btih` dai primi 20 byte dell'identità: per un torrent v2-only quei byte sono la forma troncata usata sulla rete e il link non nominava nessun torrent. Ora un torrent v2-only porta `btmh` con il digest completo, un ibrido porta entrambi i topic (v1 per primo) e un torrent v1 resta `btih`. **Cosa devi fare:** niente.
