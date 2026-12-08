@@ -12,6 +12,7 @@ import (
 	"html/template"
 	"net/http"
 	"net/url"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -146,6 +147,20 @@ type v2SourceRow struct {
 	// profile cannot confirm (the name declares no language). It is shown
 	// marked, and it is downloadable one by one.
 	OutsideProfile bool
+	// Season and EpisodeNumber order the copies of a whole-series search: one
+	// episode can answer with several copies, and the panel groups them.
+	Season        int64
+	EpisodeNumber int64
+}
+
+// v2SourceGroup is the copies of one episode of a whole-series search: the best
+// one is a normal row, the others open under it. A season query can answer with
+// several copies per gap, and the operator manages one episode at a time.
+type v2SourceGroup struct {
+	Label   string
+	Best    v2SourceRow
+	Others  []v2SourceRow
+	Outside int
 }
 
 type v2SourcesView struct {
@@ -154,6 +169,12 @@ type v2SourcesView struct {
 	Redirect    string
 	ShowEpisode bool
 	Results     []v2SourceRow
+	// Groups is the same list grouped by episode, filled when every row names
+	// one (the missing search). The table shows the best copy of each episode
+	// and opens the others under it.
+	Groups []v2SourceGroup
+	// CopiesURL is where the table asks for the other copies of one episode.
+	CopiesURL string
 	// OutsideProfile counts the rows the profile cannot confirm because the
 	// name declares no language. The panel says so under the table.
 	OutsideProfile int
@@ -190,6 +211,8 @@ func v2SourceRowFromRelease(release *models.Release, origin string, season, epis
 		Key:            v2SourceKey(keyLink, release.Title),
 		LastResort:     release.LastResort,
 		OutsideProfile: release.OutsideProfile,
+		Season:         season,
+		EpisodeNumber:  episode,
 	}
 	if season > 0 && episode > 0 {
 		row.Episode = fmt.Sprintf("S%02dE%02d", season, episode)
@@ -246,6 +269,42 @@ func v2EpisodeResultsView(s *AppState, series, season, episode string) v2Sources
 	}
 	view.Results = v2SourceRowsFrom(payload.Results)
 	return view
+}
+
+// v2SourceGroups lists the copies of a whole-series search episode by episode:
+// the best copy of each episode first, the others under it, in season and
+// episode order. It returns nil unless every row names its episode, so the
+// tables that have no episodes keep their flat shape.
+func v2SourceGroups(rows []v2SourceRow) []v2SourceGroup {
+	groups := make([]v2SourceGroup, 0, len(rows))
+	index := map[string]int{}
+	for _, row := range rows {
+		if row.Season < 1 || row.EpisodeNumber < 1 {
+			return nil
+		}
+		key := fmt.Sprintf("%d:%d", row.Season, row.EpisodeNumber)
+		position, seen := index[key]
+		if !seen {
+			index[key] = len(groups)
+			groups = append(groups, v2SourceGroup{Label: row.Episode, Best: row})
+			continue
+		}
+		groups[position].Others = append(groups[position].Others, row)
+	}
+	for position := range groups {
+		for _, other := range groups[position].Others {
+			if other.OutsideProfile {
+				groups[position].Outside++
+			}
+		}
+	}
+	sort.SliceStable(groups, func(i, j int) bool {
+		if groups[i].Best.Season != groups[j].Best.Season {
+			return groups[i].Best.Season < groups[j].Best.Season
+		}
+		return groups[i].Best.EpisodeNumber < groups[j].Best.EpisodeNumber
+	})
+	return groups
 }
 
 // v2SourceKey returns a stable identity for a release so the same release

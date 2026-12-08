@@ -173,8 +173,12 @@ type v2GapSearchResult struct {
 	Pending      []v2GapSearchUnit
 	PendingCount int
 	Live         []v2SourceRow
-	LiveRev      int64
-	LiveChanged  bool
+	// Groups is Live grouped by episode for the table.
+	Groups []v2SourceGroup
+	// CopiesURL is where the table asks for the other copies of one episode.
+	CopiesURL   string
+	LiveRev     int64
+	LiveChanged bool
 	// Stopped marks a search the operator cancelled: the results it had already
 	// found stay on the page, without the bulk action they cannot justify.
 	Stopped bool
@@ -288,6 +292,7 @@ func v2GapSearchResultFromOutcome(outcome missingSearchOutcome, redirect, series
 		view.Sources.Results = append(view.Sources.Results, row)
 	}
 	view.Results = len(view.Sources.Results)
+	view.Sources.Groups = v2SourceGroups(view.Sources.Results)
 	view.picks, view.Unshared = v2BestGapPicks(outcome.Results, outcome.Gaps, outcome.UpgradeSeason > 0)
 	view.Picks = len(view.picks)
 	return view
@@ -605,6 +610,7 @@ func V2SeriesGapsSearch(w http.ResponseWriter, r *http.Request, s *AppState) {
 			}
 			view.Running = true
 			view.JobID = job.ID
+			view.CopiesURL = v2GapCopiesURL(job.ID, filter, slot)
 			view.Queued = current.State == JobQueued
 			if current.State == JobRunning {
 				if progress, ok := current.Result.(v2GapSearchProgress); ok {
@@ -624,6 +630,7 @@ func v2GapSearchApplyLive(view *v2GapSearchResult, progress v2GapSearchProgress)
 	view.Pending = progress.Pending
 	view.PendingCount = len(progress.Pending)
 	view.Live = progress.Results
+	view.Groups = v2SourceGroups(progress.Results)
 	view.LiveRev = progress.Revision
 }
 
@@ -648,6 +655,7 @@ func v2GapSearchStatusView(r *http.Request, s *AppState) v2GapSearchResult {
 		view.Running = true
 		view.Queued = job.State == JobQueued
 		view.JobID = job.ID
+		view.CopiesURL = v2GapCopiesURL(job.ID, filter, slot)
 		if progress, ok := job.Result.(v2GapSearchProgress); ok {
 			view.Progress = progress
 			v2GapSearchApplyLive(&view, progress)
@@ -664,6 +672,8 @@ func v2GapSearchStatusView(r *http.Request, s *AppState) v2GapSearchResult {
 			view.Slot = slot
 			// The bulk button needs the job to read the chosen releases.
 			view.JobID = job.ID
+			view.CopiesURL = v2GapCopiesURL(job.ID, filter, slot)
+			view.Sources.CopiesURL = view.CopiesURL
 			// The redirect was decided when the job started: the Missing
 			// tab comes back to the tab, the series page to the series.
 			view.Running = false
@@ -681,6 +691,8 @@ func v2GapSearchStatusView(r *http.Request, s *AppState) v2GapSearchResult {
 			view.Filter = filter
 			view.Slot = slot
 			view.JobID = job.ID
+			view.CopiesURL = v2GapCopiesURL(job.ID, filter, slot)
+			view.Sources.CopiesURL = view.CopiesURL
 			view.Running = false
 			view.Stopped = true
 			view.picks, view.Picks = nil, 0
@@ -692,6 +704,16 @@ func v2GapSearchStatusView(r *http.Request, s *AppState) v2GapSearchResult {
 		view.Error = "Ricerca annullata."
 	}
 	return view
+}
+
+// v2GapCopiesURL is where the results table asks for the other copies of one
+// episode: the table adds the season and the episode, the endpoint reads them.
+func v2GapCopiesURL(jobID, filter, slot string) string {
+	query := url.Values{}
+	query.Set("job", jobID)
+	query.Set("filter", filter)
+	query.Set("slot", slot)
+	return "/series/gaps/search/copies?" + query.Encode()
 }
 
 // V2SeriesGapsSearchStatus is GET /series/gaps/search/status: it renders the
@@ -715,6 +737,43 @@ func V2SeriesGapsSearchCancel(w http.ResponseWriter, r *http.Request, s *AppStat
 		s.jobs.Cancel(id)
 	}
 	v2Render(w, http.StatusOK, "v2_gap_search_result", v2GapSearchStatusView(r, s), s)
+}
+
+// v2GapCopiesView is the list of the other copies of one episode.
+type v2GapCopiesView struct {
+	Rows     []v2SourceRow
+	Redirect string
+	Missing  bool
+}
+
+// V2SeriesGapsSearchCopies is GET /series/gaps/search/copies: the other copies
+// of one episode, opened on demand under the row of the best one. A season
+// query can answer with dozens of copies per gap, and sending them with every
+// poll of the panel made the page megabytes wide.
+func V2SeriesGapsSearchCopies(w http.ResponseWriter, r *http.Request, s *AppState) {
+	view := v2GapCopiesView{Redirect: v2GapSearchRedirect(strings.TrimSpace(r.FormValue("filter")))}
+	if redirect := strings.TrimSpace(r.FormValue("redirect")); redirect != "" {
+		view.Redirect = redirect
+	}
+	season, _ := strconv.ParseInt(strings.TrimSpace(r.FormValue("season")), 10, 64)
+	episode, _ := strconv.ParseInt(strings.TrimSpace(r.FormValue("episode")), 10, 64)
+	rows := []v2SourceRow{}
+	if job, ok := s.jobs.Get(strings.TrimSpace(r.FormValue("job"))); ok {
+		switch current := job.Result.(type) {
+		case v2GapSearchProgress:
+			rows = current.Results
+		case v2GapSearchResult:
+			rows = current.Sources.Results
+		}
+	}
+	for _, group := range v2SourceGroups(rows) {
+		if group.Best.Season == season && group.Best.EpisodeNumber == episode {
+			view.Rows = group.Others
+			break
+		}
+	}
+	view.Missing = len(view.Rows) == 0
+	v2Render(w, http.StatusOK, "v2_gap_copies", view, s)
 }
 
 // v2GapDownloadBestResult is the answer of the bulk action: a toast, because

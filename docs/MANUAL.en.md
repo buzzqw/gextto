@@ -571,7 +571,9 @@ When a search finds files whose name does not declare the language — common on
 eD2k, for example `Series.2x05.The.Episode.Title.WEB.x264-GROUP.mkv` with
 neither ITA nor ENG — the series profile cannot confirm them, but they are no
 longer thrown away: they appear in the table with the **outside profile** badge
-and are downloaded one by one with **Download**. **Add the best missing
+and are downloaded one by one with **Download**. The results are grouped by
+episode: one row with the best copy and the others behind **N other copies**,
+which open only when you ask for them. **Add the best missing
 episodes** takes them only for the episodes with nothing within the profile, and
 the automatic search never takes them. The single-episode search lists them
 too. Files that declare a language other than the one requested stay out.

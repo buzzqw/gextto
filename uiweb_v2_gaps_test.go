@@ -499,3 +499,78 @@ func TestGapBestPicksTakeAnOutsideProfileCopyOnlyWhenNothingElse(t *testing.T) {
 		}
 	}
 }
+
+// TestSourceGroupsOneRowPerEpisode: a season query can answer with dozens of
+// copies per episode. The table shows the best copy of each episode, in season
+// and episode order, and keeps the others under it.
+func TestSourceGroupsOneRowPerEpisode(t *testing.T) {
+	row := func(title, episode string, season, number, score int64, outside bool) v2SourceRow {
+		return v2SourceRow{Title: title, Episode: episode, Season: season, EpisodeNumber: number,
+			Score: score, OutsideProfile: outside}
+	}
+	groups := v2SourceGroups([]v2SourceRow{
+		row("S02E01 best", "S02E01", 2, 1, 900, false),
+		row("S01E02 only", "S01E02", 1, 2, 500, true),
+		row("S01E01 best", "S01E01", 1, 1, 800, true),
+		row("S01E01 second", "S01E01", 1, 1, 700, true),
+		row("S02E01 second", "S02E01", 2, 1, 400, true),
+	})
+	if len(groups) != 3 {
+		t.Fatalf("groups = %d, want one per episode: %+v", len(groups), groups)
+	}
+	labels := []string{groups[0].Label, groups[1].Label, groups[2].Label}
+	if labels[0] != "S01E01" || labels[1] != "S01E02" || labels[2] != "S02E01" {
+		t.Fatalf("order = %v, want the episodes in season order", labels)
+	}
+	if groups[0].Best.Title != "S01E01 best" || len(groups[0].Others) != 1 || groups[0].Outside != 1 {
+		t.Fatalf("first group = %+v, want its best copy, one other, and the other counted outside the profile", groups[0])
+	}
+	if len(groups[1].Others) != 0 || groups[1].Outside != 0 {
+		t.Fatalf("second group = %+v, want a single copy and nothing hidden", groups[1])
+	}
+	if got := v2SourceGroups([]v2SourceRow{{Title: "no episode", Score: 1}}); got != nil {
+		t.Fatalf("rows without an episode stay in the flat table, got %+v", got)
+	}
+}
+
+// TestGapCopiesRouteOpensTheOtherCopies is the answer of the «N altre copie»
+// disclosure: it lists the copies of that episode only, without its best one.
+func TestGapCopiesRouteOpensTheOtherCopies(t *testing.T) {
+	state := newCycleState(t)
+	t.Cleanup(state.jobs.Close)
+	server := httptest.NewServer(Router(state))
+	t.Cleanup(server.Close)
+
+	search, created := state.jobs.Create("missing-search", "missing-search:show")
+	if !created {
+		t.Fatal("search job not created")
+	}
+	rows := []v2SourceRow{
+		{Title: "S02E03 best", Episode: "S02E03", Season: 2, EpisodeNumber: 3, Score: 900},
+		{Title: "S02E03 other", Episode: "S02E03", Season: 2, EpisodeNumber: 3, Score: 500},
+		{Title: "S02E04 best", Episode: "S02E04", Season: 2, EpisodeNumber: 4, Score: 800},
+	}
+	if err := state.jobs.Start(search.ID, func(ctx context.Context, id string) {
+		state.jobs.SetResult(id, v2GapSearchProgress{Results: rows})
+	}); err != nil {
+		t.Fatalf("start search: %v", err)
+	}
+	waitJobState(t, state.jobs, search.ID, JobSucceeded)
+
+	code, body := v2Request(t, server, http.MethodGet, "/series/gaps/search/copies?job="+url.QueryEscape(search.ID)+
+		"&season=2&episode=3&redirect="+url.QueryEscape("/?view=series&series=Show"), nil)
+	if code != http.StatusOK {
+		t.Fatalf("copies -> %d: %s", code, body)
+	}
+	if !strings.Contains(body, "S02E03 other") || strings.Contains(body, "S02E03 best") || strings.Contains(body, "S02E04") {
+		t.Fatalf("the list must carry the other copies of that episode only:\n%s", body)
+	}
+	if !strings.Contains(body, `class="v2-sources-alt-list"`) {
+		t.Fatalf("the copies are not the expected list:\n%s", body)
+	}
+
+	code, body = v2Request(t, server, http.MethodGet, "/series/gaps/search/copies?job=missing&season=2&episode=3", nil)
+	if code != http.StatusOK || !strings.Contains(body, "Copie non più disponibili") {
+		t.Fatalf("an expired search must say so -> %d: %s", code, body)
+	}
+}

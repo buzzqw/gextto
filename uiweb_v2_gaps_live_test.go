@@ -217,3 +217,49 @@ func TestGapSearchStoppedKeepsTheResults(t *testing.T) {
 		t.Fatalf("the bulk action must not be offered on a partial result:\n%s", body)
 	}
 }
+
+// TestGapResultsTableGroupsTheCopiesOfAnEpisode: the missing search answers with
+// dozens of copies per episode, so the table shows the best one and keeps the
+// others behind «N altre copie», asked for only when the operator opens them.
+func TestGapResultsTableGroupsTheCopiesOfAnEpisode(t *testing.T) {
+	rows := []v2SourceRow{
+		{Title: "Show.S01E01.1080p.ITA", Episode: "S01E01", Season: 1, EpisodeNumber: 1, Score: 900, Body: `{"items":[{"title":"Show.S01E01.1080p.ITA"}]}`},
+		{Title: "Show.S01E01.WEB.x264-GRP", Episode: "S01E01", Season: 1, EpisodeNumber: 1, Score: 500, OutsideProfile: true, Body: `{"items":[{"title":"Show.S01E01.WEB.x264-GRP"}]}`},
+		{Title: "Show.S01E02.1080p.ITA", Episode: "S01E02", Season: 1, EpisodeNumber: 2, Score: 800, Body: `{"items":[{"title":"Show.S01E02.1080p.ITA"}]}`},
+	}
+	view := v2GapSearchResult{
+		JobID:    "job-9",
+		Episodes: 2,
+		Results:  3,
+		Sources: v2SourcesView{
+			Redirect:       "/?view=series&series=Show",
+			ShowEpisode:    true,
+			CopiesURL:      "/series/gaps/search/copies?job=job-9&filter=&slot=3",
+			Results:        rows,
+			Groups:         v2SourceGroups(rows),
+			OutsideProfile: 1,
+		},
+	}
+	var buffer bytes.Buffer
+	if err := v2Templates.ExecuteTemplate(&buffer, "v2_gap_search_final", view); err != nil {
+		t.Fatalf("render: %v", err)
+	}
+	body := buffer.String()
+	for _, want := range []string{
+		"Show.S01E01.1080p.ITA",
+		"Show.S01E02.1080p.ITA",
+		"1 altra copia",
+		"1 fuori profilo",
+		`hx-get="/series/gaps/search/copies?job=job-9&amp;filter=&amp;slot=3&amp;season=1&amp;episode=1&amp;`,
+		`class="v2-sources-details"`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("missing %q in:\n%s", want, body)
+		}
+	}
+	// The other copy is fetched on demand: it must not be in the page, or a
+	// search with a thousand copies would be megabytes of HTML.
+	if strings.Contains(body, "Show.S01E01.WEB.x264-GRP") {
+		t.Fatalf("the other copies are in the page instead of behind the disclosure:\n%s", body)
+	}
+}

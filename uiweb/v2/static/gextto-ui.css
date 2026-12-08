@@ -1135,6 +1135,18 @@ label.field > span, .field > span, .field-label { color: var(--muted); font-size
 .sources-table .sources-actions { width: 268px; }
 .sources-table td.sources-actions { min-width: 0; white-space: normal; }
 .sources-table .row-actions { min-width: 0; flex-wrap: wrap; white-space: normal; gap: 4px; }
+/* A season query answers with several copies per episode: the table shows the
+   best copy of each episode and opens the others under it, on demand. */
+.sources-table tr.v2-sources-more > td { padding: 0 10px 10px; border-top: 0; }
+.v2-sources-details > summary { cursor: pointer; color: var(--muted); font-size: 0.82rem; padding: 2px 0; }
+.v2-sources-details > summary:hover { color: var(--text); }
+.v2-sources-alt-list { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 8px; }
+.v2-sources-alt-list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; }
+.v2-sources-alt-title { flex: 1 1 320px; min-width: 0; overflow-wrap: anywhere; }
+.v2-sources-alt-list .row-actions { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+@media (max-width: 640px) {
+  .v2-sources-alt-title { flex-basis: 100%; }
+}
 @media (max-width: 640px) {
   .sources-table .sources-source,
   .sources-table .sources-score,
