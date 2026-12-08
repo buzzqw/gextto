@@ -131,11 +131,12 @@ installa come app (PWA), e un client da terminale copre le stesse operazioni via
 
 La finestra di aggiunta raccoglie le scelte che contano: titolo e anno, ID
 TMDB/TVDB, profilo di qualità, stagioni, alias, cartella della libreria ed
-esclusioni extra.
+esclusioni extra. Un film può partire dalla ricerca su TMDB: scegli il
+risultato giusto e titolo, anno e ID TMDB vengono compilati da soli.
 
 <p align="center"><img src="docs/screenshots/it/demo-library.gif" alt="Aggiungere una serie e un film: profilo di qualità, stagioni e cartella della libreria" width="800"></p>
 
-*Aggiungere una serie e un film, con il profilo di qualità e la cartella della libreria, in meno di mezzo minuto.*
+*Aggiungere una serie, poi cercare un film su TMDB e scegliere il profilo di qualità, in meno di mezzo minuto.*
 
 ## Installa su Linux
 

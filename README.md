@@ -130,11 +130,13 @@ as an app (PWA), and a terminal client covers the same work over SSH.
 ### Adding a series or a movie
 
 The add dialog gathers the choices that matter: title and year, TMDB/TVDB id,
-quality profile, seasons, aliases, library folder and extra exclusions.
+quality profile, seasons, aliases, library folder and extra exclusions. A movie
+can start from a TMDB search: pick the right result and the title, year and
+TMDB id are filled in for you.
 
 <p align="center"><img src="docs/screenshots/en/demo-library.gif" alt="Adding a TV series and a movie: quality profile, seasons and library folder" width="800"></p>
 
-*Adding a series and a movie, with the quality profile and the library folder, in under half a minute.*
+*Adding a series, then searching a movie on TMDB and choosing the quality profile, in under half a minute.*
 
 ## Install on Linux
 
