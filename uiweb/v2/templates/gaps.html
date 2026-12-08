@@ -105,8 +105,8 @@
 <ul class="v2-gap-plan">
   {{range .Units}}<li class="v2-gap-plan-step v2-gap-plan-{{.State}}">
     <span class="v2-gap-plan-state">{{if eq .State "running"}}<span class="v2-spinner" aria-hidden="true"></span> <span>{{tr "in corso"}}</span>{{else if eq .State "stopped"}}<span>{{tr "interrotto"}}</span>{{else}}<span>{{tr "fatto"}}</span>{{end}}</span>
-    <span class="v2-gap-plan-label">{{if eq .Kind "metadata"}}<span>{{tr "Metadati della serie"}}</span>{{else if eq .Kind "local"}}<span>{{tr "Archivio e feed"}}</span>{{else if eq .Kind "ed2k"}}<span>{{tr "eD2k"}}</span> <span>{{.Code}}</span>{{else}}<span>{{.Code}}</span>{{end}}</span>
-    {{if and (eq .Kind "episode") .Total}}<small class="muted">{{.Done}}/{{.Total}} <span>{{tr "fonti"}}</span></small>{{end}}
+    <span class="v2-gap-plan-label">{{if eq .Kind "metadata"}}<span>{{tr "Metadati della serie"}}</span>{{else if eq .Kind "local"}}<span>{{tr "Archivio e feed"}}</span>{{else if eq .Kind "ed2k"}}<span>{{tr "eD2k"}}</span> <span>{{.Code}}</span>{{else if eq .Kind "season"}}<span {{trTitle "Una sola ricerca per tutta la stagione: le puntate per cui trova una copia valida non vengono cercate una per una"}}>{{tr "Stagione intera"}}</span> <span>{{.Code}}</span>{{else}}<span>{{.Code}}</span>{{end}}</span>
+    {{if and (or (eq .Kind "episode") (eq .Kind "season")) .Total}}<small class="muted">{{.Done}}/{{.Total}} <span>{{tr "fonti"}}</span></small>{{end}}
     {{if eq .Kind "episode"}}{{if .WebSource}}<small class="muted">· <span>{{tr "motori web"}}</span></small>{{else if .Source}}<small class="muted">· {{.Source}}</small>{{end}}{{end}}
     {{if .Found}}<span class="badge ok">{{.Found}} <span>{{tr "risultati"}}</span></span>{{end}}
   </li>{{end}}

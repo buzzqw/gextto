@@ -508,7 +508,12 @@ not in the library, grouped by series and season:
   background: results appear as they arrive, with **Download** already active on
   each row, and below it you see what it is querying — the series metadata, the
   archive and the feeds, then each episode with how many sources have answered
-  and which one answered last — and how many episodes are still to query.
+  and which one answered last — and how many episodes are still to query. For a
+  season with at least two missing episodes a single **Whole season** search
+  runs first: the episodes it finds a valid copy for are done, and only the
+  others are searched one by one, as before. A series with many gaps therefore
+  costs far fewer requests to the indexers, without losing the episodes only the
+  per-episode search finds.
   **Cancel** stops the search without throwing away the work done: the results
   found so far stay, marked as partial, and the bulk action is not offered on an
   unfinished search. At the end it lists the results with **Download**. It

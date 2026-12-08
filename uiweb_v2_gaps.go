@@ -123,7 +123,7 @@ func v2GapsViewFrom(gaps []libraryGap, filter string) v2GapsView {
 type v2GapSearchUnit struct {
 	// Code is the display code ("S03E07", "S03") of an episode or season step.
 	Code string
-	// Kind is "metadata", "local", "episode" or "ed2k": the template turns it
+	// Kind is "metadata", "local", "season", "episode" or "ed2k": the template turns it
 	// into a translated label.
 	Kind string
 	// State is "pending", "running", "done" or "stopped".
@@ -207,7 +207,7 @@ func v2GapSearchUnitFrom(unit missingSearchUnit) v2GapSearchUnit {
 	switch unit.Kind {
 	case "episode":
 		view.Code = fmt.Sprintf("S%02dE%02d", unit.Season, unit.Episode)
-	case "ed2k":
+	case "ed2k", "season":
 		view.Code = fmt.Sprintf("S%02d", unit.Season)
 	}
 	if view.Source == webSearchSourceName {

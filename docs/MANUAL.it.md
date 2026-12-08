@@ -516,7 +516,12 @@ onda che non sono in libreria, raggruppate per serie e per stagione:
   i risultati compaiono man mano, con **Scarica** già attivo su ogni riga, e
   sotto vedi cosa sta interrogando — i metadati della serie, l'archivio e i
   feed, poi ogni puntata con quante fonti hanno risposto e quale ha risposto per
-  ultima — e quante puntate restano da interrogare. **Annulla** ferma la
+  ultima — e quante puntate restano da interrogare. Per una stagione con almeno
+  due puntate mancanti parte prima una sola ricerca di **Stagione intera**: le
+  puntate per cui trova una copia valida sono già a posto, e solo le altre
+  vengono cercate una per una, come prima. Così una serie con molti buchi
+  costa molte meno richieste agli indexer, senza perdere le puntate che solo la
+  ricerca per puntata trova. **Annulla** ferma la
   ricerca senza buttare il lavoro fatto: i risultati trovati fino a lì restano,
   segnalati come parziali, e l'aggiunta in blocco non viene offerta su una
   ricerca incompleta. Alla fine elenca i risultati con **Scarica**. Non scarica

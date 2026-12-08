@@ -363,7 +363,8 @@ type missingSearchUnit struct {
 	// ID identifies the step within one search ("metadata", "local", "ep:3:7",
 	// "ed2k:3"). The display form is built from Kind and the season/episode.
 	ID string
-	// Kind is "metadata", "local", "episode" or "ed2k".
+	// Kind is "metadata", "local", "season" (one query for a season's gaps),
+	// "episode" or "ed2k".
 	Kind string
 	// Season and Episode are zero for the steps that cover no episode.
 	Season  int64
@@ -618,6 +619,102 @@ func missingSearchSeasonUnit(season int64) string {
 	return fmt.Sprintf("ed2k:%d", season)
 }
 
+// missingSearchSweepUnit is the step of the season sweep.
+func missingSearchSweepUnit(season int64) string {
+	return fmt.Sprintf("season:%d", season)
+}
+
+// missingSweepMinGaps is how many gaps a season needs before one season query
+// replaces their episode queries: with a single gap the season query would be
+// one request more, not one less.
+const missingSweepMinGaps = 2
+
+// sweepMissingSeasons runs one season query for every season with at least
+// missingSweepMinGaps gaps, a few seasons at a time, and gives each gap the
+// releases of that season that match it. covered marks the gaps the sweep left
+// with an acceptable copy: they need no episode query of their own.
+func sweepMissingSeasons(ctx context.Context, s *AppState, cfg *Config, series *SeriesConfig, gaps [][2]int64,
+	perGap, accepted [][]episodeSource, covered []bool, accept func(int) []episodeSource, reporter *missingSearchReporter) {
+	bySeason := map[int64][]int{}
+	seasons := []int64{}
+	for index, gap := range gaps {
+		if _, seen := bySeason[gap[0]]; !seen {
+			seasons = append(seasons, gap[0])
+		}
+		bySeason[gap[0]] = append(bySeason[gap[0]], index)
+	}
+	swept := seasons[:0]
+	for _, season := range seasons {
+		if len(bySeason[season]) >= missingSweepMinGaps {
+			swept = append(swept, season)
+		}
+	}
+	if len(swept) == 0 {
+		return
+	}
+	units := make([]missingSearchUnit, 0, len(swept))
+	for _, season := range swept {
+		units = append(units, missingSearchUnit{ID: missingSearchSweepUnit(season), Kind: "season", Season: season, State: "pending"})
+	}
+	reporter.addUnits(units...)
+	sem := make(chan struct{}, 3)
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+sweep:
+	for _, season := range swept {
+		select {
+		case sem <- struct{}{}:
+		case <-ctx.Done():
+			break sweep
+		}
+		wg.Add(1)
+		go func(season int64) {
+			defer recoverGoroutine("search missing season")
+			defer wg.Done()
+			defer func() { <-sem }()
+			unitID := missingSearchSweepUnit(season)
+			reporter.start(unitID)
+			searchCtx := withSearchProgress(ctx, func(state searchProgress) {
+				reporter.sources(unitID, state.Done, state.Total, state.Source)
+			})
+			releases := s.engine.SearchSeriesSeason(searchCtx, cfg, series, season, true)
+			found := 0
+			mu.Lock()
+			for _, index := range bySeason[season] {
+				fresh := map[string]struct{}{}
+				for _, release := range releases {
+					if gh2ReleaseMatchesSeriesEpisode(&release, series, season, gaps[index][1]) {
+						perGap[index] = append(perGap[index], episodeSource{Release: release, Origin: episodeOriginIndexer})
+						if key, ok := releaseDedupKey(&release); ok {
+							fresh[key] = struct{}{}
+						}
+					}
+				}
+				if len(fresh) == 0 {
+					continue
+				}
+				accepted[index] = accept(index)
+				reporter.results(index, accepted[index])
+				// Covered only by what this sweep brought: a stored row from the
+				// archive or the feeds may be stale, so it does not spare the
+				// online episode query.
+				for _, kept := range accepted[index] {
+					if key, ok := releaseDedupKey(&kept.Release); ok {
+						if _, fromSweep := fresh[key]; fromSweep {
+							covered[index] = true
+							found++
+							break
+						}
+					}
+				}
+			}
+			mu.Unlock()
+			reporter.finish(unitID, found, ctx.Err() == nil)
+		}(season)
+	}
+	wg.Wait()
+}
+
 // searchMissingEpisodes searches every missing episode of one series: the
 // local archive and feeds first, then each episode on the indexers, then eD2k
 // per season when the operator enabled the fallback. There is no cap: a series
@@ -734,6 +831,15 @@ func searchSeriesEpisodes(ctx context.Context, s *AppState, cfg *Config, series 
 		}
 		reporter.episodes(len(gaps))
 	}
+	// A season with several gaps is swept first with one season query: an
+	// indexer answers it with the episodes and the packs of that season in one
+	// request, instead of one request per gap. A gap the sweep leaves with an
+	// acceptable copy is done; every other gap still gets its own episode
+	// search below, so nothing the episode query would find is lost.
+	sweptCovered := make([]bool, len(gaps))
+	if s.engine != nil && len(gaps) > 0 {
+		sweepMissingSeasons(ctx, s, cfg, series, gaps, perGap, accepted, sweptCovered, accept, reporter)
+	}
 	if s.engine != nil && len(gaps) > 0 {
 		// A generic title query can return only recent episodes and miss an old
 		// gap. Search every gap with the structured TV identity, a few at a
@@ -741,8 +847,18 @@ func searchSeriesEpisodes(ctx context.Context, s *AppState, cfg *Config, series 
 		sem := make(chan struct{}, 3)
 		var wg sync.WaitGroup
 		var done atomic.Int64
+		for index := range gaps {
+			if sweptCovered[index] {
+				searchedGaps[index] = true
+				reporter.finish(missingSearchEpisodeUnit(gaps[index][0], gaps[index][1]), len(accepted[index]), true)
+				reporter.episodes(int(done.Add(1)))
+			}
+		}
 	search:
 		for index, gap := range gaps {
+			if sweptCovered[index] {
+				continue
+			}
 			select {
 			case sem <- struct{}{}:
 			case <-ctx.Done():
