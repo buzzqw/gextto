@@ -90,9 +90,10 @@ func TestEnd2EndSelectorsReferenceRealSettings(t *testing.T) {
 	}
 	selector := regexp.MustCompile(`#(?:input|v2-setting)-([a-zA-Z0-9_]+)`)
 	tab := regexp.MustCompile(`tab=([a-zA-Z0-9_-]+)`)
-	// `tab=` is also used by the Maintenance tabs and the Series Missing tab,
+	// `tab=` is also used by the Maintenance tabs, the Series Missing tab and
+	// the Status tabs (notifications, trust),
 	// which are not settings tabs.
-	maintenanceTabs := map[string]bool{"general": true, "archive-sql": true, "import": true, "gaps": true}
+	maintenanceTabs := map[string]bool{"general": true, "archive-sql": true, "import": true, "gaps": true, "notifiche": true, "trust": true}
 	var missing []string
 	checked := 0
 	for _, path := range tests {
