@@ -109,3 +109,73 @@ func TestUnknownPacketFloodBoundsResetWriters(t *testing.T) {
 		t.Fatalf("%d reset writers still running after the socket unblocked", got)
 	}
 }
+
+// inspectingPacketConn runs onWrite while a packet is being written, that is
+// in the window where the sending Conn has released its lock for the syscall.
+type inspectingPacketConn struct {
+	net.PacketConn
+	onWrite func(p []byte)
+}
+
+func (i *inspectingPacketConn) WriteTo(p []byte, addr net.Addr) (int, error) {
+	if i.onWrite != nil {
+		i.onWrite(p)
+	}
+	return i.PacketConn.WriteTo(p, addr)
+}
+
+// A packet is already waiting for its ACK while it is being written: the peer
+// can answer before the write returns (microseconds on loopback, more under
+// load), and an ACK delivered in that window must find the packet. Recorded
+// only after the write, the ACK of a SYN was lost, the SYN was resent to an
+// acceptor that had already moved on, and the dial never completed.
+func TestPacketIsAwaitingItsAckWhileBeingWritten(t *testing.T) {
+	pc, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	inspecting := &inspectingPacketConn{PacketConn: pc}
+	client, err := NewSocketFromPacketConn(inspecting)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = client.CloseNow() })
+	server := testSocket(t)
+
+	var checked, tracked bool
+	inspecting.onWrite = func(p []byte) {
+		var h header
+		if _, err := h.Unmarshal(p); err != nil || h.Type != stSyn || checked {
+			return
+		}
+		checked = true
+		socketMu.Lock()
+		var conn *Conn
+		for _, c := range client.conns {
+			conn = c
+		}
+		socketMu.Unlock()
+		if conn == nil {
+			return
+		}
+		// The Conn's lock is free here: send released it for the syscall.
+		conn.mu.Lock()
+		tracked = conn.seqSend(h.SeqNr) != nil
+		conn.mu.Unlock()
+	}
+	go func() {
+		if c, err := server.Accept(); err == nil {
+			_ = c.Close()
+		}
+	}()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	nc, err := client.DialContext(ctx, "udp", server.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = nc.Close()
+	if !checked || !tracked {
+		t.Fatalf("the SYN was not awaiting its ACK while being written (checked %v)", checked)
+	}
+}

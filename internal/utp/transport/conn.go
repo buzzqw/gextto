@@ -315,33 +315,39 @@ func (c *Conn) write(batch *sendBatch, _type st, connID uint16, payload []byte, 
 			return 0, err
 		}
 	}
-	if err := c.send(batch, _type, connID, payload, seqNr); err != nil {
-		c.destroy(fmt.Errorf("error sending packet: %w", err))
-		return 0, err
-	}
 	n = len(payload)
 	// Copy the payload: the caller keeps its buffer, and the copy outlives
 	// this call for a possible resend.
 	var buffer *sendBuffer
+	kept := payload
 	if payload != nil {
 		buffer = sendBufferPool.Get().(*sendBuffer)
-		payload = append(buffer.bytes[:0:minMTU], payload...)
+		kept = append(buffer.bytes[:0:minMTU], payload...)
 	}
 	s := &send{
-		payloadSize: uint32(len(payload)),
+		payloadSize: uint32(len(kept)),
 		started:     time.Now(),
 		_type:       _type,
 		connID:      connID,
-		payload:     payload,
+		payload:     kept,
 		buffer:      buffer,
 		seqNr:       seqNr,
 		conn:        c,
 	}
+	// The packet is recorded as unacknowledged before it goes out: send
+	// releases c.mu for the syscall, and the peer's ACK can be delivered in
+	// that window (microseconds on loopback). Recorded afterwards, that ACK
+	// found nothing to acknowledge and was lost: the packet was resent, and a
+	// SYN whose acceptor had already moved on never completed the dial.
 	c.unackedSends = appendFIFO(&c.unackedBase, c.unackedSends, s)
 	c.scheduleResendLocked()
 	c.cur_window += s.payloadSize
 	c.updateCanWrite()
 	c.seq_nr++
+	if err := c.send(batch, _type, connID, payload, seqNr); err != nil {
+		c.destroy(fmt.Errorf("error sending packet: %w", err))
+		return 0, err
+	}
 	return
 }
 
