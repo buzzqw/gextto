@@ -25,6 +25,7 @@ non cambiano l'interfaccia di Gextto, dove quelle pagine non esistono. Le
 correzioni al motore valgono invece per entrambi.
 
 ## 8 dicembre 2026
+- **Dopo una modifica alle impostazioni, l'interfaccia ricarica la configurazione una volta sola.** Le pagine e i controlli che arrivavano insieme subito dopo un salvataggio rileggevano ciascuno la configurazione dal database; ora la prima richiesta la ricarica e le altre usano quella. Anche il controllo dello stato del sistema (spazio, NAS, cestino) gira una volta per tutte le richieste che arrivano mentre è in corso, e una pagina chiusa non resta in coda ad aspettarlo. Sul NAS lento l'interfaccia risponde prima. **Cosa devi fare:** niente.
 - **Rimuovere un torrent dalla cartella temporanea non lascia più i file lì.** Nel dialog «Rimuovi torrent» la prima scelta è ora **Sposta in trasferimento — rimuovi dalla condivisione**: porta i file nella cartella download dell'utente e poi toglie il torrent dalla sessione. **Solo torrent** resta per chi vuole lasciare i file dove sono. Se lo spostamento non riesce, i file tornano nella cartella di partenza e il torrent resta attivo. **Cosa devi fare:** niente.
 - **La scritta delle stagioni nella scheda serie ora spiega cosa cambia a spegnerle.** Un tooltip dice che una stagione spenta non viene più cercata, non riceve versioni migliori e sparisce dall'elenco delle puntate, mentre i file già archiviati restano sul disco; riaccendendola torna visibile e la ricerca riparte. **Cosa devi fare:** niente.
 

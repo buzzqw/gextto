@@ -20,6 +20,7 @@ import (
 
 	"github.com/buzzqw/gextto/internal/constants"
 	"github.com/buzzqw/gextto/internal/messages"
+	"golang.org/x/sync/singleflight"
 )
 
 // durationFromSeconds converts a non-negative seconds count to a time.Duration,
@@ -220,9 +221,10 @@ func I18nActive(w http.ResponseWriter, r *http.Request, s *AppState) {
 // Health / status
 // ---------------------------------------------------------------------------
 
-// healthCheckLimiter serialises the blocking health checks (NFS stats, trash
-// walks) so the poll cannot spawn an unbounded number of probing goroutines.
-var healthCheckLimiter = make(chan struct{}, 1)
+// healthChecks runs one report at a time: the blocking checks (NFS stats,
+// trash walks) are shared by every poll that arrives while they run, so the
+// poll cannot queue a probe per request.
+var healthChecks singleflight.Group
 
 // HealthApi returns the system health report, cached for 8 seconds.
 func HealthApi(w http.ResponseWriter, r *http.Request, s *AppState) {
@@ -230,7 +232,33 @@ func HealthApi(w http.ResponseWriter, r *http.Request, s *AppState) {
 		jsonResponse(w, cached)
 		return
 	}
-	cfg := LatestConfig(s)
+	result := healthChecks.DoChan("health", func() (any, error) {
+		// A report finished while this caller was waiting for the group.
+		if cached, ok := cacheGet("health", 8*time.Second); ok {
+			return cached, nil
+		}
+		value, err := healthReportValue(LatestConfig(s))
+		if err != nil {
+			return nil, err
+		}
+		cachePut("health", value)
+		return value, nil
+	})
+	select {
+	case <-r.Context().Done():
+		// The client left: the shared check goes on for the others.
+		return
+	case outcome := <-result:
+		if outcome.Err != nil {
+			jsonError(w, http.StatusInternalServerError, outcome.Err.Error())
+			return
+		}
+		jsonResponse(w, outcome.Val)
+	}
+}
+
+// healthReportValue runs the health checks and returns the report as JSON.
+func healthReportValue(cfg *Config) (map[string]any, error) {
 	dataDir := cfg.DataDir
 	trashPath := filepath.Join(dataDir, "trash")
 	if cfg.TrashPath != nil {
@@ -244,7 +272,6 @@ func HealthApi(w http.ResponseWriter, r *http.Request, s *AppState) {
 	if value, ok := cfg.Settings[settingTorrentRamdiskDir]; ok && value != "" {
 		ramdiskPath = value
 	}
-	healthCheckLimiter <- struct{}{}
 	report := CheckWithPaths(&HealthPaths{
 		DataDir:      dataDir,
 		TrashPath:    trashPath,
@@ -252,19 +279,15 @@ func HealthApi(w http.ResponseWriter, r *http.Request, s *AppState) {
 		ArchiveRoot:  archiveRoot,
 		RamdiskPath:  ramdiskPath,
 	})
-	<-healthCheckLimiter
 	raw, err := json.Marshal(report)
 	if err != nil {
-		jsonError(w, http.StatusInternalServerError, err.Error())
-		return
+		return nil, err
 	}
 	value := map[string]any{}
 	if err := json.Unmarshal(raw, &value); err != nil {
-		jsonError(w, http.StatusInternalServerError, err.Error())
-		return
+		return nil, err
 	}
-	cachePut("health", value)
-	jsonResponse(w, value)
+	return value, nil
 }
 
 // ProcessMetricsApi returns the lightweight process-only metrics.

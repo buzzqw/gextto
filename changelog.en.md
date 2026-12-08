@@ -24,6 +24,7 @@ not change Gextto's interface, where those pages do not exist. Engine fixes, on
 the other hand, apply to both.
 
 ## 8 December 2026
+- **After a settings change, the interface reloads the configuration only once.** The pages and checks arriving together right after a save each read the configuration from the database again; now the first request reloads it and the others use that one. The system status check (space, NAS, trash) also runs once for every request that arrives while it is running, and a closed page no longer waits in line for it. On a slow NAS the interface answers sooner. **What you have to do:** nothing.
 - **Removing a torrent from the temporary folder no longer leaves its files there.** In the *Remove torrent* dialog the first choice is now **Move to the download folder — remove from sharing**: it moves the files into the user's download folder and then takes the torrent out of the session. **Torrent only** remains for leaving the files where they are. If the move fails, the files go back to where they were and the torrent stays active. **What you have to do:** nothing.
 - **The seasons label on the series page now explains what turning a season off does.** A tooltip says that a disabled season is no longer searched for, receives no better versions and disappears from the episode list, while files already archived stay on disk; turning it back on makes it visible again and resumes the search. **What you have to do:** nothing.
 

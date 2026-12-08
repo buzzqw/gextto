@@ -314,32 +314,56 @@ type ConfigCache struct {
 	generation uint64
 	cfg        *Config
 	valid      bool
+	// loadMu lets one caller reload after a change while the others wait
+	// for its result, instead of every request reading the database at once.
+	loadMu sync.Mutex
+	// loads counts the reloads, for the tests.
+	loads atomic.Int64
+}
+
+// cached returns the configuration loaded at generation, if there is one.
+func (c *ConfigCache) cached(generation uint64) (*Config, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.valid && c.generation == generation {
+		return c.cfg, true
+	}
+	return nil, false
 }
 
 // LatestConfig returns the configuration reloaded when the generation changed.
+// Concurrent callers after a change share one reload.
 func LatestConfig(s *AppState) *Config {
-	generation := ConfigGeneration()
-	if s.config_cache != nil {
-		s.config_cache.mu.Lock()
-		if s.config_cache.valid && s.config_cache.generation == generation {
-			cached := s.config_cache.cfg
-			s.config_cache.mu.Unlock()
-			return cached
+	cache := s.config_cache
+	if cache == nil {
+		loaded, err := LoadConfig(s.config_path)
+		if err != nil {
+			return s.cfg
 		}
-		s.config_cache.mu.Unlock()
+		return &loaded
 	}
+	generation := ConfigGeneration()
+	if cfg, ok := cache.cached(generation); ok {
+		return cfg
+	}
+	cache.loadMu.Lock()
+	defer cache.loadMu.Unlock()
+	// Another caller may have reloaded while this one waited.
+	generation = ConfigGeneration()
+	if cfg, ok := cache.cached(generation); ok {
+		return cfg
+	}
+	cache.loads.Add(1)
 	loaded, err := LoadConfig(s.config_path)
 	if err != nil {
 		return s.cfg
 	}
 	cfg := loaded
-	if s.config_cache != nil {
-		s.config_cache.mu.Lock()
-		s.config_cache.generation = generation
-		s.config_cache.cfg = &cfg
-		s.config_cache.valid = true
-		s.config_cache.mu.Unlock()
-	}
+	cache.mu.Lock()
+	cache.generation = generation
+	cache.cfg = &cfg
+	cache.valid = true
+	cache.mu.Unlock()
 	return &cfg
 }
 
