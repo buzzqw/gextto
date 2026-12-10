@@ -617,6 +617,16 @@ about a minute of checking instead of starting over. The prefix is dropped when
 the check finishes and when a manual recheck is asked, which still reads every
 piece; the log says how many pieces were already verified when a check resumes.
 
+**A file that is gone costs only its own pieces.** When the allocator creates a
+wanted file that was not on disk (`allocator.File.Missing`), the pieces it held
+cannot be complete: no read can prove them. If the resume data already proves
+something, the start trusts the files that are there and drops just those pieces
+(`missingPieces`, `resumeWithoutLostPieces`, `torrent_storage.go`), so a torrent
+with one deleted or quarantined file is ready in seconds instead of hashing
+gigabytes first. Pieces that straddle a missing file go with it; an empty resume
+bitfield proves nothing and keeps the full check, and a swarm merge still has
+its own pass.
+
 **A torrent whose disk has gone waits for it.** A start first asks whether the
 data the torrent claims is still on disk (`torrent_storage.go`,
 `storageGone`): when no file of the torrent is there — a USB disk pulled, a
@@ -1774,6 +1784,10 @@ RPC server is disabled.
     either.
   - A tracker that responds with `failure reason` and `retry in: N` postpones the
     next announce by N minutes (announce and scrape, HTTP and UDP).
+  - A tracker address that carries a **fragment** (`http://host/announce#…`) is
+    announced normally: the fragment is dropped before the query is appended
+    (`HTTPTracker.announceQuery`). Appending it after the `#` put every parameter
+    inside the fragment, and such a tracker was asked with no info hash at all.
   - `retry in: never` **discards the tracker from the tier**: it is no longer
     contacted, but the other trackers of the same tier continue to be
     used; only if the tier is exhausted does the torrent stop announcing to that

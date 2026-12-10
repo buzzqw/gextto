@@ -23,6 +23,10 @@ type File struct {
 	Storage storage.File
 	Name    string
 	Padding bool
+	// Missing marks a wanted file that was not on disk: the file was created
+	// empty, so no piece it touches can be complete. A skipped file (opened in
+	// the parts storage) and a padding file are never missing.
+	Missing bool
 }
 
 // Progress reports the cumulative allocated bytes so far.
@@ -70,11 +74,11 @@ func (a *Allocator) RunSelected(info *metainfo.Info, sto storage.Storage, skip [
 	var allocatedSize int64
 	a.Files = make([]File, len(info.Files))
 	for i, f := range info.Files {
-		sf, failed := a.openOne(i, f, sto, skip, parts)
+		sf, missing, failed := a.openOne(i, f, sto, skip, parts)
 		if failed {
 			return
 		}
-		a.Files[i] = File{Storage: sf, Name: f.Path, Padding: f.Padding}
+		a.Files[i] = File{Storage: sf, Name: f.Path, Padding: f.Padding, Missing: missing}
 		allocatedSize += f.Length
 		a.sendProgress(progressC, allocatedSize)
 	}
@@ -88,12 +92,13 @@ func (a *Allocator) sendProgress(progressC chan Progress, size int64) {
 	}
 }
 
-// openOne opens a single file, reporting whether it failed (a.Error holds
-// the cause). Padding files need no storage; skipped files land in parts and
-// never count as missing, since only their border pieces are ever written.
-func (a *Allocator) openOne(i int, f metainfo.File, sto storage.Storage, skip []bool, parts storage.Storage) (storage.File, bool) {
+// openOne opens a single file, reporting whether it was not on disk and
+// whether opening failed (a.Error holds the cause). Padding files need no
+// storage; skipped files land in parts and never count as missing, since only
+// their border pieces are ever written.
+func (a *Allocator) openOne(i int, f metainfo.File, sto storage.Storage, skip []bool, parts storage.Storage) (storage.File, bool, bool) {
 	if f.Padding {
-		return storage.NewPaddingFile(f.Length), false
+		return storage.NewPaddingFile(f.Length), false, false
 	}
 	target := sto
 	skipped := false
@@ -104,12 +109,12 @@ func (a *Allocator) openOne(i int, f metainfo.File, sto storage.Storage, skip []
 	sf, exists, err := target.Open(f.Path, f.Length)
 	if err != nil {
 		a.Error = err
-		return nil, true
+		return nil, false, true
 	}
 	if exists {
 		a.HasExisting = true
 	} else if !skipped {
 		a.HasMissing = true
 	}
-	return sf, false
+	return sf, !exists && !skipped, false
 }

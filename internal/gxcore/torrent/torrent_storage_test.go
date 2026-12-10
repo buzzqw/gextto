@@ -6,9 +6,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/buzzqw/gextto/internal/gxcore/internal/allocator"
 	"github.com/buzzqw/gextto/internal/gxcore/internal/bitfield"
+	"github.com/buzzqw/gextto/internal/gxcore/internal/filesection"
 	"github.com/buzzqw/gextto/internal/gxcore/internal/logger"
 	"github.com/buzzqw/gextto/internal/gxcore/internal/metainfo"
+	"github.com/buzzqw/gextto/internal/gxcore/internal/piece"
 	"github.com/buzzqw/gextto/internal/gxcore/internal/storage"
 )
 
@@ -177,4 +180,70 @@ func TestStartHoldsInsteadOfAllocatingOnAGoneStorage(t *testing.T) {
 		t.Fatal("the torrent did not reach the allocator with its files back")
 	}
 	tr.stopAllocator()
+}
+
+// pieceOf builds one piece from the files it spans, in order: only the names
+// matter to the rule under test.
+func pieceOf(index uint32, names ...string) piece.Piece {
+	p := piece.Piece{Index: index}
+	for _, name := range names {
+		p.Data = append(p.Data, filesection.FileSection{Name: name, Length: 1})
+	}
+	return p
+}
+
+// TestMissingPiecesMarksOnlyWhatTouchesAMissingFile locks the rule that lets a
+// torrent skip a whole-file check: the pieces a vanished file held are lost,
+// the ones that stay inside the files still on disk are not.
+func TestMissingPiecesMarksOnlyWhatTouchesAMissingFile(t *testing.T) {
+	files := []allocator.File{
+		{Name: "first.bin"},
+		{Name: "second.bin", Missing: true},
+	}
+	// One piece per file.
+	lost := missingPieces([]piece.Piece{
+		pieceOf(0, "first.bin"),
+		pieceOf(1, "second.bin"),
+	}, files)
+	if len(lost) != 1 || !lost[1] {
+		t.Fatalf("lost = %v, want only piece 1", lost)
+	}
+	// One piece spans both files: the whole piece is lost.
+	lost = missingPieces([]piece.Piece{pieceOf(0, "first.bin", "second.bin")}, files)
+	if len(lost) != 1 || !lost[0] {
+		t.Fatalf("straddling piece: lost = %v, want only piece 0", lost)
+	}
+	// Nothing missing: nothing is lost.
+	lost = missingPieces([]piece.Piece{pieceOf(0, "first.bin"), pieceOf(1, "second.bin")}, []allocator.File{
+		{Name: "first.bin"},
+		{Name: "second.bin"},
+	})
+	if len(lost) != 0 {
+		t.Fatalf("nothing missing: lost = %v, want none", lost)
+	}
+}
+
+// TestResumeWithoutLostPiecesKeepsTheRest: the resume bitfield handed to the
+// check keeps every piece the files on disk prove and clears only the lost
+// ones, reporting how many it cleared.
+func TestResumeWithoutLostPiecesKeepsTheRest(t *testing.T) {
+	lost := map[uint32]bool{1: true}
+	complete := bitfield.New(2)
+	complete.Set(0)
+	complete.Set(1)
+	resume, dropped := resumeWithoutLostPieces(complete.Bytes(), 2, lost)
+	if dropped != 1 {
+		t.Fatalf("dropped = %d, want 1", dropped)
+	}
+	got, err := bitfield.NewBytes(resume, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.Test(0) || got.Test(1) {
+		t.Fatalf("resume = %v, want piece 0 kept and piece 1 cleared", got.Bytes())
+	}
+	// The caller's bitfield is not touched.
+	if !complete.Test(1) {
+		t.Fatal("resumeWithoutLostPieces modified the caller's bitfield")
+	}
 }

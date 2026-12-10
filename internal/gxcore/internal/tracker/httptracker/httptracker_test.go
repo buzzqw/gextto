@@ -159,6 +159,36 @@ func TestHTTPAnnouncePublishesIPv6(t *testing.T) {
 	}
 }
 
+// TestHTTPAnnounceDropsTheURLFragment: a tracker address that comes with a
+// "#…" part is still announced with its parameters in the query. Appending them
+// after the fragment would put them inside it, and the tracker would be asked
+// with no info hash at all.
+func TestHTTPAnnounceDropsTheURLFragment(t *testing.T) {
+	var gotHash, gotPath string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.Path
+		gotHash = r.URL.Query().Get("info_hash")
+		body, _ := bencode.EncodeBytes(map[string]any{"interval": int64(1800)})
+		_, _ = w.Write(body)
+	}))
+	defer srv.Close()
+
+	raw := srv.URL + "/announce#some-fragment"
+	u, _ := url.Parse(raw)
+	tr := New(raw, u, 5*time.Second, &http.Transport{}, "test", 1<<20)
+	if _, err := tr.Announce(context.Background(), tracker.AnnounceRequest{
+		Torrent: tracker.Torrent{InfoHash: [20]byte{1}, PeerID: [20]byte{2}, Port: 6881},
+	}); err != nil {
+		t.Fatalf("Announce: %v", err)
+	}
+	if gotPath != "/announce" {
+		t.Errorf("path = %q, want /announce", gotPath)
+	}
+	if gotHash == "" {
+		t.Fatal("the tracker received no info_hash: the fragment swallowed the query")
+	}
+}
+
 // TestHTTPAnnounceFailureRetryIn checks that the BEP 31 "retry in" value from an
 // announce failure is carried through the HTTP tracker: a number of minutes, or
 // the "never" flag.

@@ -100,10 +100,20 @@ func (t *HTTPTracker) Announce(ctx context.Context, req tracker.AnnounceRequest)
 
 // announceQuery renders the announce URL with the tracker's required
 // parameter order.
+//
+// The query is appended after the base address and never after a fragment: in
+// "http://host/announce#x" the '#' starts a fragment, so "…/announce#x?info_hash=…"
+// would carry every parameter inside the fragment, and the server would be
+// asked to announce with no info hash at all. A tracker address in a torrent
+// is untrusted input and does sometimes carry one; the fragment is dropped.
 func (t *HTTPTracker) announceQuery(req tracker.AnnounceRequest) string {
+	base := t.rawURL
+	if i := strings.IndexByte(base, '#'); i >= 0 {
+		base = base[:i]
+	}
 	var sb strings.Builder
-	sb.WriteString(t.rawURL)
-	if strings.ContainsRune(t.rawURL, '?') {
+	sb.WriteString(base)
+	if strings.ContainsRune(base, '?') {
 		sb.WriteString("&info_hash=")
 	} else {
 		sb.WriteString("?info_hash=")

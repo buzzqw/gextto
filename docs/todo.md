@@ -18,11 +18,11 @@ here.
 The four sections are the triage: **Now** (clear value, low cost), **Measure**
 (clear value, but a number or a refactor comes first), **Plan** (medium value: a
 product decision or a UX improvement), **Later** (foundations and large
-features). 0 + 2 + 4 + 3 = 9 items.
+features). 1 + 2 + 6 + 3 = 12 items.
 
 ## Now
 
-Nothing open: the last items landed.
+- **IP filter — download the list only when it changed**: the standalone daemon (and Gextto's own `gxEnsureIPFilter`) fetches the whole list every refresh interval and re-parses every rule, even when the server's copy is the same; the engine's `BlocklistURL` reloader does the same. Gate: send `If-None-Match`/`If-Modified-Since` from the stored validators, treat `304` as "unchanged" (refresh the timestamp, keep the loaded rules), and accept a body without `Content-Length` under the existing size cap.
 
 ## Measure
 
@@ -35,6 +35,8 @@ Nothing open: the last items landed.
 - **Gextto UI — status colours and progress bars**: `--ok` still equals `--accent` in all four themes and three different progress bar grammars remain between Gextto and the daemon. Gate: an accessibility check of the new hues in every theme before separating the success colour from the selection colour.
 - **Gextto UI — navigation that loses the place**: row actions and the Guided/Expert switch reload the whole page, and the settings search only changes the hash, so a refresh returns to the old section. Gate: decide how many routes to convert to in-place swaps, keeping the in-app unsaved-changes message.
 - **Gextto UI — operational state that is easy to misread**: starting a cycle only shows a toast that expires, and the two log viewers refresh differently. Gate: the operator picks which of the two remaining indicators to land first.
+- **gx-torrent standalone — a pre-download check of the payload** *(decision)*: Gextto already reads a torrent's file names before downloading it (`content_guard.go`, `content_inspector.go` for magnets) and refuses a program dressed as a video, quarantining the video; the standalone daemon downloads whatever it is given. Gate: decide whether a client that is meant to run on its own should carry its own check, with the same "hold, then let the person decide" shape instead of a silent removal.
+- **gx-torrent — say where the peers come from, and show the port**: the detail page lists trackers but not whether the DHT, PEX or a local discovery are working for the torrent, and the peer list keeps the port glued to the address, so a port or a peer's download speed cannot be sorted or read at a glance. Gate: one row per source (working/disabled and how many peers it found) and a port column, both fed by data the engine already has.
 
 ## Later
 

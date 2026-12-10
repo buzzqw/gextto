@@ -101,6 +101,24 @@ func (t *torrent) handleAllocationDone(al *allocator.Allocator) {
 	if t.session != nil {
 		candidates = t.mergeCandidates(t.session.ListTorrents())
 	}
+	// A file that is gone costs only its own pieces. The resume data still
+	// proves the files that are on disk, and the pieces a missing file touched
+	// cannot be complete, so they alone are downloaded again: hashing the rest
+	// of a large torrent for one vanished file can take hours. An empty resume
+	// bitfield proves nothing and keeps the full check, and a swarm merge has
+	// its own pass below.
+	if t.bitfield != nil && al.HasMissing && len(candidates) == 0 && t.bitfield.Count() > 0 &&
+		t.bitfield.Len() == uint32(len(t.pieces)) {
+		if lost := missingPieces(t.pieces, al.Files); len(lost) > 0 {
+			if resume, dropped := resumeWithoutLostPieces(t.bitfield.Bytes(), t.bitfield.Len(), lost); resume != nil {
+				if t.log != nil {
+					t.log.Infof("A file is not on disk: %d of the torrent's %d pieces are downloaded again (%d were checked before), the files that are there are kept.", len(lost), len(t.pieces), dropped)
+				}
+				t.startMergeVerifier(nil, false, resume, nil)
+				return
+			}
+		}
+	}
 	if !al.HasExisting && len(candidates) == 0 {
 		t.mBitfield.Lock()
 		t.bitfield = bitfield.New(t.info().NumPieces)

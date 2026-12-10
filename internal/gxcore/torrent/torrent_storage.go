@@ -11,6 +11,10 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/buzzqw/gextto/internal/gxcore/internal/allocator"
+	"github.com/buzzqw/gextto/internal/gxcore/internal/bitfield"
+	"github.com/buzzqw/gextto/internal/gxcore/internal/piece"
 )
 
 // storageRetryDelay is how long a torrent whose files are not on disk waits
@@ -127,4 +131,57 @@ func (t *torrent) retryStorage() {
 	t.clearStorageHold()
 	t.log.Infof("The files are back: the download continues.")
 	t.start()
+}
+
+// missingPieces marks every piece that touches a file the allocator did not
+// find on disk. The file was just created empty, so those pieces cannot be
+// complete: no read can prove them, and they have to be downloaded again.
+// Padding files are skipped (they hold no data) and so is a file that is not
+// in the list.
+func missingPieces(pieces []piece.Piece, files []allocator.File) map[uint32]bool {
+	var missingNames map[string]struct{}
+	for _, f := range files {
+		if f.Missing {
+			if missingNames == nil {
+				missingNames = make(map[string]struct{})
+			}
+			missingNames[f.Name] = struct{}{}
+		}
+	}
+	if missingNames == nil {
+		return nil
+	}
+	lost := make(map[uint32]bool)
+	for i := range pieces {
+		for _, sec := range pieces[i].Data {
+			if sec.Padding {
+				continue
+			}
+			if _, ok := missingNames[sec.Name]; ok {
+				lost[pieces[i].Index] = true
+				break
+			}
+		}
+	}
+	return lost
+}
+
+// resumeWithoutLostPieces copies a resume bitfield and clears the pieces in
+// lost, so a check starts from what the files still on disk prove. It returns
+// the copy and how many pieces it cleared, or nil when there is nothing to
+// copy (a bitfield of the wrong length, which only a bug can produce).
+func resumeWithoutLostPieces(bits []byte, numPieces uint32, lost map[uint32]bool) ([]byte, int) {
+	copied := append([]byte(nil), bits...)
+	bf, err := bitfield.NewBytes(copied, numPieces)
+	if err != nil {
+		return nil, 0
+	}
+	dropped := 0
+	for i := range lost {
+		if i < numPieces && bf.Test(i) {
+			bf.Clear(i)
+			dropped++
+		}
+	}
+	return bf.Bytes(), dropped
 }
