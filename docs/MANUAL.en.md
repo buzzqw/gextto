@@ -1026,10 +1026,10 @@ and the sheet scrolls inside itself. The tabs:
 | Tab | What you find |
 |---|---|
 | **General** | torrent data (the magnet shows its first three lines), copy magnet, **Export .torrent**, reannounce, pin, restart, mark as failed, **Super seeding**, web seeds |
-| **Tracker** | add trackers (`tier\|url` per line) or remove one; each one shows its state, failures, seeds and peers, **how long the last announce took** to be answered and the **median** of the recent ones, so a slow tracker is told from a slow line; **waiting** marks the announce that is awaiting its reply. At the top, how many announces are in flight and the median across the trackers |
-| **Content** | the files, with **priority** (Skip, Normal, High, Maximum) and, with gx-torrent, **▶** for streaming |
+| **Tracker** | add trackers (`tier\|url` per line) or remove one; each one shows its state, failures, seeds and peers, **how long the last announce took** to be answered and the **median** of the recent ones, so a slow tracker is told from a slow line; **waiting** marks the announce that is awaiting its reply. At the top, how many announces are in flight and the median across the trackers, and **Where the peers come from**: one row per source (trackers, DHT, PEX, local discovery) saying whether it is on for this torrent or off, and how many addresses it has found, so a source that is on but brings nobody is visible |
+| **Content** | the files, with **priority** (Skip, Normal, High, Maximum) and, with gx-torrent, **▶** for streaming. Names that arrive from a torrent are shown as they are: a character that would hide part of a name (a right-to-left override, a zero-width space, an invisible separator) is written out as `[U+202E]`, so a program cannot pass for a video in the list |
 | **Subtitles** | when the provider is active, choose the video file, filter by language and find the available subtitles; it shows matching, reputation and score, even while the file is downloading, and **Apply** downloads them next to the video |
-| **Peers** | the connected peers; with gx-torrent the peer's **country** sits next to its address, from the DB-IP database gx-torrent downloads by itself. The **Received** and **Sent** columns say how much data you exchanged with that peer on this connection; **Contribution** says how much of what the peer has came from you: near 100% that peer depends on you to finish, far above 100% much of what you send it is wasted |
+| **Peers** | the connected peers; the **port** has its own column and can be sorted, and with gx-torrent the peer's **country** sits next to its address, from the DB-IP database gx-torrent downloads by itself. The **Received** and **Sent** columns say how much data you exchanged with that peer on this connection; **Contribution** says how much of what the peer has came from you: near 100% that peer depends on you to finish, far above 100% much of what you send it is wasted |
 | **Pieces** | the piece map: green downloaded, yellow in progress, grey missing. With gx-torrent, below it is the **availability among peers**: the fuller the bar, the more connected peers have the pieces you are missing; red marks pieces no connected peer has. With qBittorrent there is the map only, and the pieces of skipped files show as missing |
 | **Speed** | that torrent's download and upload chart over the last 30 minutes, with average and peak. Gextto records the speed of the torrents that are transferring only, so the chart is already there when you open the tab |
 | **Limits** | ratio, seeding days and bandwidth of that torrent: **-1** uses the global value, **0** removes the limit. With gx-torrent there is also **Peers and bandwidth share**: the **bandwidth share** (100 = normal, 200 = twice a normal torrent, 50 = half) sets how much that torrent takes when the line is limited, and **DHT**, **PEX** and **Local discovery** are turned on or off for it alone. A private torrent always keeps DHT, PEX and local discovery off |
@@ -2915,7 +2915,7 @@ the download stands. Season packs do not go through this check.
 
 | Setting | What it does |
 |---|---|
-| IP filter → Load / update now | Downloads the list from the configured URL (or uses the local file) and applies it to the active engine right away, gx-torrent included. |
+| IP filter → Load / update now | Downloads the list from the configured URL (or uses the local file) and applies it to the active engine right away, gx-torrent included. The list is downloaded in full only when it changed on the server: Gextto sends the date and the tag of the copy it already has, and a "not modified" answer applies the copy in force without downloading or parsing the list again. |
 
 #### Queues and performance
 
@@ -2952,6 +2952,7 @@ and **Move to top** still overrides the order for one torrent.
 | Sequential download | Download files sequentially instead of in scattered pieces. |
 | First/last piece of files | Download the start and end of every file first in all new torrents, then continue normally: useful to watch a video while it downloads. Works with every engine; torrents already running are not changed. |
 | Preallocate disk space | Reserves all disk space up front before starting the download. |
+| Check new torrents' file names before downloading them | gx-torrent only, on by default. Reads only the names and the sizes in the torrent: a program disguised as a video (`film.mkv.exe`), a torrent whose name promises a video but holds only programs, or a password-locked archive stops the torrent **before anything is downloaded**; weaker signs (a link file next to the video, only `.wmv` files) only mark it. The torrent's page shows the reasons with **Download anyway**, which starts it, or you remove it. A torrent already in the list is never checked. |
 
 **Connections**
 

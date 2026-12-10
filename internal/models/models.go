@@ -873,6 +873,12 @@ type TorrentView struct {
 	DHTOn           bool `json:"dht_on,omitempty"`
 	PEXOn           bool `json:"pex_on,omitempty"`
 	LSDOn           bool `json:"lsd_on,omitempty"`
+	// Addresses found per peer source: what the Trackers tab shows next to each
+	// switch, so a source that is on but finds nobody is visible.
+	AddrTracker int `json:"addr_tracker,omitempty"`
+	AddrDHT     int `json:"addr_dht,omitempty"`
+	AddrPEX     int `json:"addr_pex,omitempty"`
+	AddrLSD     int `json:"addr_lsd,omitempty"`
 	// Collections and Similar are the BEP 38 hints: the collections the torrent
 	// belongs to, and the info hashes (hex) of torrents that might share files.
 	Collections       []string `json:"collections,omitempty"`
@@ -971,7 +977,10 @@ type TorrentEvent struct {
 
 // PeerView is one peer of a torrent.
 type PeerView struct {
-	Address       string  `json:"address"`
+	Address string `json:"address"`
+	// Port is the peer's port, split from Address so the table can give it a
+	// column and sort it by number.
+	Port          int     `json:"port,omitempty"`
 	Client        string  `json:"client"`
 	DownloadRate  uint64  `json:"download_rate"`
 	UploadRate    uint64  `json:"upload_rate"`

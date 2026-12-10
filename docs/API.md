@@ -678,7 +678,11 @@ another file. `peer-options` takes `bandwidth_weight` (10–1000, the
 torrent's share of a limited line in percent, 100 = normal) and `dht`, `pex`,
 `lsd` (`1`/`0`); a field left out keeps its value, and a private torrent keeps
 DHT, PEX and LSD off whatever is sent. The list (`GET /api/v1/torrents`) reports
-`bandwidth_weight`, `dht`, `pex` and `lsd`, and the peers (`…/peers`) a
+`bandwidth_weight`, `dht`, `pex` and `lsd`; the addresses each peer source has
+found (`addr_tracker`, `addr_dht`, `addr_pex`, `addr_lsd`, from the session's
+address pool), and what the pre-download check found: `suspicious` (the reasons,
+as catalog keys, empty when there are none) and `payload_held` (true while the
+check is stopping the torrent). It also reports the peers (`…/peers`) with a
 `country` when a country database is configured, plus `downloaded` and
 `uploaded` (bytes exchanged on the connection) and `contribution` (percent of
 the peer's progress that came from us; `sync/torrentPeers` carries

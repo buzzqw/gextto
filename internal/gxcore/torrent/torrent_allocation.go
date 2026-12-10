@@ -32,6 +32,9 @@ func (t *torrent) handleAllocationDone(al *allocator.Allocator) {
 		return
 	}
 	t.clearStorageHold()
+	// Remember which filesystem the files were opened on: a write after the
+	// mount changed would land on the disk underneath the mount point.
+	t.rememberStorageDevice()
 	if t.files != nil {
 		t.crash("files exist")
 	}

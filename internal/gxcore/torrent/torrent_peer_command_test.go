@@ -3,6 +3,8 @@ package torrent
 import (
 	"testing"
 	"time"
+
+	"github.com/buzzqw/gextto/internal/gxcore/internal/peersource"
 )
 
 func TestResolvedManualPeerIsDeliveredToRunLoop(t *testing.T) {
@@ -11,7 +13,7 @@ func TestResolvedManualPeerIsDeliveredToRunLoop(t *testing.T) {
 		closeC:   make(chan struct{}),
 		session:  &Session{config: Config{DNSResolveTimeout: time.Second}},
 	}
-	tr.resolveAndAddPeer("localhost", 6881)
+	tr.resolveAndAddPeer("localhost", 6881, peersource.Manual)
 	select {
 	case <-tr.commandC:
 	default:

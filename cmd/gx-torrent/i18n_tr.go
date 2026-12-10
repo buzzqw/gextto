@@ -19,6 +19,7 @@ import (
 	"html/template"
 	"sync"
 
+	"github.com/buzzqw/gextto/internal/display"
 	"github.com/buzzqw/gextto/internal/webui/assets"
 )
 
@@ -82,6 +83,9 @@ func uiTemplateFuncMap() template.FuncMap {
 		"rate":    uiRate,
 		"dur":     uiDuration,
 		"msdur":   uiMsDuration,
+		// short keeps the end of a long file name visible: the tail says what
+		// the file is.
+		"short": func(value string) string { return display.Middle(value, 90) },
 		// stateLabel prints the human name of a state, a catalog key.
 		"stateLabel": uiStateLabel,
 		// stateIcon picks the row's state icon and its label (a catalog key).

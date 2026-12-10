@@ -25,9 +25,15 @@ func (t *torrent) setNeedMorePeers(val bool) {
 	}
 }
 
-// addPeerString queues a "host:port" peer: literals go straight to the dial
-// pool, names resolve in the background.
+// addPeerString queues a "host:port" peer from the operator: literals go
+// straight to the dial pool, names resolve in the background.
 func (t *torrent) addPeerString(addr string) error {
+	return t.addPeerFrom(addr, peersource.Manual)
+}
+
+// addPeerFrom queues a "host:port" peer and records where it came from, so the
+// detail page can say which source works for the torrent.
+func (t *torrent) addPeerFrom(addr string, source peersource.Source) error {
 	hoststr, portstr, err := net.SplitHostPort(addr)
 	if err != nil {
 		return err
@@ -39,17 +45,23 @@ func (t *torrent) addPeerString(addr string) error {
 	port := int(port64)
 	ip := net.ParseIP(hoststr)
 	if ip == nil {
-		go t.resolveAndAddPeer(hoststr, port)
+		go t.resolveAndAddPeer(hoststr, port, source)
 		return nil
 	}
 	taddr := &net.TCPAddr{IP: ip, Port: port}
-	go t.AddPeers([]*net.TCPAddr{taddr})
+	if source == peersource.Manual {
+		go t.AddPeers([]*net.TCPAddr{taddr})
+		return nil
+	}
+	t.sendCommand(func() {
+		t.handleNewPeers([]*net.TCPAddr{taddr}, source)
+	})
 	return nil
 }
 
-// resolveAndAddPeer resolves a manual peer without the blocklist (operator
-// overrides) and feeds it to the swarm as a manual source.
-func (t *torrent) resolveAndAddPeer(host string, port int) {
+// resolveAndAddPeer resolves a peer added by hand without the blocklist
+// (operator overrides) and feeds it to the swarm with its own source.
+func (t *torrent) resolveAndAddPeer(host string, port int, source peersource.Source) {
 	ctx, cancel := ctxutil.FromChan(t.closeC)
 	defer cancel()
 	ip, resolvedPort, err := resolver.Resolve(ctx, net.JoinHostPort(host, strconv.Itoa(port)), t.session.config.DNSResolveTimeout, nil)
@@ -57,7 +69,7 @@ func (t *torrent) resolveAndAddPeer(host string, port int) {
 		return
 	}
 	t.sendCommand(func() {
-		t.handleNewPeers([]*net.TCPAddr{{IP: ip, Port: resolvedPort}}, peersource.Manual)
+		t.handleNewPeers([]*net.TCPAddr{{IP: ip, Port: resolvedPort}}, source)
 	})
 }
 

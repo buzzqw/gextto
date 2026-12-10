@@ -111,6 +111,14 @@ type torrentMeta struct {
 	ProbeUntil  time.Time `json:"probe_until,omitzero"`
 	// StopAtMetadata pauses a magnet as soon as its metadata arrives.
 	StopAtMetadata bool `json:"stop_at_metadata,omitempty"`
+	// PayloadChecked is set once the pre-download check has read the file
+	// list. Torrents restored from a previous run are trusted as they are: the
+	// check is for what arrives from now on.
+	PayloadChecked bool `json:"payload_checked,omitempty"`
+	// Suspicious lists what the pre-download check found in the file names.
+	// A strong sign was added paused, and the person decides whether to go on;
+	// a weak one is only shown.
+	Suspicious []string `json:"suspicious,omitempty"`
 	// Sequential downloads pieces in order (streaming) instead of rarest-first.
 	Sequential bool `json:"sequential,omitempty"`
 	FirstLast  bool `json:"first_last,omitempty"`
@@ -692,6 +700,12 @@ func (d *Daemon) loadState() error {
 		loaded.Torrents = map[string]*torrentMeta{}
 	}
 	loaded.Config = loaded.Config.Normalized()
+	// The pre-download check is for new arrivals: a torrent that was already in
+	// the list (added by an older version included) is never held by it. One
+	// that was held keeps its reasons and stays paused.
+	for _, meta := range loaded.Torrents {
+		meta.PayloadChecked = true
+	}
 	d.state = loaded
 	d.trackers.loadDisabled(loaded.BadTrackers)
 	return nil
@@ -1485,6 +1499,15 @@ func (d *Daemon) tick(now time.Time) {
 				running = false
 			}
 		}
+		// A magnet's file list arrives after the add: the pre-download check
+		// runs here once, and a strong sign stops the torrent before the data.
+		if !meta.PayloadChecked && stats.Status != torrent.DownloadingMetadata && stats.Bytes.Total > 0 {
+			d.inspectPayloadLocked(t, meta)
+			if meta.UserPaused && len(meta.Suspicious) > 0 && running {
+				pendingStops = append(pendingStops, t)
+				running = false
+			}
+		}
 		// BEP 53: once metadata is available, turn the magnet "so" selection
 		// into explicit file priorities (recording it in the state and the UI).
 		if len(meta.SelectOnly) > 0 && stats.Status != torrent.DownloadingMetadata && stats.Bytes.Total > 0 {
@@ -1730,17 +1753,27 @@ type torrentInfo struct {
 	SeedingSeconds int64   `json:"seeding_seconds"`
 	ActiveSeconds  int64   `json:"active_seconds"`
 	// LastActive is the Unix time of the last data movement (0 = never/unknown).
-	LastActive     int64   `json:"last_active"`
-	ETASeconds     int64   `json:"eta_seconds"`
-	CurrentTracker string  `json:"current_tracker,omitempty"`
-	QueuePosition  int     `json:"queue_position"`
-	TrackersCount  int     `json:"trackers_count"`
-	NumPeers       int     `json:"num_peers"`
-	NumSeeds       int     `json:"num_seeds"`
-	NumComplete    int     `json:"num_complete"`
-	NumIncomplete  int     `json:"num_incomplete"`
-	SeedRatio      float64 `json:"seed_ratio"`
-	SeedDays       int64   `json:"seed_days"`
+	LastActive     int64  `json:"last_active"`
+	ETASeconds     int64  `json:"eta_seconds"`
+	CurrentTracker string `json:"current_tracker,omitempty"`
+	QueuePosition  int    `json:"queue_position"`
+	TrackersCount  int    `json:"trackers_count"`
+	NumPeers       int    `json:"num_peers"`
+	NumSeeds       int    `json:"num_seeds"`
+	// Addresses found per peer source, so a page can say which source works
+	// for the torrent instead of only whether it is switched on.
+	AddrTracker int `json:"addr_tracker"`
+	AddrDHT     int `json:"addr_dht"`
+	AddrPEX     int `json:"addr_pex"`
+	AddrLSD     int `json:"addr_lsd"`
+	// Suspicious lists what the pre-download check found; PayloadHeld says it
+	// stopped the torrent until the person decides.
+	Suspicious    []string `json:"suspicious,omitempty"`
+	PayloadHeld   bool     `json:"payload_held,omitempty"`
+	NumComplete   int      `json:"num_complete"`
+	NumIncomplete int      `json:"num_incomplete"`
+	SeedRatio     float64  `json:"seed_ratio"`
+	SeedDays      int64    `json:"seed_days"`
 	// Unexported on purpose: these keep the qBittorrent minute precision out
 	// of the frozen /api/v1 shape while qbitView still sees them.
 	seedMinutes     *int64
@@ -1879,6 +1912,12 @@ func (d *Daemon) infoLocked(t *torrent.Torrent, stats torrent.Stats, trackers in
 		ETASeconds:       eta,
 		QueuePosition:    pos,
 		NumPeers:         stats.Peers.Total,
+		Suspicious:       meta.Suspicious,
+		PayloadHeld:      meta.UserPaused && len(meta.Suspicious) > 0,
+		AddrTracker:      stats.Addresses.Tracker,
+		AddrDHT:          stats.Addresses.DHT,
+		AddrPEX:          stats.Addresses.PEX,
+		AddrLSD:          stats.Addresses.LSD,
 		BandwidthWeight:  stats.BandwidthWeight,
 		DHT:              !stats.NoDHT && !stats.Private,
 		PEX:              !stats.NoPEX && !stats.Private,
@@ -2305,6 +2344,9 @@ func (d *Daemon) add(req addRequest) (string, bool, error) {
 	}
 	d.state.Tags = mergeTagNames(d.state.Tags, req.Tags)
 	d.indexTorrentLocked(t)
+	// Read the file list before anything is downloaded: a strong sign leaves
+	// the torrent paused, a weak one only marks it.
+	d.inspectPayloadLocked(t, d.state.Torrents[id])
 	d.saveLocked()
 	// Publish the list right away: the client that just added the torrent asks
 	// for it in the same breath, and the queue loop's poke below is

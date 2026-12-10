@@ -395,6 +395,8 @@ const (
 	SourceIncoming
 	// SourceManual was added via AddPeer.
 	SourceManual
+	// SourceLSD was announced on the local network (BEP 14).
+	SourceLSD
 	// SourceHolepunch arrived via a BEP 55 rendezvous.
 	SourceHolepunch
 )

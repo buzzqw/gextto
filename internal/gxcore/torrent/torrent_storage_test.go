@@ -247,3 +247,27 @@ func TestResumeWithoutLostPiecesKeepsTheRest(t *testing.T) {
 		t.Fatal("resumeWithoutLostPieces modified the caller's bitfield")
 	}
 }
+
+// TestStorageMovedOnlyWhenTheFilesystemChanges locks the check behind "a mount
+// removed while the torrent runs": the same folder, the same device, no stop;
+// another device, a stop. A torrent that never recorded a device is never
+// stopped by it.
+func TestStorageMovedOnlyWhenTheFilesystemChanges(t *testing.T) {
+	root := t.TempDir()
+	tr := &torrent{storage: rootStorage{root: root}}
+	tr.rememberStorageDevice()
+	if !tr.storageDevOK {
+		t.Skip("this platform reports no filesystem identity")
+	}
+	if tr.storageMoved() {
+		t.Fatal("a folder that did not move is reported as moved")
+	}
+	tr.storageDev++
+	if !tr.storageMoved() {
+		t.Fatal("a folder now on another filesystem is not reported as moved")
+	}
+	fresh := &torrent{storage: rootStorage{root: root}}
+	if fresh.storageMoved() {
+		t.Fatal("a torrent with no recorded device must not stop for this")
+	}
+}

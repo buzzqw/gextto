@@ -172,6 +172,7 @@ h3.sub{margin:14px 0 2px;font-size:13px;color:var(--subtle);text-transform:upper
     <label class="chk"><input type="checkbox" name="preallocate" value="1"{{.PREALLOCATE}} title="{{tr "Preallocate disk space before writing file chunks to avoid disk fragmentation"}}"> {{tr "Preallocate disk space"}}</label>
     <label class="chk"><input type="checkbox" name="sequential" value="1"{{.SEQUENTIAL}} title="{{tr "Download torrent pieces in sequential order for media streaming preview"}}"> {{tr "Download in sequential order"}}</label>
     <label class="chk"><input type="checkbox" name="recheck-on-complete" value="1"{{.RECHECK_ON_COMPLETE}} title="{{tr "Verify every file once when a download completes, before seeding it: a disk that returns a wrong block is caught at once instead of being seeded for hours. Costs one full read of the data."}}"> {{tr "Recheck data when a download completes"}}</label>
+    <label class="chk"><input type="checkbox" name="payload-check" value="1"{{.PAYLOAD_CHECK}} title="{{tr "Reads only the names and sizes in the torrent; nothing is sent anywhere. A program disguised as a video or a password-locked archive holds the torrent until you decide, and weaker signs only mark it. Torrents already in the list are never checked."}}"> {{tr "Check new torrents' file names before downloading them"}}</label>
   </div>
 </fieldset>
 </section>

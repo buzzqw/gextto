@@ -46,6 +46,8 @@ var (
 	blocklistKey          = []byte("blocklist")
 	blocklistTimestampKey = []byte("blocklist-timestamp")
 	blocklistURLHashKey   = []byte("blocklist-url-hash")
+	blocklistETagKey      = []byte("blocklist-etag")
+	blocklistModTimeKey   = []byte("blocklist-last-modified")
 )
 
 // Session shares one DHT node, tracker transports, caches, budgets and

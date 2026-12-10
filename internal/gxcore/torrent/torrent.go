@@ -257,6 +257,12 @@ type torrent struct {
 	stopQuietly       bool
 	storageRetryC     chan struct{}
 	storageRetryTimer *time.Timer
+	// storageDev is the filesystem the save folder was on when the torrent
+	// started (see storageDevice): a different value later means a mount was
+	// removed or replaced, and the folder now sits on another disk. The zero
+	// value with storageDevOK false skips the check.
+	storageDev   uint64
+	storageDevOK bool
 	// verifiedPrefix is the bitfield of a check stopped before it finished:
 	// those pieces keep their verified bits when a later check resumes, so a
 	// recheck interrupted at 90% does not start again from zero.

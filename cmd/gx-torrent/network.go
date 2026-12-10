@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -15,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/buzzqw/gextto/internal/fetchcache"
 	"github.com/buzzqw/gextto/internal/gxcore/torrent"
 )
 
@@ -342,9 +344,21 @@ func (d *Daemon) loadIPFilter(path string) (int, error) {
 // ipFilterFetchTimeout bounds the download of an IP filter list.
 const ipFilterFetchTimeout = 60 * time.Second
 
+// errIPFilterNotModified: the server answered 304, the list is the copy already
+// loaded and nothing has to be downloaded, parsed or swapped.
+var errIPFilterNotModified = errors.New("the IP filter has not changed on the server")
+
+// ipFilterMetaPath is the sidecar that remembers what the server said about the
+// last downloaded list (ETag, Last-Modified), so the next refresh asks whether
+// it changed instead of downloading it again.
+func (d *Daemon) ipFilterMetaPath() string {
+	return filepath.Join(d.opts.DataDir, "ipfilter.meta.json")
+}
+
 // fetchIPFilterURL downloads an IP filter list (plain or gzip), stores it in the
 // daemon data directory and returns the local path. It lets the page load a
-// filter straight from a URL, like Gextto does.
+// filter straight from a URL, like Gextto does. A list the server reports as
+// unchanged returns errIPFilterNotModified and leaves the stored copy alone.
 func (d *Daemon) fetchIPFilterURL(rawURL string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), ipFilterFetchTimeout)
 	defer cancel()
@@ -353,6 +367,9 @@ func (d *Daemon) fetchIPFilterURL(rawURL string) (string, error) {
 		return "", err
 	}
 	req.Header.Set("User-Agent", "gx-torrent")
+	// Ask only when there is a copy of this same address to compare with.
+	metaPath := d.ipFilterMetaPath()
+	fetchcache.Load(metaPath).Apply(req, rawURL)
 	// The filter list is fetched like every other engine download: through the
 	// configured proxy or VPN interface, never around it.
 	client := &http.Client{Transport: torrent.HTTPTransport()}
@@ -361,6 +378,9 @@ func (d *Daemon) fetchIPFilterURL(rawURL string) (string, error) {
 		return "", err
 	}
 	defer resp.Body.Close()
+	if fetchcache.NotModified(resp) {
+		return "", errIPFilterNotModified
+	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return "", fmt.Errorf("HTTP %d", resp.StatusCode)
 	}
@@ -385,6 +405,9 @@ func (d *Daemon) fetchIPFilterURL(rawURL string) (string, error) {
 	if err := os.WriteFile(path, data, 0o644); err != nil {
 		return "", err
 	}
+	// Remember what this answer said, for the next refresh. A server that sends
+	// no validators clears the sidecar, and the next refresh downloads again.
+	_ = fetchcache.From(resp, rawURL).Save(metaPath)
 	return path, nil
 }
 

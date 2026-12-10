@@ -8,6 +8,7 @@ package torrent
 // files without hashing them again.
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"time"
@@ -111,6 +112,46 @@ func (t *torrent) clearStorageHold() {
 		t.storageRetryTimer.Stop()
 		t.storageRetryTimer = nil
 	}
+}
+
+// rememberStorageDevice records the filesystem the save folder is on, once the
+// files are open. Run loop only.
+func (t *torrent) rememberStorageDevice() {
+	if t.storage == nil {
+		t.storageDev, t.storageDevOK = 0, false
+		return
+	}
+	t.storageDev, t.storageDevOK = storageDevice(t.storage.RootDir())
+}
+
+// storageMoved reports whether the save folder is now on another filesystem
+// than the one the torrent started on: a mount was removed (the folder of an
+// unmounted mount point is still there, on the disk underneath, and new files
+// would land there) or replaced by another drive.
+func (t *torrent) storageMoved() bool {
+	if !t.storageDevOK || t.storage == nil {
+		return false
+	}
+	now, ok := storageDevice(t.storage.RootDir())
+	return ok && now != t.storageDev
+}
+
+// holdIfStorageMoved stops the torrent instead of writing to the disk under an
+// unmounted mount point. It keeps the pieces, looks for the storage again like
+// any other hold, and says what happened. Run loop only; reports whether it
+// took the torrent.
+func (t *torrent) holdIfStorageMoved() bool {
+	if !t.storageMoved() {
+		return false
+	}
+	if !t.storageHeld {
+		t.storageHeld = true
+		t.stopQuietly = false
+		t.scheduleStorageRetry()
+		t.log.Infof("The folder that holds the files is now on another disk (a mount was removed or replaced): waiting for it to come back.")
+	}
+	t.stop(filesMissingError{errors.New("the drive is not mounted any more")})
+	return true
 }
 
 // retryStorage starts a held torrent again once its storage is back, and looks

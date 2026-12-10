@@ -30,6 +30,7 @@ import (
 	"html/template"
 	"io/fs"
 	"math"
+	"net"
 	"net/http"
 	"net/url"
 	"path/filepath"
@@ -41,6 +42,7 @@ import (
 	xhtml "golang.org/x/net/html"
 
 	"github.com/buzzqw/gextto/internal/constants"
+	"github.com/buzzqw/gextto/internal/display"
 	"github.com/buzzqw/gextto/internal/logging"
 	"github.com/buzzqw/gextto/internal/messages"
 	"github.com/buzzqw/gextto/internal/models"
@@ -144,6 +146,9 @@ func v2TemplateFuncMap() template.FuncMap {
 		// msdur prints a millisecond figure as a person reads it ("48 ms",
 		// "1.9 s"), an em dash when there is none yet.
 		"msdur": v2MsDuration,
+		// shortpath keeps the end of a long path visible: the tail is what
+		// says what the file is, and a truncated tail hides exactly that.
+		"shortpath": func(value string) string { return display.Middle(value, 80) },
 		// tr, trTitle and trBreak are bound to a dictionary by v2TemplatesFor;
 		// these Italian-only versions let the package-level set parse.
 		"tr":      v2TranslateFunc(nil, nil),
@@ -2576,6 +2581,12 @@ func v2DetailViewFrom(s *AppState, hash, tab string) v2DetailView {
 		view.AnnounceMedianMs = v2MedianInt64(medians)
 	case "files":
 		view.Files, _, tabErr = s.activeEngine().Files(hash)
+		// The names come from the torrent: what the table shows is what the
+		// file is, with a right-to-left override or a zero-width space written
+		// out instead of allowed to disguise the extension.
+		for i := range view.Files {
+			view.Files[i].Path = display.Text(view.Files[i].Path)
+		}
 	case "subtitles":
 		if view.Subtitles.Enabled {
 			view.Subtitles.Files, tabErr = v2SubtitleVideoFiles(s, hash)
@@ -2589,6 +2600,7 @@ func v2DetailViewFrom(s *AppState, hash, tab string) v2DetailView {
 			if view.Peers[i].Country != "" {
 				view.PeerCountries = true
 			}
+			view.Peers[i].Port = v2PeerPort(view.Peers[i].Address)
 			view.Peers[i].Contribution = v2PeerContribution(view.Peers[i], view.Torrent.TotalSize)
 		}
 	case "history":
@@ -3913,6 +3925,20 @@ func v2SettingsModifiedNote(s *AppState, count int) string {
 // bytes it reports to have (the whole torrent while it reports none). Near
 // 100% the peer depends on us to finish; well above it, much of what we send
 // is wasted. Progress is in percent, as the engines report it.
+// v2PeerPort reads the port out of "address:port" so the peers table can give
+// it a column of its own; an address it cannot split keeps 0.
+func v2PeerPort(address string) int {
+	_, portText, err := net.SplitHostPort(strings.TrimSpace(address))
+	if err != nil {
+		return 0
+	}
+	port, err := strconv.Atoi(portText)
+	if err != nil {
+		return 0
+	}
+	return port
+}
+
 func v2PeerContribution(peer models.PeerView, total int64) float64 {
 	if peer.TotalUpload <= 0 || total <= 0 {
 		return 0

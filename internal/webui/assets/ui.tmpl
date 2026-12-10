@@ -2236,6 +2236,22 @@ window.gxClearFilters=function(){state.filter={status:'all',cat:null,tag:null,tr
 {{if .Error}}<p class="notice err">{{.Error}}</p>{{end}}
 
 {{if eq .Tab "general"}}
+  {{if .Suspicious}}
+  <div class="notice {{if .PayloadHeld}}err{{else}}warn{{end}}" data-payload-check>
+    <p><strong>{{if .PayloadHeld}}{{tr "Held before downloading"}}{{else}}{{tr "Marked by the check of the files"}}{{end}}</strong> —
+    {{tr "the file list does not look like what the name promises:"}}</p>
+    <ul>{{range .Suspicious}}<li>{{tr .}}</li>{{end}}</ul>
+    {{if .PayloadHeld}}
+    <p>{{tr "Nothing has been downloaded. Read the reasons and choose: download it anyway, or remove it."}}</p>
+    <form method="post" action="/ui/action" class="inline">
+      <input type="hidden" name="op" value="payload-anyway"><input type="hidden" name="hash" value="{{.Hash}}">
+      <button type="submit" class="sm" title="{{tr "Forget the reasons and start the download: the files are yours to check."}}">{{tr "Download anyway"}}</button>
+    </form>
+    {{else}}
+    <p>{{tr "It downloads as usual; this is a warning, not a verdict."}}</p>
+    {{end}}
+  </div>
+  {{end}}
   <div class="action-row">
     <button type="button" class="sm" data-dact="resume" title="{{tr "Resume this torrent"}}"><svg class="i"><use href="#i-play"/></svg>{{tr "Resume"}}</button>
     <button type="button" class="sm" data-dact="pause" title="{{tr "Pause this torrent"}}"><svg class="i"><use href="#i-pause"/></svg>{{tr "Pause"}}</button>
@@ -2356,7 +2372,7 @@ window.gxClearFilters=function(){state.filter={status:'all',cat:null,tag:null,tr
     {{range .Files}}
       <tr data-path="{{.Path}}">
         <td class="sel"><input type="checkbox" class="filesel" name="index" value="{{.Index}}" form="files-bulk" aria-label="{{tr "Select file"}}" title="{{tr "Select this file to change its priority with the others"}}"></td>
-        <td class="fname">{{.Path}}</td>
+        <td class="fname" {{if .PathText}}title="{{.PathText}}"{{end}}>{{if .PathText}}{{short .PathText}}{{else}}{{.Path}}{{end}}</td>
         <td class="num">{{bytes .Size}}</td>
         <td class="fp"><div class="prog"><div class="pbar{{if not .Wanted}} paused{{end}}" role="progressbar" aria-valuenow="{{pct .Done .Size}}" aria-valuemin="0" aria-valuemax="100" aria-label="{{tr "Progress"}}"><i style="--pct:{{pct .Done .Size}}%"></i></div><span class="pct" aria-hidden="true">{{pct .Done .Size}}%</span></div></td>
         <td><form method="post" action="/ui/file-priority" class="autosubmit">
@@ -2372,10 +2388,10 @@ window.gxClearFilters=function(){state.filter={status:'all',cat:null,tag:null,tr
 {{else if eq .Tab "peers"}}
   {{if .Peers}}
   <table class="tbl" data-peers-table>
-    <thead><tr><th scope="col"><button type="button" class="sort" data-peer-sort data-col="0" aria-label="{{tr "Sort peers by this column"}}: {{tr "Peer"}}" title="{{tr "Sort peers by this column"}}">{{tr "Peer"}} <span class="arrow" aria-hidden="true">↕</span></button></th><th scope="col"><button type="button" class="sort" data-peer-sort data-col="1" aria-label="{{tr "Sort peers by this column"}}: {{tr "Client"}}" title="{{tr "Sort peers by this column"}}">{{tr "Client"}} <span class="arrow" aria-hidden="true">↕</span></button></th><th scope="col" class="num"><button type="button" class="sort" data-peer-sort data-col="2" aria-label="{{tr "Sort by download speed"}}" title="{{tr "Sort by download speed"}}">↓ <span class="arrow" aria-hidden="true">↕</span></button></th><th scope="col" class="num"><button type="button" class="sort" data-peer-sort data-col="3" aria-label="{{tr "Sort by upload speed"}}" title="{{tr "Sort by upload speed"}}">↑ <span class="arrow" aria-hidden="true">↕</span></button></th><th scope="col" class="num"><button type="button" class="sort" data-peer-sort data-col="4" aria-label="{{tr "Sort by progress"}}" title="{{tr "Sort by progress"}}">{{tr "Prog."}} <span class="arrow" aria-hidden="true">↕</span></button></th><th scope="col" class="num"><button type="button" class="sort" data-peer-sort data-col="5" aria-label="{{tr "Sort peers by this column"}}: {{tr "Received"}}" title="{{tr "Data this peer has sent us on this connection"}}">{{tr "Received"}} <span class="arrow" aria-hidden="true">↕</span></button></th><th scope="col" class="num"><button type="button" class="sort" data-peer-sort data-col="6" aria-label="{{tr "Sort peers by this column"}}: {{tr "Sent"}}" title="{{tr "Data we have sent this peer on this connection"}}">{{tr "Sent"}} <span class="arrow" aria-hidden="true">↕</span></button></th><th scope="col" class="num"><button type="button" class="sort" data-peer-sort data-col="7" aria-label="{{tr "Sort peers by this column"}}: {{tr "Contribution"}}" title="{{tr "How much of the peer's progress came from us: near 100% it depends on you to finish, far above 100% much of what you send it is wasted"}}">{{tr "Contribution"}} <span class="arrow" aria-hidden="true">↕</span></button></th><th scope="col"><button type="button" class="sort" data-peer-sort data-col="8" aria-label="{{tr "Sort peers by this column"}}: {{tr "Flag"}}" title="{{tr "Sort peers by this column"}}">{{tr "Flag"}} <span class="arrow" aria-hidden="true">↕</span></button></th><th scope="col" class="num"><button type="button" class="sort" data-peer-sort data-col="9" aria-label="{{tr "Sort peers by this column"}}: {{tr "For"}}" title="{{tr "Sort peers by this column"}}">{{tr "For"}} <span class="arrow" aria-hidden="true">↕</span></button></th><th scope="col"><span class="sr-only">{{tr "Actions"}}</span></th></tr></thead>
+    <thead><tr><th scope="col"><button type="button" class="sort" data-peer-sort data-col="0" aria-label="{{tr "Sort peers by this column"}}: {{tr "Peer"}}" title="{{tr "Sort peers by this column"}}">{{tr "Peer"}} <span class="arrow" aria-hidden="true">↕</span></button></th><th scope="col" class="num"><button type="button" class="sort" data-peer-sort data-col="1" aria-label="{{tr "Sort peers by this column"}}: {{tr "Port"}}" title="{{tr "Sort peers by this column"}}">{{tr "Port"}} <span class="arrow" aria-hidden="true">↕</span></button></th><th scope="col"><button type="button" class="sort" data-peer-sort data-col="2" aria-label="{{tr "Sort peers by this column"}}: {{tr "Client"}}" title="{{tr "Sort peers by this column"}}">{{tr "Client"}} <span class="arrow" aria-hidden="true">↕</span></button></th><th scope="col" class="num"><button type="button" class="sort" data-peer-sort data-col="3" aria-label="{{tr "Sort by download speed"}}" title="{{tr "Sort by download speed"}}">↓ <span class="arrow" aria-hidden="true">↕</span></button></th><th scope="col" class="num"><button type="button" class="sort" data-peer-sort data-col="4" aria-label="{{tr "Sort by upload speed"}}" title="{{tr "Sort by upload speed"}}">↑ <span class="arrow" aria-hidden="true">↕</span></button></th><th scope="col" class="num"><button type="button" class="sort" data-peer-sort data-col="5" aria-label="{{tr "Sort by progress"}}" title="{{tr "Sort by progress"}}">{{tr "Prog."}} <span class="arrow" aria-hidden="true">↕</span></button></th><th scope="col" class="num"><button type="button" class="sort" data-peer-sort data-col="6" aria-label="{{tr "Sort peers by this column"}}: {{tr "Received"}}" title="{{tr "Data this peer has sent us on this connection"}}">{{tr "Received"}} <span class="arrow" aria-hidden="true">↕</span></button></th><th scope="col" class="num"><button type="button" class="sort" data-peer-sort data-col="7" aria-label="{{tr "Sort peers by this column"}}: {{tr "Sent"}}" title="{{tr "Data we have sent this peer on this connection"}}">{{tr "Sent"}} <span class="arrow" aria-hidden="true">↕</span></button></th><th scope="col" class="num"><button type="button" class="sort" data-peer-sort data-col="8" aria-label="{{tr "Sort peers by this column"}}: {{tr "Contribution"}}" title="{{tr "How much of the peer's progress came from us: near 100% it depends on you to finish, far above 100% much of what you send it is wasted"}}">{{tr "Contribution"}} <span class="arrow" aria-hidden="true">↕</span></button></th><th scope="col"><button type="button" class="sort" data-peer-sort data-col="9" aria-label="{{tr "Sort peers by this column"}}: {{tr "Flag"}}" title="{{tr "Sort peers by this column"}}">{{tr "Flag"}} <span class="arrow" aria-hidden="true">↕</span></button></th><th scope="col" class="num"><button type="button" class="sort" data-peer-sort data-col="10" aria-label="{{tr "Sort peers by this column"}}: {{tr "For"}}" title="{{tr "Sort peers by this column"}}">{{tr "For"}} <span class="arrow" aria-hidden="true">↕</span></button></th><th scope="col"><span class="sr-only">{{tr "Actions"}}</span></th></tr></thead>
     <tbody>
     {{range .Peers}}
-      <tr><td class="mono" title="{{.Source}}">{{.Address}}{{if .Country}} <span class="chip sm" title="{{tr "Country of the peer, from the offline country database"}}">{{.Country}}</span>{{end}}</td><td>{{if .Client}}{{.Client}}{{else}}—{{end}}</td>
+      <tr><td class="mono" title="{{.Source}}">{{.Address}}{{if .Country}} <span class="chip sm" title="{{tr "Country of the peer, from the offline country database"}}">{{.Country}}</span>{{end}}</td><td class="num" data-sort-value="{{.Port}}">{{.Port}}</td><td>{{if .Client}}{{.Client}}{{else}}—{{end}}</td>
       <td class="num" data-sort-value="{{.Down}}">{{rate .Down}}</td><td class="num" data-sort-value="{{.Up}}">{{rate .Up}}</td>
       <td class="num" data-sort-value="{{.Progress}}">{{printf "%.1f" .Progress}}%</td>
       <td class="num" data-sort-value="{{.Received}}">{{bytes .Received}}</td><td class="num" data-sort-value="{{.Sent}}">{{bytes .Sent}}</td>
@@ -2394,6 +2410,16 @@ window.gxClearFilters=function(){state.filter={status:'all',cat:null,tag:null,tr
     <div><button type="submit" class="sm" title="{{tr "Connect to these peers now"}}">{{tr "Add peers"}}</button></div>
   </form>
 {{else if eq .Tab "trackers"}}
+  <h3>{{tr "Where the peers come from"}}</h3>
+  <table class="tbl" data-peer-sources>
+    <thead><tr><th scope="col">{{tr "Source"}}</th><th scope="col">{{tr "State"}}</th><th scope="col" class="num" title="{{tr "Addresses this source has found, not peers connected: a source that is on but finds nobody is working badly."}}">{{tr "Addresses"}}</th></tr></thead>
+    <tbody>
+      <tr><td>{{tr "Trackers"}}</td><td>{{if .Private}}{{tr "disabled: private torrent"}}{{else}}{{if .Trackers}}{{tr "On"}}{{else}}{{tr "Off"}}{{end}}{{end}}</td><td class="num">{{.AddrTracker}}</td></tr>
+      <tr><td>{{tr "DHT"}}</td><td>{{if not .DHTOn}}{{tr "off"}}{{else if .Private}}{{tr "disabled: private torrent"}}{{else}}{{tr "On"}}{{end}}</td><td class="num">{{.AddrDHT}}</td></tr>
+      <tr><td>{{tr "Peer exchange (PEX)"}}</td><td>{{if not .PEXOn}}{{tr "off"}}{{else if .Private}}{{tr "disabled: private torrent"}}{{else}}{{tr "On"}}{{end}}</td><td class="num">{{.AddrPEX}}</td></tr>
+      <tr><td>{{tr "Local discovery (LSD)"}}</td><td>{{if not .LSDOn}}{{tr "off"}}{{else if .Private}}{{tr "disabled: private torrent"}}{{else}}{{tr "On"}}{{end}}</td><td class="num">{{.AddrLSD}}</td></tr>
+    </tbody>
+  </table>
   {{if .Trackers}}
   <table class="tbl">
     <thead><tr><th scope="col">{{tr "URL"}}</th><th scope="col">{{tr "State"}}</th><th scope="col" class="num">{{tr "Seeds"}}</th><th scope="col" class="num">{{tr "Peers"}}</th><th scope="col" class="num">{{tr "Next"}}</th><th scope="col" class="num" title="{{tr "How long the last announce took to get the tracker's reply: a slow figure belongs to the tracker, not to your line."}}">{{tr "Last reply"}}</th><th scope="col" class="num" title="{{tr "The median of the recent announces: it tells a tracker that is always slow from a single slow reply."}}">{{tr "Median"}}</th><th scope="col"><span class="sr-only">{{tr "Actions"}}</span></th></tr></thead>

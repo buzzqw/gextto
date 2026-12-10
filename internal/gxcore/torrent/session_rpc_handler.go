@@ -377,6 +377,8 @@ func peerSourceToRPC(s PeerSource) string {
 		return "INCOMING"
 	case SourceManual:
 		return "MANUAL"
+	case SourceLSD:
+		return "LSD"
 	case SourceHolepunch:
 		return "HOLEPUNCH"
 	default:

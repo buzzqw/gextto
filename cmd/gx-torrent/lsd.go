@@ -329,7 +329,7 @@ func (s *lsdService) receiveLoop(conn *net.UDPConn) {
 			if t == nil || noLSD || s.privateForPeer(t, hash) {
 				continue
 			}
-			if err := t.AddPeer(peer); err == nil {
+			if err := t.AddLocalPeer(peer); err == nil {
 				s.peersFound.Add(1)
 			}
 		}

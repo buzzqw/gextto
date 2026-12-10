@@ -81,10 +81,11 @@ type Stats struct {
 	Addresses struct {
 		// Total counts dialable addresses.
 		Total int
-		// Tracker/DHT/PEX split them by source.
+		// Tracker/DHT/PEX/LSD split them by source.
 		Tracker int
 		DHT     int
 		PEX     int
+		LSD     int
 	}
 	Downloads struct {
 		// Total counts active piece fetches.
@@ -152,6 +153,7 @@ func (t *torrent) stats() Stats {
 	s.Addresses.Tracker = t.addrList.LenSource(peersource.Tracker)
 	s.Addresses.DHT = t.addrList.LenSource(peersource.DHT)
 	s.Addresses.PEX = t.addrList.LenSource(peersource.PEX)
+	s.Addresses.LSD = t.addrList.LenSource(peersource.LSD)
 	s.Handshakes.Incoming = len(t.incomingHandshakers)
 	s.Handshakes.Outgoing = len(t.outgoingHandshakers)
 	s.Handshakes.Total = len(t.incomingHandshakers) + len(t.outgoingHandshakers)
@@ -345,6 +347,8 @@ func (t *torrent) getPeers() []Peer {
 			source = SourceIncoming
 		case peersource.Manual:
 			source = SourceManual
+		case peersource.LSD:
+			source = SourceLSD
 		case peersource.Holepunch:
 			source = SourceHolepunch
 		default:

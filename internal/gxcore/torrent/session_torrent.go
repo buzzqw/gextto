@@ -16,6 +16,7 @@ import (
 
 	"github.com/buzzqw/gextto/internal/gxcore/internal/bitfield"
 	"github.com/buzzqw/gextto/internal/gxcore/internal/metainfo"
+	"github.com/buzzqw/gextto/internal/gxcore/internal/peersource"
 	"github.com/buzzqw/gextto/internal/gxcore/internal/resumer/boltdbresumer"
 	"github.com/buzzqw/gextto/internal/gxcore/internal/tracker"
 	"go.etcd.io/bbolt"
@@ -266,6 +267,12 @@ func (t *Torrent) NotifyMetadata() <-chan struct{} {
 // AddPeer queues a peer; silent while stopped.
 func (t *Torrent) AddPeer(addr string) error {
 	return t.torrent.addPeerString(addr)
+}
+
+// AddLocalPeer queues a peer announced on the local network (BEP 14), so the
+// detail page can tell a local peer from one added by hand.
+func (t *Torrent) AddLocalPeer(addr string) error {
+	return t.torrent.addPeerFrom(addr, peersource.LSD)
 }
 
 // AddTracker appends a tracker and persists it in resume.

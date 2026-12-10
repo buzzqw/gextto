@@ -225,6 +225,7 @@ func (d *Daemon) handleUISettings(w http.ResponseWriter, r *http.Request) {
 	store.Set(postProcessMoveCategoryKey, strconv.FormatBool(formBool(r, "postprocess-move-category")))
 	// Verify a finished download once before seeding it.
 	store.Set(recheckOnCompleteKey, strconv.FormatBool(formBool(r, "recheck-on-complete")))
+	store.Set(payloadCheckKey, strconv.FormatBool(formBool(r, "payload-check")))
 	if r.FormValue("metadata-form") == "1" {
 		store.Set(metadataEpisodesKey, strconv.FormatBool(formBool(r, "metadata-episodes")))
 		store.Set(wantedExcludeCinemaKey, strconv.FormatBool(formBool(r, wantedExcludeCinemaKey)))
@@ -723,6 +724,8 @@ func (d *Daemon) renderSettings(w http.ResponseWriter, r *http.Request, errKey s
 	repl("PREALLOCATE", checkedIf(cfg.Preallocate))
 	repl("SEQUENTIAL", checkedIf(cfg.Sequential))
 	repl("RECHECK_ON_COMPLETE", checkedIf(boolSetting(recheckOnCompleteKey)))
+	// The pre-download check is on unless it was turned off.
+	repl("PAYLOAD_CHECK", checkedIf(d.settingBool(payloadCheckKey, true)))
 	repl("DLNA_ENABLED", checkedIf(boolSetting(dlnaEnabledKey)))
 	repl("DLNA_LISTEN", get(dlnaListenKey))
 	repl("DLNA_NAME", get(dlnaNameKey))

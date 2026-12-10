@@ -1253,10 +1253,18 @@ func gxEnsureIPFilter(cfg *Config, force bool) bool {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	data, errMessage := fetchIpfilter(ctx, target)
+	data, notModified, errMessage := fetchIpfilterNotModified(ctx, cfg.DataDir, path, target)
 	if errMessage != "" {
 		logging.Warn(fmt.Sprintf("⚠️ Could not download the IP filter from %s (%s): keeping the previous list", target, errMessage))
 		return false
+	}
+	if notModified {
+		// The server says the list is the one already on disk: refresh its
+		// date so the next check is in a day, and leave the filter in force.
+		now := time.Now()
+		_ = os.Chtimes(path, now, now)
+		logging.Info("🛡️ IP filter unchanged on the server: keeping the list already in force")
+		return true
 	}
 	if err := os.WriteFile(path, data, 0o644); err != nil {
 		logging.Warn(fmt.Sprintf("⚠️ Could not save the IP filter to %s: %v", path, err))

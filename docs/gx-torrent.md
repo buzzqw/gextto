@@ -573,6 +573,15 @@ the **POSTs of `/api/v2`** (which do not use a token): a client that does not se
 `Origin`/`Referer` is still allowed. In managed the page behaves as before (the
 v1 API POSTs stay protected by the token).
 
+**Where the peers come from.** The *Trackers* tab opens with one row per
+source — trackers, DHT, PEX, local discovery (LSD, BEP 14) — saying whether
+each is on for the torrent (and "disabled: private torrent" when BEP 27
+forbids it) and how many addresses it has found (`Stats.Addresses`), so a
+source that is switched on but brings nobody is visible. Peers announced on
+the local network now carry their own source (`peersource.LSD`,
+`Torrent.AddLocalPeer`) instead of being filed as added by hand. The *Peers*
+tab gives the **port** its own sortable column.
+
 **Save paths.** In standalone **there is no path restriction**:
 a `destination` (or a category save path, or `setLocation`) can be
 any absolute path, as in qBittorrent, so the tool stays
@@ -582,6 +591,28 @@ those who want to close the API to controlled paths; it is **not set by default*
 precisely so as not to cut the user out. The basic defence remains the login (and, on
 Windows, the service runs as a dedicated account and not SYSTEM, so writing
 is still confined to what that account can write).
+
+**The pre-download check** (`payloadcheck.go`, standalone only, setting
+`payload-check`, on by default). When a torrent is added the daemon reads its
+file list before a byte is downloaded and looks for the shapes of a fake: a
+program made to look like another file (a second extension, `film.mkv.exe`, or
+an extension hidden behind an invisible character), a torrent holding only
+programs, a name that promises a video (quality tags, `S01E02`) with no video
+inside, and a password-locked archive with a text file asking for the password.
+These **hold** the torrent: it is added paused with the reasons recorded, the
+detail page lists them and offers **Download anyway**, and nothing is on disk.
+Weaker signs (a link file next to the video, only `.wmv`) only **mark** it and
+it downloads as usual. Torrents already in the list, and torrents restored at
+start, are never checked; a magnet is checked when its file list arrives.
+Nothing is sent anywhere and the files themselves are left to the antivirus.
+Reasons are catalog keys, so the page shows them in the interface language.
+
+**Names that cannot lie.** File names come from the torrent. Both interfaces
+show them through `internal/display`: control characters, bidi overrides,
+zero-width joiners and the invisible separators are written out as `[U+XXXX]`
+and runs of spaces are folded, so `file.mkv.exe` cannot be shown as
+`file.mkv`. Long paths are cut in the middle (`display.Middle`) so the end —
+the extension — stays visible. The path the engine acts on is never changed.
 
 **Native options.** Three qBittorrent options have an equivalent in the
 standalone page: *Recheck data when a download completes* (*Queue and cache*)
@@ -639,6 +670,17 @@ starts and finds them without hashing them again (the resume path). The person
 is told once, not at every attempt; a stop asked by hand ends the wait. An
 allocation that fails with the data still on disk (an unwritable folder, a
 broken mapping) stops the torrent with the error as before.
+
+**A mount that goes away while the torrent runs.** The files are opened once,
+at allocation, and the filesystem of the save folder is remembered
+(`storageDevice`, `torrent_storage.go`). Before each piece is written the
+run loop compares it: when a mount was removed or replaced, the folder of the
+mount point is still there, but on the disk underneath, and a write would fill
+that disk. The torrent stops as `files missing`, keeps its pieces and waits for
+the storage to come back (the same 30-second look as above); the log says the
+folder is now on another disk. Windows and the systems without a filesystem
+identity keep the old behaviour, as in libtorrent. The check costs one `stat`
+of the save folder per piece write.
 
 **In-app update** (`update.go`, standalone only). *Settings → Maintenance*
 shows the running version (build, commit, build date, release channel) and
@@ -1504,7 +1546,11 @@ field keeps it cleared. A URL is downloaded to `<data>/ipfilter.dat` at startup
 (the session immediately uses the copy downloaded last time, if any) and again
 every `ipfilter-refresh-hours` (default 24, `0` = never); a local file is
 reloaded when it changes on disk (size or mtime, checked every 10
-minutes). The box shows loaded rules, time and path of the load,
+minutes). A refresh **asks first whether the list changed**: the `ETag` and
+`Last-Modified` of the good copy are kept in `<data>/ipfilter.meta.json`, sent
+as `If-None-Match`/`If-Modified-Since`, and a `304` answer leaves the copy in
+force without downloading or parsing it again (a changed address, or a stored
+file that disappeared, asks for it in full). The box shows loaded rules, time and path of the load,
 next refresh and any error; **Load now** immediately applies the
 value of the field (even unsaved) without saving the rest of the page
 (`POST /ui/ipfilter` with `return=settings`).

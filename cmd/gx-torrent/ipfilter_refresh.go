@@ -7,6 +7,7 @@ package main
 // Gextto, which refreshes the list itself.
 
 import (
+	"errors"
 	"os"
 	"strconv"
 	"strings"
@@ -64,6 +65,11 @@ func (d *Daemon) loadIPFilterSource(source string) (int, error) {
 	path := source
 	if isIPFilterURL(source) {
 		fetched, err := d.fetchIPFilterURL(source)
+		if errors.Is(err, errIPFilterNotModified) {
+			// Keep what is loaded: only the wait for the next refresh moves on.
+			status := d.ipFilterStatusSnapshot()
+			return status.Rules, err
+		}
 		if err != nil {
 			d.recordIPFilter(0, "", err)
 			return 0, err
@@ -121,9 +127,13 @@ func (d *Daemon) runIPFilterRefresh(stop <-chan struct{}) {
 			// later rounds when the interval elapsed.
 			if first || (every > 0 && now.Sub(lastFetch) >= every) {
 				lastFetch = now
-				if rules, err := d.loadIPFilterSource(source); err != nil {
+				rules, err := d.loadIPFilterSource(source)
+				switch {
+				case errors.Is(err, errIPFilterNotModified):
+					logf("IP filter unchanged on the server: keeping the %d rules already loaded", rules)
+				case err != nil:
 					logf("IP filter %s: %v", source, err)
-				} else {
+				default:
 					logf("IP filter refreshed: %d rules from %s", rules, source)
 				}
 			}

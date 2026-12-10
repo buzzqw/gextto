@@ -13,6 +13,8 @@ const (
 	PEX
 	// Manual peers were added by the operator.
 	Manual
+	// LSD peers were announced on the local network (BEP 14).
+	LSD
 	// Incoming peers dialed us.
 	Incoming
 	// Holepunch peers arrived via a BEP 55 rendezvous.
@@ -29,6 +31,8 @@ func (s Source) String() string {
 		return "pex"
 	case Manual:
 		return "manual"
+	case LSD:
+		return "lsd"
 	case Incoming:
 		return "incoming"
 	case Holepunch:

@@ -96,13 +96,42 @@ func (s *Session) retryReloadBlocklist() {
 	}, backoff.WithMaxElapsedTime(0))
 }
 
+// blocklistValidators returns the ETag and Last-Modified of the stored copy,
+// for the same URL: a changed address invalidates them.
+func (s *Session) blocklistValidators() (etag, lastModified string) {
+	sum := sha1.Sum([]byte(s.config.BlocklistURL))
+	err := s.db.View(func(tx *bbolt.Tx) error {
+		b := tx.Bucket(sessionBucket)
+		if val := b.Get(blocklistURLHashKey); val == nil || !bytes.Equal(val, sum[:]) {
+			return nil
+		}
+		etag = string(b.Get(blocklistETagKey))
+		lastModified = string(b.Get(blocklistModTimeKey))
+		return nil
+	})
+	if err != nil {
+		return "", ""
+	}
+	return etag, lastModified
+}
+
 // reloadBlocklist downloads, validates, gunzips, installs and persists one
-// filter snapshot. Responses must declare their length up front and fit the
-// configured ceiling — an unbounded body is never consumed.
+// filter snapshot. A server that answers "not modified" (the validators of the
+// stored copy match) keeps the copy in force and only moves the timestamp on,
+// so the whole list is not downloaded and parsed again for nothing. Responses
+// must fit the configured ceiling: a body without a declared length is read
+// through a bounded reader and refused if it passes the ceiling.
 func (s *Session) reloadBlocklist(ctx context.Context) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.config.BlocklistURL, nil)
 	if err != nil {
 		return err
+	}
+	etag, lastModified := s.blocklistValidators()
+	if etag != "" {
+		req.Header.Set("If-None-Match", etag)
+	}
+	if lastModified != "" {
+		req.Header.Set("If-Modified-Since", lastModified)
 	}
 	client := http.Client{
 		Timeout:   s.config.BlocklistUpdateTimeout,
@@ -118,18 +147,32 @@ func (s *Session) reloadBlocklist(ctx context.Context) error {
 	s.log.Infoln("Blocklist response content length:", resp.ContentLength)
 	s.log.Infoln("Blocklist response content type:", resp.Header.Get("content-type"))
 
+	if resp.StatusCode == http.StatusNotModified {
+		s.log.Infoln("The blocklist has not changed on the server: keeping the one already in force.")
+		return s.storeBlocklistTimestamp(time.Now(), nil, etag, lastModified)
+	}
 	if resp.StatusCode != 200 {
 		return errors.New("invalid blocklist status code")
-	}
-	if resp.ContentLength == -1 {
-		return errors.New("unknown content length")
 	}
 	if resp.ContentLength > s.config.BlocklistMaxResponseSize {
 		return errors.New("response too big")
 	}
-	buf := make([]byte, resp.ContentLength)
-	if _, err := io.ReadFull(resp.Body, buf); err != nil {
-		return err
+	var buf []byte
+	if resp.ContentLength >= 0 {
+		buf = make([]byte, resp.ContentLength)
+		if _, err := io.ReadFull(resp.Body, buf); err != nil {
+			return err
+		}
+	} else {
+		// A chunked answer declares no length: read it through the same ceiling
+		// plus one byte, so an oversized body is detected instead of consumed.
+		buf, err = io.ReadAll(io.LimitReader(resp.Body, s.config.BlocklistMaxResponseSize+1))
+		if err != nil {
+			return err
+		}
+		if int64(len(buf)) > s.config.BlocklistMaxResponseSize {
+			return errors.New("response too big")
+		}
 	}
 	resp.Body.Close()
 
@@ -151,13 +194,28 @@ func (s *Session) reloadBlocklist(ctx context.Context) error {
 	s.blocklistTimestamp = now
 	s.mBlocklist.Unlock()
 
+	return s.storeBlocklistTimestamp(now, buf, resp.Header.Get("ETag"), resp.Header.Get("Last-Modified"))
+}
+
+// storeBlocklistTimestamp persists one answer: the list (nil when the server
+// reported it unchanged), the time it was confirmed and the validators that
+// describe it. One transaction keeps the three in step.
+func (s *Session) storeBlocklistTimestamp(now time.Time, buf []byte, etag, lastModified string) error {
 	return s.db.Update(func(tx *bbolt.Tx) error {
 		b := tx.Bucket(sessionBucket)
-		if err := b.Put(blocklistKey, buf); err != nil {
-			return err
+		if buf != nil {
+			if err := b.Put(blocklistKey, buf); err != nil {
+				return err
+			}
 		}
 		sum := sha1.Sum([]byte(s.config.BlocklistURL))
 		if err := b.Put(blocklistURLHashKey, sum[:]); err != nil {
+			return err
+		}
+		if err := b.Put(blocklistETagKey, []byte(etag)); err != nil {
+			return err
+		}
+		if err := b.Put(blocklistModTimeKey, []byte(lastModified)); err != nil {
 			return err
 		}
 		return b.Put(blocklistTimestampKey, []byte(now.Format(time.RFC3339)))

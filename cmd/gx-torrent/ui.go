@@ -25,6 +25,7 @@ import (
 	"html"
 	"html/template"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"path/filepath"
@@ -34,6 +35,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/buzzqw/gextto/internal/display"
 	"github.com/buzzqw/gextto/internal/gxcore/torrent"
 	"github.com/buzzqw/gextto/internal/webui/assets"
 )
@@ -231,8 +233,12 @@ type uiNamedCount struct {
 
 // uiFileRow, uiPeerRow and uiTrackerRow back the torrent detail tabs.
 type uiFileRow struct {
-	Index    int
+	Index int
+	// Path is the name as the torrent holds it: actions (rename, data-path)
+	// use it untouched. PathText is the same name made safe to read, with the
+	// characters that have no visible form written out.
 	Path     string
+	PathText string
 	Size     int64
 	Done     int64
 	Wanted   bool
@@ -241,7 +247,10 @@ type uiFileRow struct {
 
 type uiPeerRow struct {
 	Address string
-	Client  string
+	// Port is its own column: address and port sort differently, and a port
+	// glued to the address cannot be read at a glance.
+	Port   int
+	Client string
 	// Country is the two-letter country code from the offline database.
 	Country  string
 	Down     int64
@@ -325,6 +334,16 @@ type uiDetailData struct {
 	LSDOn          bool
 	Pinned         bool
 	Private        bool
+	// Suspicious lists what the pre-download check found in the files;
+	// PayloadHeld says it stopped the torrent until the person decides.
+	Suspicious  []string
+	PayloadHeld bool
+	// Addresses found per source: what the Trackers tab shows next to each
+	// switch, so a source that is on but brings nobody is visible.
+	AddrTracker int
+	AddrDHT     int
+	AddrPEX     int
+	AddrLSD     int
 
 	// Category and Tags are the qBittorrent-style labels (standalone).
 	Category   string
@@ -805,6 +824,8 @@ func (d *Daemon) handleUIAction(w http.ResponseWriter, r *http.Request) {
 		err = d.reannounce(hash)
 	case "top":
 		err = d.moveToTop(hash)
+	case "payload-anyway":
+		err = d.clearSuspicion(hash)
 	case "pause-all":
 		err = d.uiEach(func(h string) error { return d.pause(h) })
 	case "resume-all":
@@ -1293,11 +1314,14 @@ func (d *Daemon) handleUIIPFilter(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rules, err := d.loadIPFilterSource(source)
-	if err != nil {
+	switch {
+	case errors.Is(err, errIPFilterNotModified):
+		done(nil, "IP filter already up to date: %d rules", rules)
+	case err != nil:
 		done(err, "")
-		return
+	default:
+		done(nil, "IP filter loaded: %d rules", rules)
 	}
-	done(nil, "IP filter loaded: %d rules", rules)
 }
 
 // handleUIFilePriority sets one file's priority. 0 = skip, 1..4 = normal,
@@ -1536,6 +1560,8 @@ func uiActionMessage(op string) string {
 		return "Reannounce sent"
 	case "top":
 		return "Moved to the top of the queue"
+	case "payload-anyway":
+		return "The torrent is no longer held and starts downloading"
 	case "up":
 		return "Moved up in the queue"
 	case "down":
@@ -2019,6 +2045,8 @@ func (d *Daemon) uiDetailData(hash, tab, lang string) (uiDetailData, error) {
 	}
 	metaCategory := meta.Category
 	metaTags := strings.Join(meta.Tags, ", ")
+	suspicious := append([]string(nil), meta.Suspicious...)
+	payloadHeld := meta.UserPaused && len(meta.Suspicious) > 0
 	// Volatile timings, copied under the lock (the tick rewrites them).
 	activeSeconds := int64(0)
 	if !rt.startedAt.IsZero() {
@@ -2053,6 +2081,9 @@ func (d *Daemon) uiDetailData(hash, tab, lang string) (uiDetailData, error) {
 		DownloadLimitKib: downloadLimit, UploadLimitKib: uploadLimit,
 		MaxConnections: maxConnections, MaxUploads: maxUploads, SuperSeeding: superSeeding,
 		BandwidthWeight: stats.BandwidthWeight, DHTOn: !stats.NoDHT, PEXOn: !stats.NoPEX, LSDOn: lsdOn,
+		Suspicious: suspicious, PayloadHeld: payloadHeld,
+		AddrTracker: stats.Addresses.Tracker, AddrDHT: stats.Addresses.DHT,
+		AddrPEX: stats.Addresses.PEX, AddrLSD: stats.Addresses.LSD,
 		PiecesTotal: stats.Pieces.Total, PiecesHave: stats.Pieces.Have, PiecesAvailable: stats.Pieces.Available,
 		PiecesChecked: stats.Pieces.Checked, PieceLength: int64(stats.PieceLength),
 		Wasted: stats.Bytes.Wasted, Allocated: stats.Bytes.Allocated, FileCount: stats.FileCount,
@@ -2172,17 +2203,19 @@ func (d *Daemon) uiDetailData(hash, tab, lang string) (uiDetailData, error) {
 		for index, file := range files {
 			priority := uiPriorityValue(filePriorityMeta(priorities, index))
 			data.Files = append(data.Files, uiFileRow{
-				Index: index, Path: file.Path(), Size: file.Length(), Done: done[index],
+				Index: index, Path: file.Path(), PathText: display.Text(file.Path()),
+				Size: file.Length(), Done: done[index],
 				Wanted: priority > 0, Priority: priority,
 			})
 		}
 	case "peers":
 		total := t.Stats().Bytes.Total
 		for _, peer := range t.Peers() {
+			address, port := splitPeerAddress(peer.Addr)
 			data.Peers = append(data.Peers, uiPeerRow{
 				Received: peer.Downloaded, Sent: peer.Uploaded,
 				Contribution: peerContribution(peer.Uploaded, peer.Progress, total),
-				Address:      peer.Addr.String(), Client: peer.Client,
+				Address:      address, Port: port, Client: peer.Client,
 				Country: d.peerCountry(peer.Addr.String()),
 				Down:    int64(peer.DownloadSpeed), Up: int64(peer.UploadSpeed), Progress: peer.Progress * 100,
 				Seed: peer.Seed, Incoming: peer.Source == torrent.SourceIncoming,
@@ -2269,6 +2302,25 @@ func pieceWidth(length, total int) string {
 }
 
 // sourceName labels where a peer was discovered.
+// splitPeerAddress separates an address from its port for the Peers tab, which
+// gives the port a column of its own: "1.2.3.4:6881" and "[2001:db8::1]:6881"
+// both split, and anything unexpected keeps the whole string with port 0.
+func splitPeerAddress(addr net.Addr) (string, int) {
+	if addr == nil {
+		return "", 0
+	}
+	whole := addr.String()
+	host, portText, err := net.SplitHostPort(whole)
+	if err != nil {
+		return whole, 0
+	}
+	port, err := strconv.Atoi(portText)
+	if err != nil {
+		return whole, 0
+	}
+	return host, port
+}
+
 func sourceName(source torrent.PeerSource) string {
 	switch source {
 	case torrent.SourceTracker:
@@ -2283,6 +2335,8 @@ func sourceName(source torrent.PeerSource) string {
 		return "manual"
 	case torrent.SourceHolepunch:
 		return "holepunch"
+	case torrent.SourceLSD:
+		return "LSD"
 	default:
 		return "—"
 	}

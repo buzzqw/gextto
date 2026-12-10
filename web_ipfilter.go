@@ -9,17 +9,67 @@ import (
 	"compress/gzip"
 	"context"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
+
+	"github.com/buzzqw/gextto/internal/fetchcache"
 )
+
+// ipFilterMetaName is the sidecar that remembers what the server said about
+// the last good copy (ETag, Last-Modified), so a refresh can ask whether the
+// list changed instead of downloading it whole.
+const ipFilterMetaName = "ipfilter.meta.json"
+
+// ipFilterMetaPath is the sidecar of the list kept in dir.
+func ipFilterMetaPath(dir string) string { return filepath.Join(dir, ipFilterMetaName) }
+
+// fetchIpfilterNotModified downloads an IP filter list the way fetchIpfilter
+// does, but first asks the server whether the copy already saved at localPath
+// changed: a 304 answer costs no download and no download of the whole list.
+// When the local file is gone the question is not asked, so a cached "not
+// modified" can never leave the daemon with nothing to load.
+func fetchIpfilterNotModified(ctx context.Context, dataDir, localPath, rawURL string) (data []byte, notModified bool, errMessage string) {
+	headers := map[string]string{"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
+	metaPath := ipFilterMetaPath(dataDir)
+	// Ask only when there is a stored copy of this same address to compare with.
+	if _, err := os.Stat(localPath); err == nil {
+		fetchcache.Load(metaPath).Headers(rawURL, headers)
+	}
+	resp, err := HTTPGet(ctx, rawURL, headers)
+	if err != nil {
+		return nil, false, err.Error()
+	}
+	defer resp.Body.Close()
+	if fetchcache.NotModified(resp) {
+		_ = fetchcache.From(resp, rawURL).Save(metaPath)
+		return nil, true, ""
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, false, fmt.Sprintf("HTTP %d", resp.StatusCode)
+	}
+	data, errMessage = decodeIpfilterBody(resp, rawURL)
+	if errMessage != "" {
+		return nil, false, errMessage
+	}
+	_ = fetchcache.From(resp, rawURL).Save(metaPath)
+	return data, false, ""
+}
 
 // fetchIpfilter downloads an IP filter list, transparently decoding gzip
 // and zip payloads.
 func fetchIpfilter(ctx context.Context, rawURL string) ([]byte, string) {
-	resp, err := HTTPGet(ctx, rawURL, map[string]string{
+	return fetchIpfilterWithHeaders(ctx, rawURL, map[string]string{
 		"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
 	})
+}
+
+// fetchIpfilterWithHeaders is fetchIpfilter with the request headers chosen by
+// the caller (a conditional refresh adds them).
+func fetchIpfilterWithHeaders(ctx context.Context, rawURL string, headers map[string]string) ([]byte, string) {
+	resp, err := HTTPGet(ctx, rawURL, headers)
 	if err != nil {
 		return nil, err.Error()
 	}
@@ -27,6 +77,12 @@ func fetchIpfilter(ctx context.Context, rawURL string) ([]byte, string) {
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return nil, fmt.Sprintf("HTTP %d", resp.StatusCode)
 	}
+	return decodeIpfilterBody(resp, rawURL)
+}
+
+// decodeIpfilterBody reads an IP filter answer, transparently decoding gzip and
+// zip payloads.
+func decodeIpfilterBody(resp *http.Response, rawURL string) ([]byte, string) {
 	data, err := readLimitedBodyHint(resp.Body, maxFeedResponseBytes, resp.ContentLength)
 	if err != nil {
 		return nil, err.Error()
@@ -98,12 +154,17 @@ func applyIPFilter(ctx context.Context, s *AppState) (int, string, error) {
 	}
 	localPath := target
 	if strings.HasPrefix(target, "http://") || strings.HasPrefix(target, "https://") {
-		data, fetchErr := fetchIpfilter(ctx, target)
+		path := filepath.Join(cfg.DataDir, "ipfilter.dat")
+		data, notModified, fetchErr := fetchIpfilterNotModified(ctx, cfg.DataDir, path, target)
 		if fetchErr != "" {
 			return 0, "", fmt.Errorf("%s", fetchErr)
 		}
-		path := filepath.Join(cfg.DataDir, "ipfilter.dat")
-		if err := os.WriteFile(path, data, 0o644); err != nil {
+		if notModified {
+			// Up to date on the server: reload the copy already on disk, so the
+			// button still applies the list and does not download it again.
+			now := time.Now()
+			_ = os.Chtimes(path, now, now)
+		} else if err := os.WriteFile(path, data, 0o644); err != nil {
 			return 0, "", err
 		}
 		localPath = path

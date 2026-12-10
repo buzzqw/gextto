@@ -710,6 +710,11 @@ type gxTorrentItem struct {
 	DHT             bool `json:"dht"`
 	PEX             bool `json:"pex"`
 	LSD             bool `json:"lsd"`
+	// Addresses found per peer source.
+	AddrTracker int `json:"addr_tracker"`
+	AddrDHT     int `json:"addr_dht"`
+	AddrPEX     int `json:"addr_pex"`
+	AddrLSD     int `json:"addr_lsd"`
 	// Engine statistics shown in the detail general tab.
 	ETASeconds      int64 `json:"eta_seconds"`
 	Private         bool  `json:"private"`
@@ -748,6 +753,10 @@ func (e *gxTorrentEngine) toView(item gxTorrentItem, now time.Time) models.Torre
 		QueuePosition:     item.QueuePosition,
 		NumPeers:          item.NumPeers,
 		NumSeeds:          item.NumSeeds,
+		AddrTracker:       item.AddrTracker,
+		AddrDHT:           item.AddrDHT,
+		AddrPEX:           item.AddrPEX,
+		AddrLSD:           item.AddrLSD,
 		NumConnections:    item.NumPeers,
 		NumComplete:       item.NumComplete,
 		NumIncomplete:     item.NumIncomplete,

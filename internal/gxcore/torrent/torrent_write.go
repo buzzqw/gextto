@@ -143,6 +143,16 @@ func (t *torrent) releaseWrittenPiece(pw *piecewriter.PieceWriter) {
 // stop can cancel a queued write and wait for an in-flight one before closing
 // storage.
 func (t *torrent) runPieceWrite(pw *piecewriter.PieceWriter) {
+	// The mount under the save folder may have gone away since the torrent
+	// started: writing now would fill the disk underneath the empty mount
+	// point. Stop instead, keep the pieces and wait for the drive, like a
+	// storage that was missing at the start.
+	if t.holdIfStorageMoved() {
+		pw.Piece.Writing = false
+		t.endPieceWrite()
+		t.releaseWrittenPiece(pw)
+		return
+	}
 	work, ok := t.beginDataWork()
 	if !ok {
 		t.releaseWrittenPiece(pw)

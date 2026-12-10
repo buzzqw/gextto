@@ -1048,8 +1048,8 @@ foglio scorre al suo interno. Le schede:
 | Scheda | Cosa trovi |
 |---|---|
 | **Generale** | dati del torrent (del magnet si vedono le prime tre righe), copia magnet, **Esporta .torrent**, riannuncia, pin, riavvia, segna come fallito, **Super seeding**, web seed |
-| **Tracker** | aggiungi tracker (`tier\|url` per riga) o rimuovine uno; per ognuno vedi lo stato, gli errori, i seed e i peer, **quanto ci ha messo l'ultimo annuncio** a ricevere la risposta e la **mediana** degli ultimi annunci, così un tracker lento si distingue da una linea lenta; **in attesa** segnala l'annuncio che aspetta la risposta. In cima, quanti annunci sono in corso e la mediana fra i tracker |
-| **Contenuto** | i file, con la **priorità** (Salta, Normale, Alta, Massima) e, con gx-torrent, **▶** per lo streaming |
+| **Tracker** | aggiungi tracker (`tier\|url` per riga) o rimuovine uno; per ognuno vedi lo stato, gli errori, i seed e i peer, **quanto ci ha messo l'ultimo annuncio** a ricevere la risposta e la **mediana** degli ultimi annunci, così un tracker lento si distingue da una linea lenta; **in attesa** segnala l'annuncio che aspetta la risposta. In cima, quanti annunci sono in corso e la mediana fra i tracker, e **Da dove arrivano i peer**: una riga per origine (tracker, DHT, PEX, scoperta locale) che dice se è attiva per questo torrent e quanti indirizzi ha trovato, così un'origine accesa che non porta nessuno si vede |
+| **Contenuto** | i file, con la **priorità** (Salta, Normale, Alta, Massima) e, con gx-torrent, **▶** per lo streaming. I nomi che arrivano da un torrent si vedono come sono: un carattere che nasconderebbe parte del nome (un override da destra a sinistra, uno spazio a larghezza zero, un separatore invisibile) viene scritto per esteso come `[U+202E]`, così un programma non può passare per un video nell'elenco |
 | **Sottotitoli** | quando il provider è attivo, scegli il file video, filtra per lingua e cerca i sottotitoli disponibili; mostra corrispondenza, reputazione e punteggio, anche mentre il file è in download, e con **Applica** li scarica accanto al video |
 | **Peers** | i peer connessi; con gx-torrent accanto all'indirizzo c'è il **paese** del peer, dal database DB-IP che gx-torrent scarica da solo. Le colonne **Ricevuti** e **Inviati** dicono quanti dati hai scambiato con quel peer su questa connessione; **Contributo** dice quanta parte di ciò che il peer ha è arrivata da te: vicino al 100% quel peer dipende da te per finire, molto sopra il 100% gran parte di quello che gli mandi va sprecato |
 | **Pezzi** | la mappa dei pezzi: verde scaricato, giallo in corso, grigio mancante. Con gx-torrent sotto c'è la **disponibilità tra i peer**: più la barra è piena, più peer connessi hanno i pezzi che ti mancano; il rosso indica pezzi che nessun peer connesso ha. Con qBittorrent c'è la sola mappa, e i pezzi dei file saltati risultano mancanti |
@@ -2962,7 +2962,7 @@ verifica.
 
 | Impostazione | Cosa fa |
 |---|---|
-| Filtro IP → Carica / aggiorna ora | Scarica la lista dall'URL configurato (o usa il file locale) e la applica subito al motore attivo, gx-torrent compreso. |
+| Filtro IP → Carica / aggiorna ora | Scarica la lista dall'URL configurato (o usa il file locale) e la applica subito al motore attivo, gx-torrent compreso. La lista viene scaricata per intero solo se è cambiata sul server: Gextto manda la data e il tag della copia che ha già, e una risposta «non modificata» applica la copia in vigore senza riscaricarla né rileggerla. |
 
 #### Code e prestazioni
 
@@ -2999,6 +2999,7 @@ la possibilità di usare **Sposta in cima** su un singolo torrent.
 | Download sequenziale | Scarica i file in ordine sequenziale invece che a pezzi sparsi. |
 | Prima/ultima parte dei file | Scarica per primi l'inizio e la fine di ogni file in tutti i nuovi torrent, poi prosegue normalmente: utile per guardare un video mentre scarica. Vale con ogni motore; i torrent già in corso non cambiano. |
 | Prealloca lo spazio su disco | Riserva subito tutto lo spazio su disco prima di iniziare il download. |
+| Controlla i nomi dei file dei nuovi torrent prima di scaricarli | Solo gx-torrent, attivo di default. Legge solo i nomi e le dimensioni nel torrent: un programma travestito da video (`film.mkv.exe`), un torrent il cui nome promette un video ma contiene solo programmi, o un archivio protetto da password fermano il torrent **prima di scaricare qualsiasi cosa**; i segnali più deboli (un file di collegamento accanto al video, solo file `.wmv`) lo segnalano soltanto. La pagina del torrent mostra i motivi con **Scarica comunque**, che lo avvia, oppure lo rimuovi. Un torrent già in elenco non viene mai controllato. |
 
 **Connessioni**
 
