@@ -393,6 +393,27 @@ func TestGxEngineMoveEmitsStorageMoved(t *testing.T) {
 	}
 }
 
+// A move onto the RAM disk that is still running must already reserve its
+// space: the torrent's save path reaches the RAM disk only when the copy
+// ends, so counting only the torrents already there admitted a second
+// download on top of it and the copy died with "no space left on device".
+func TestGxEngineRamdiskUncommittedCountsIncomingMove(t *testing.T) {
+	engine, fake := newTestGxEngine(t, "")
+	ramdisk := t.TempDir()
+	downloads := t.TempDir()
+	fake.set(gxTorrentItem{Hash: "aa", Name: "Show", State: "downloading", SavePath: downloads, ContentPath: filepath.Join(downloads, "Show"), Progress: 0, TotalSize: 1 << 30, TotalDone: 0, HasMetadata: true})
+	engine.List()
+	if ok, err := engine.MoveStorage("aa", ramdisk); err != nil || !ok {
+		t.Fatalf("move: %v %v", ok, err)
+	}
+	if got := engine.RamdiskUncommittedBytes(ramdisk, "bb"); got != 1<<30 {
+		t.Fatalf("uncommitted for another candidate = %d, want the incoming payload reserved", got)
+	}
+	if got := engine.RamdiskUncommittedBytes(ramdisk, "aa"); got != 0 {
+		t.Fatalf("uncommitted for the moving torrent itself = %d, want 0 (excluded)", got)
+	}
+}
+
 func TestTorrentBackendNameAcceptsGxTorrent(t *testing.T) {
 	cfg := &Config{Settings: map[string]string{"torrent_backend": "gx-torrent"}}
 	if got := TorrentBackendName(cfg); got != BackendGxTorrent {

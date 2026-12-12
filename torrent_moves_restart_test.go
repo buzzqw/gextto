@@ -1,8 +1,11 @@
 package gextto
 
 import (
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/buzzqw/gextto/internal/models"
 )
 
 // A storage move in progress must survive a restart: the retry schedule and the
@@ -42,6 +45,24 @@ func TestStorageMovesSurviveRestart(t *testing.T) {
 	// A protection without its retry has nothing left to protect.
 	if _, ok := restoredPostSeed["cccc"]; ok {
 		t.Fatal("stale post-seed protection was restored")
+	}
+}
+
+// A move that failed while Gextto was stopped leaves its torrent in the
+// engine's error state with no event to handle and no retry entry: the
+// restart must resume it in place. An unrelated error is not Gextto's move
+// failure and stays untouched.
+func TestRestoreTorrentMovesResumesMoveFailedTorrent(t *testing.T) {
+	db := newTestDB(t)
+	moveFailed := strings.Repeat("d", 40)
+	other := strings.Repeat("e", 40)
+	session := &countingSession{stubTorrentSession: stubTorrentSession{list: []models.TorrentView{
+		{Hash: moveFailed, Name: "Show S01E01", State: "error", Error: "move failed: copy: no space left on device"},
+		{Hash: other, Name: "Other", State: "error", Error: "cannot parse info bytes: too many pieces"},
+	}}}
+	restoreTorrentMoves(session, db, map[string]StorageMoveRetry{}, map[string]struct{}{}, time.Now())
+	if len(session.resumed) != 1 || session.resumed[0] != moveFailed {
+		t.Fatalf("resumed = %v, want only the move-failed torrent resumed in place", session.resumed)
 	}
 }
 

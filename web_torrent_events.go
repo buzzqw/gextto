@@ -4312,13 +4312,28 @@ func tevStorageMoveFailed(cfg *Config, torrents TorrentSession, db *Database, mo
 		delete(postSeedMoves, event.Hash)
 		return false, nil
 	}
+	if destination == nil {
+		// A RAM-disk or manual relocation of a still-downloading torrent:
+		// there is no destination to retry towards, and none must be
+		// guessed. The RAM disk is only a staging optimisation, so the
+		// failure is not fatal — resume the torrent where it is (which
+		// also clears the engine's move error) and let the download carry
+		// on on the disk that already holds its files.
+		logging.Warn(fmt.Sprintf("⚠️ Could not move «%s»: the download carries on where it is", event.Name),
+			"folder", event.SavePath, "error", strings.TrimSpace(event.Message), "hash", event.Hash)
+		if resumed, err := torrents.Resume(event.Hash); err != nil {
+			logging.Warn(fmt.Sprintf("⚠️ «%s» is still stopped after its files could not be moved: resume it from the downloads page", event.Name),
+				"hash", event.Hash, "error", err)
+		} else if !resumed {
+			logging.Debug("torrent not resumed after a failed move", "hash", event.Hash, "name", event.Name)
+		}
+		return false, nil
+	}
 	logging.Warn(fmt.Sprintf("⚠️ Could not move «%s» to the library; it stays where it is and will be retried", event.Name),
 		"folder", event.SavePath, "error", strings.TrimSpace(event.Message), "hash", event.Hash)
-	if destination != nil {
-		tevScheduleStorageMoveRetry(retries, event.Hash, *destination, wasPostSeedMove, time.Now())
-		if wasPostSeedMove {
-			postSeedMoves[event.Hash] = struct{}{}
-		}
+	tevScheduleStorageMoveRetry(retries, event.Hash, *destination, wasPostSeedMove, time.Now())
+	if wasPostSeedMove {
+		postSeedMoves[event.Hash] = struct{}{}
 	}
 	return false, nil
 }

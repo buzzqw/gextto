@@ -129,6 +129,39 @@ func TestMoveRefusesATorrentThatIsStillStopping(t *testing.T) {
 	}
 }
 
+// TestMoveSuccessClearsPreviousMoveError covers a retried move: a first
+// attempt that failed left its error on the torrent, and a later attempt
+// that succeeds must clear it — otherwise the torrent stays in the error
+// state (and out of the queue) with its files happily in place.
+func TestMoveSuccessClearsPreviousMoveError(t *testing.T) {
+	d := newTestDaemon(t)
+	src := filepath.Join(t.TempDir(), "src")
+	data := makeTorrent(t, src, "payload.bin", 100_000)
+	hash, _, err := d.add(addRequest{TorrentData: data, Destination: src, SeedRatio: -1, SeedDays: -1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "seeding", func() bool { return stateOf(d, hash) == "seeding" })
+
+	d.mu.Lock()
+	tor, meta := d.findLocked(hash)
+	id := tor.ID()
+	meta.Error = "move failed: previous attempt"
+	d.moving[id] = true
+	d.mu.Unlock()
+	if err := tor.Stop(); err != nil {
+		t.Fatal(err)
+	}
+	dst := filepath.Join(t.TempDir(), "library")
+	d.finishMove(id, tor, src, dst, "payload.bin", payloadOf(tor, meta, "payload.bin"), false, false, false)
+
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if meta.SavePath != dst || meta.Error != "" {
+		t.Fatalf("save path %q, error %q: want the destination and the previous error cleared", meta.SavePath, meta.Error)
+	}
+}
+
 // TestRenameIsUndoneWhenItsPathsCannotBeSaved covers a rename whose files
 // moved but whose new paths could not be written to the resume data: the
 // files go back, or the next start would recreate empty files at the old

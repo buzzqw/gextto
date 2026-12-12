@@ -3033,7 +3033,10 @@ memoria libera. Prima di iniziare, lo spazio usabile del RAM disk è limitato
 dalla memoria disponibile (`MemAvailable`): il download va sul RAM disk solo se
 ci stanno sia lo spazio del `tmpfs` sia la memoria del sistema, altrimenti resta
 su disco come i file troppo grandi. Se la memoria non è leggibile vale il solo
-spazio del `tmpfs`, come prima.
+spazio del `tmpfs`, come prima. Lo spazio già promesso a un download in
+spostamento verso il RAM disk conta come occupato, così due download avviati
+insieme non superano la capacità del `tmpfs`. Se lo spostamento sul RAM disk
+fallisce comunque, il download non si ferma: continua dov'è, su disco.
 
 **Per esperti**
 

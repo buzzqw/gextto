@@ -2986,6 +2986,10 @@ starting, the RAM disk's usable space is capped by the available memory
 (`MemAvailable`): a download goes to the RAM disk only if both the `tmpfs` space
 and the system memory can hold it, otherwise it stays on disk like oversized
 files. When the memory cannot be read, only the `tmpfs` space counts, as before.
+Space already promised to a download being moved onto the RAM disk counts as
+taken, so two downloads started together cannot exceed the `tmpfs` capacity.
+If the move to the RAM disk fails anyway, the download does not stop: it
+carries on where it is, on disk.
 
 **For experts**
 

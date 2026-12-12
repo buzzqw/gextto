@@ -2005,6 +2005,34 @@ func restoreTorrentMoves(torrents TorrentSession, db *Database, retries map[stri
 			postSeedMoves[hash] = struct{}{}
 		}
 	}
+	// A relocation that failed while Gextto was stopped produced no event
+	// and no retry entry: its torrent sits in the engine's error state,
+	// stopped by the failed move. Resume it in place, like a failed move
+	// handled live; a torrent with a restored retry is left to that.
+	if torrents != nil {
+		resumed := 0
+		for _, view := range torrents.List() {
+			if view.State != "error" || !strings.HasPrefix(view.Error, "move failed") {
+				continue
+			}
+			if _, hasRetry := retries[strings.ToLower(view.Hash)]; hasRetry {
+				continue
+			}
+			ok, err := torrents.Resume(view.Hash)
+			if err != nil {
+				logging.Debug("could not resume a torrent whose move failed before the restart",
+					"hash", view.Hash, "name", view.Name, "error", err)
+				continue
+			}
+			if ok {
+				resumed++
+			}
+		}
+		if resumed > 0 {
+			logging.Info(fmt.Sprintf("▶️ %s resumed where it is: moving the files failed before the restart",
+				countLabel(resumed, "download is", "downloads are")))
+		}
+	}
 	if len(saved) > 0 {
 		names := bgRestoredTorrentNames(torrents, db, bgTorrentHashes(saved))
 		logging.Info(fmt.Sprintf("📦 %s still to be moved after the restart: %s",

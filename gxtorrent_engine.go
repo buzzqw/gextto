@@ -1603,22 +1603,35 @@ func (e *gxTorrentEngine) RamdiskUncommittedBytes(ramdisk string, excludeHash st
 	views := e.List()
 	e.mu.Lock()
 	leaving := map[string]bool{}
+	incoming := map[string]bool{}
 	for hash, destination := range e.pendingMoves {
-		if !PathOnRamdisk(destination, ramdisk) {
+		if PathOnRamdisk(destination, ramdisk) {
+			incoming[strings.ToLower(hash)] = true
+		} else {
 			leaving[strings.ToLower(hash)] = true
 		}
 	}
 	e.mu.Unlock()
 	for _, view := range views {
-		if strings.EqualFold(view.Hash, excludeHash) || !PathOnRamdisk(view.SavePath, ramdisk) {
+		if strings.EqualFold(view.Hash, excludeHash) {
 			continue
 		}
-		// A torrent already being moved off the RAM disk reserves nothing
-		// there: counting it would push other downloads off as well.
-		if view.State == "moving" || leaving[strings.ToLower(view.Hash)] {
+		if PathOnRamdisk(view.SavePath, ramdisk) {
+			// A torrent already being moved off the RAM disk reserves nothing
+			// there: counting it would push other downloads off as well.
+			if view.State == "moving" || leaving[strings.ToLower(view.Hash)] {
+				continue
+			}
+			total += RamdiskPendingBytes(view)
 			continue
 		}
-		total += RamdiskPendingBytes(view)
+		// A move onto the RAM disk still in flight: the save path reaches
+		// the RAM disk only when the copy ends, but the whole payload is
+		// already reserved there. Not counting it admitted a second
+		// download on top and the copy died with "no space left".
+		if incoming[strings.ToLower(view.Hash)] && view.TotalSize > 0 {
+			total += uint64(view.TotalSize)
+		}
 	}
 	return total
 }

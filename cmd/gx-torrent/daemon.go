@@ -3086,6 +3086,10 @@ func (d *Daemon) finishMove(id string, t *torrent.Torrent, from, dest, name stri
 		logfError("moving «%s» to %s failed: %v", name, dest, err)
 		d.tlog.add(hash, time.Now(), "Moving the data failed", dest+": "+err.Error(), true)
 	} else {
+		// A move that finally succeeded supersedes an earlier failure: its
+		// error must not keep the torrent in the error state (and out of
+		// the queue) with its files in place.
+		meta.Error = ""
 		meta.SavePath = dest
 		d.tlog.add(hash, time.Now(), "Data moved", dest, false)
 		if empty {

@@ -2738,7 +2738,10 @@ this removes one fsync per piece write (measurements in
 
 Gextto receives `storage_moved` when the new path appears in the list, and
 `storage_move_failed` on error. `AssociateStorage` re-points without
-moving and re-verifies.
+moving and re-verifies. A successful move clears the error of a previous
+failed attempt; a failed move leaves the torrent stopped at the source with
+the error recorded, and Gextto resumes it there when the move was a
+relocation that has no retry destination to be re-issued towards.
 
 The daemon's own state is in `DATA/state.json`, written atomically. The data
 folder is locked (`DATA/gx-torrent.lock`, `flock` on Unix, `LockFileEx` on

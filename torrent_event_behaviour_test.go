@@ -21,12 +21,18 @@ const behaviourHash = "fedcba9876543210fedcba9876543210fedcba98"
 // countingSession counts the storage moves on top of the stub session.
 type countingSession struct {
 	stubTorrentSession
-	moves int
+	moves   int
+	resumed []string
 }
 
 func (s *countingSession) MoveStorage(hash, destination string) (bool, error) {
 	s.moves++
 	return s.stubTorrentSession.MoveStorage(hash, destination)
+}
+
+func (s *countingSession) Resume(hash string) (bool, error) {
+	s.resumed = append(s.resumed, hash)
+	return s.stubTorrentSession.Resume(hash)
 }
 
 type behaviourEnv struct {
@@ -121,6 +127,27 @@ func (e *behaviourEnv) quarantined() []string {
 		}
 	}
 	return found
+}
+
+// A failed RAM-disk admission move for a still-downloading torrent has no
+// destination to retry towards: Gextto used to log "it will be retried" and
+// schedule nothing, leaving the torrent stopped in the engine's error state
+// forever. The download must instead carry on where it is: resumed in place,
+// with nothing scheduled.
+func TestStorageMoveFailedWithoutDestinationResumesInPlace(t *testing.T) {
+	e := newBehaviourEnv(t)
+	// The env registers the torrent fresh ("queued"): a relocation that is
+	// not the completion import, with no retry entry of its own.
+	e.handle(t, "storage_move_failed", e.downloads, "move failed: copy: no space left on device")
+	if len(e.session.resumed) != 1 || e.session.resumed[0] != behaviourHash {
+		t.Fatalf("resumed = %v, want the torrent resumed in place", e.session.resumed)
+	}
+	if len(e.retries) != 0 {
+		t.Fatalf("retries = %+v, want nothing scheduled for a guessed destination", e.retries)
+	}
+	if len(e.moves) != 0 {
+		t.Fatalf("move requests = %+v, want none left open", e.moves)
+	}
 }
 
 // The life of a film: finished → moved into the library (once, however many
