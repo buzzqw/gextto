@@ -7,6 +7,26 @@ import (
 	"time"
 )
 
+// TestScrapeSubmitObeysTimeout: with the run loop not draining the request
+// channel, Scrape must give up at its timeout instead of hanging on the
+// submit until the DHT stops.
+func TestScrapeSubmitObeysTimeout(t *testing.T) {
+	d := &DHT{stop: make(chan bool), scrapeRequest: make(chan scrapeRequest)}
+	done := make(chan error, 1)
+	go func() {
+		_, err := d.Scrape(InfoHash("01234567890123456789"), 50*time.Millisecond)
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("Scrape accepted with nobody draining the run loop")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("Scrape hung past its timeout on the submit")
+	}
+}
+
 // TestScrapeCollectorAggregate checks the client aggregation: filters collected
 // from several nodes are unioned and estimated.
 func TestScrapeCollectorAggregate(t *testing.T) {

@@ -235,9 +235,9 @@ func TestDaemonRenameRefusesExistingTarget(t *testing.T) {
 		t.Fatal("a rename onto an unrelated existing file must be refused")
 	}
 	d.mu.Lock()
-	pending := d.pendingRename
+	pending := d.pendingRenames
 	d.mu.Unlock()
-	if pending != nil {
+	if len(pending) != 0 {
 		t.Fatalf("a refused rename was queued: %+v", pending)
 	}
 }

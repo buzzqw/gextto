@@ -1,10 +1,13 @@
 package torrent
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 )
@@ -65,5 +68,48 @@ func TestBlocklistReloadAsksWhetherItChanged(t *testing.T) {
 	}
 	if requests.Load() != 2 {
 		t.Fatalf("requests = %d, want 2", requests.Load())
+	}
+}
+
+// TestBlocklistGzipBombIsRefused: the size ceiling must bound the decompressed
+// list, not only the compressed body on the wire. A gzip of zeros expands
+// about a thousand to one, so a small response must not become gigabytes.
+func TestBlocklistGzipBombIsRefused(t *testing.T) {
+	var buf bytes.Buffer
+	gw := gzip.NewWriter(&buf)
+	if _, err := gw.Write(make([]byte, 2<<20)); err != nil {
+		t.Fatal(err)
+	}
+	if err := gw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/x-gzip")
+		_, _ = w.Write(buf.Bytes())
+	}))
+	defer srv.Close()
+
+	dir := t.TempDir()
+	cfg := DefaultConfig
+	cfg.Database = filepath.Join(dir, "session.db")
+	cfg.DataDir = filepath.Join(dir, "data")
+	cfg.ListenPort = 0
+	cfg.DHTEnabled = false
+	cfg.RPCEnabled = false
+	cfg.ResumeOnStartup = false
+	cfg.BlocklistMaxResponseSize = 1 << 20
+	s, err := NewSession(cfg)
+	if err != nil {
+		t.Fatalf("NewSession: %v", err)
+	}
+	defer s.Close()
+	s.config.BlocklistURL = srv.URL
+
+	err = s.reloadBlocklist(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "decompressed blocklist too big") {
+		t.Fatalf("reload of a gzip bomb = %v, want a refusal of the decompressed size", err)
+	}
+	if n := s.BlocklistRules().Len(); n != 0 {
+		t.Fatalf("loaded %d rules from a refused bomb, want none", n)
 	}
 }

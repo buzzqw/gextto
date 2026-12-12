@@ -18,7 +18,7 @@ here.
 The four sections are the triage: **Now** (clear value, low cost), **Measure**
 (clear value, but a number or a refactor comes first), **Plan** (medium value: a
 product decision or a UX improvement), **Later** (foundations and large
-features). 0 + 2 + 4 + 3 = 9 items.
+features). 0 + 2 + 5 + 3 = 10 items.
 
 ## Now
 
@@ -35,6 +35,7 @@ Nothing open: the last items landed.
 - **Gextto UI — status colours and progress bars**: `--ok` still equals `--accent` in all four themes and three different progress bar grammars remain between Gextto and the daemon. Gate: an accessibility check of the new hues in every theme before separating the success colour from the selection colour.
 - **Gextto UI — navigation that loses the place**: row actions and the Guided/Expert switch reload the whole page, and the settings search only changes the hash, so a refresh returns to the old section. Gate: decide how many routes to convert to in-place swaps, keeping the in-app unsaved-changes message.
 - **Gextto UI — operational state that is easy to misread**: starting a cycle only shows a toast that expires, and the two log viewers refresh differently. Gate: the operator picks which of the two remaining indicators to land first.
+- **Access — defaults for a trusted LAN** *(decision)*: login is off by default and, with the local bypass on, every private address has full privileges; the December 2026 audit added launch warnings and the Host allowlist but left the defaults unchanged. Gate: decide whether the first-start wizard should ask, and whether the bypass should become read-only.
 
 ## Later
 

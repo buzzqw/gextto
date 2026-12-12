@@ -3,11 +3,76 @@ package blocklist
 import (
 	"encoding/binary"
 	"fmt"
+	"io"
 	"net"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 )
+
+// gatedReader blocks its first Read until released, so a test can look at
+// what Blocked() does while a Reload is still parsing.
+type gatedReader struct {
+	entered chan struct{}
+	release chan struct{}
+	once    sync.Once
+	data    []byte
+	pos     int
+}
+
+func (r *gatedReader) Read(p []byte) (int, error) {
+	r.once.Do(func() { close(r.entered); <-r.release })
+	if r.pos >= len(r.data) {
+		return 0, io.EOF
+	}
+	n := copy(p, r.data[r.pos:])
+	r.pos += n
+	return n, nil
+}
+
+var _ io.Reader = (*gatedReader)(nil)
+
+// TestReloadParseDoesNotBlockBlocked: parsing a big list took seconds under
+// the write lock, freezing every Blocked lookup (DHT loop, dial resolver).
+// The parse now runs outside the lock and only the swap takes it.
+func TestReloadParseDoesNotBlockBlocked(t *testing.T) {
+	b := New()
+	if _, err := b.Reload(strings.NewReader("10.0.0.0/8\n")); err != nil {
+		t.Fatal(err)
+	}
+	r := &gatedReader{
+		entered: make(chan struct{}),
+		release: make(chan struct{}),
+		data:    []byte("192.168.0.0/16\n"),
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := b.Reload(r)
+		done <- err
+	}()
+	<-r.entered
+
+	blocked := make(chan bool, 1)
+	go func() { blocked <- b.Blocked(net.ParseIP("10.1.2.3")) }()
+	select {
+	case got := <-blocked:
+		if !got {
+			t.Error("Blocked during a reload lost the rule already in force")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("Blocked waited for the reload parse to finish")
+	}
+
+	close(r.release)
+	if err := <-done; err != nil {
+		t.Fatalf("reload: %v", err)
+	}
+	if !b.Blocked(net.ParseIP("192.168.1.1")) || b.Blocked(net.ParseIP("10.1.2.3")) {
+		t.Error("after the reload the new list is not in force")
+	}
+}
 
 // TestFormats covers the extra blocklist formats added by the engine:
 // name:range (P2P), "a.b.c.d - a.b.c.d , level , label" (eMule) and plain

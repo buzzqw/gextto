@@ -1,7 +1,9 @@
 package urldownloader
 
 import (
+	"bytes"
 	"errors"
+	"io"
 	"net/http"
 	"path/filepath"
 	"testing"
@@ -14,6 +16,61 @@ func response(status int, header map[string]string) *http.Response {
 		h.Set(k, v)
 	}
 	return &http.Response{StatusCode: status, Header: h}
+}
+
+// dripReader answers one byte per delay: slow enough that the stall timer
+// (reset per byte) never fires, fast enough to look alive to it.
+type dripReader struct {
+	delay time.Duration
+	left  int
+}
+
+func (r *dripReader) Read(p []byte) (int, error) {
+	if r.left <= 0 {
+		return 0, io.EOF
+	}
+	time.Sleep(r.delay)
+	r.left--
+	p[0] = 'x'
+	return 1, nil
+}
+
+// TestReadFullDripServerTimesOut: the stall timer restarts on every byte, so
+// a server sending one byte per stall window held a piece forever. The
+// overall budget (a minimum average rate, plus the stall grace) ends it.
+func TestReadFullDripServerTimesOut(t *testing.T) {
+	timer := time.NewTimer(time.Hour)
+	defer timer.Stop()
+	buf := make([]byte, 4096)
+	started := time.Now()
+	_, err := readFull(&dripReader{delay: 20 * time.Millisecond, left: len(buf)}, buf, timer, 50*time.Millisecond)
+	if !errors.Is(err, errWebseedTooSlow) {
+		t.Fatalf("drip readFull err = %v, want errWebseedTooSlow", err)
+	}
+	if elapsed := time.Since(started); elapsed > 5*time.Second {
+		t.Fatalf("drip read took %s to be refused, want the budget to cut it promptly", elapsed)
+	}
+}
+
+// TestReadFullFastServerUnaffected: a server filling the chunk promptly
+// reads exactly as before.
+func TestReadFullFastServerUnaffected(t *testing.T) {
+	timer := time.NewTimer(time.Hour)
+	defer timer.Stop()
+	buf := make([]byte, 4096)
+	n, err := readFull(bytes.NewReader(make([]byte, len(buf))), buf, timer, 10*time.Second)
+	if err != nil || n != len(buf) {
+		t.Fatalf("fast readFull = (%d, %v), want (%d, nil)", n, err, len(buf))
+	}
+}
+
+// TestReadBudgetGrowsWithLength: the budget is proportional to the chunk.
+func TestReadBudgetGrowsWithLength(t *testing.T) {
+	small := readBudget(4096, 10*time.Second)
+	large := readBudget(4<<20, 10*time.Second)
+	if large <= small {
+		t.Fatalf("budget does not grow with length: small %s, large %s", small, large)
+	}
 }
 
 // TestCheckStatus: a 206 must start where we asked, a 200 is valid only at

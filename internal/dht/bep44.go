@@ -105,6 +105,12 @@ func (s *itemStore) get(target [20]byte) *StoredItem {
 func (s *itemStore) put(it *StoredItem) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.putLocked(it)
+}
+
+// putLocked inserts it, refreshing the expiry of any item it replaces and
+// evicting the oldest entries past the cap. The caller holds s.mu.
+func (s *itemStore) putLocked(it *StoredItem) {
 	now := time.Now()
 	s.pruneLocked(now)
 	it.expiry = now.Add(bep44ItemTTL)
@@ -120,6 +126,35 @@ func (s *itemStore) put(it *StoredItem) {
 	}
 	s.items[it.Target] = it
 	heap.Push(&s.order, it)
+}
+
+// Outcomes of a compare-and-put on a mutable item, mirroring the BEP 44
+// reply codes 301 (cas mismatch) and 302 (sequence too low).
+const (
+	putMutableStored = iota
+	putMutableCASMismatch
+	putMutableSeqTooLow
+)
+
+// putMutableIfCurrent stores a remote mutable put only when it still fits
+// what the store holds at the moment of insertion. Checking seq/cas first
+// and inserting afterwards let a concurrent local publish (a newer local
+// write between the check and the insert) be overwritten by the older
+// remote value; the compare and the put are one critical section now.
+func (s *itemStore) putMutableIfCurrent(it *StoredItem, hasCas bool, cas int64) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.pruneLocked(time.Now())
+	if cur, ok := s.items[it.Target]; ok && cur.Mutable() {
+		if hasCas && cas != cur.Seq {
+			return putMutableCASMismatch
+		}
+		if it.Seq < cur.Seq {
+			return putMutableSeqTooLow
+		}
+	}
+	s.putLocked(it)
+	return putMutableStored
 }
 
 // removeLocked forgets one target from both the map and the expiry heap.
@@ -329,20 +364,21 @@ func (d *DHT) replyPut(addr net.UDPAddr, raw []byte) {
 		}
 		item.PublicKey, item.Signature, item.Seq = pub, sig, seq
 		item.Target = MutableTarget(pub, salt)
-		if cur := d.items.get(item.Target); cur != nil && cur.Mutable() {
-			if hasCas && mapInt(req.A, "cas") != cur.Seq {
-				d.replyError(addr, req.T, 301, "cas mismatch")
-				return
-			}
-			if seq < cur.Seq {
-				d.replyError(addr, req.T, 302, "sequence number less than current")
-				return
-			}
+		// The cas/seq compare and the insertion are one atomic step in the
+		// store: checking first and putting afterwards raced a concurrent
+		// local publish, which the older remote put then overwrote.
+		switch d.items.putMutableIfCurrent(item, hasCas, mapInt(req.A, "cas")) {
+		case putMutableCASMismatch:
+			d.replyError(addr, req.T, 301, "cas mismatch")
+			return
+		case putMutableSeqTooLow:
+			d.replyError(addr, req.T, 302, "sequence number less than current")
+			return
 		}
 	} else {
 		item.Target = ImmutableTarget(encoded)
+		d.items.put(item)
 	}
-	d.items.put(item)
 	replyArgs := map[string]interface{}{"id": d.nodeId}
 	d.sendMsg(addr, replyMessage{T: req.T, Y: "r", R: replyArgs, IP: replyIP(addr)})
 }

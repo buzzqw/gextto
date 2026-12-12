@@ -2,7 +2,6 @@ package torrent
 
 import (
 	"fmt"
-	"time"
 
 	"github.com/buzzqw/gextto/internal/gxcore/internal/bitfield"
 	"github.com/buzzqw/gextto/internal/gxcore/internal/metainfo"
@@ -53,14 +52,27 @@ func (s *Session) parseInfo(b []byte, version int, layers map[string][]byte) (*m
 	default:
 		return nil, fmt.Errorf("unknown resume data version: %d", version)
 	}
-	i, err := metainfo.ParseInfo(b, useUTF8Keys, hidePaddings, layers)
+	i, err := metainfo.ParseInfoWithLimits(b, useUTF8Keys, hidePaddings, layers, metainfo.Limits{MaxFiles: s.config.MaxFiles})
 	if err != nil {
 		return nil, err
 	}
 	if i.NumPieces > s.config.MaxPieces {
 		return nil, fmt.Errorf("too many pieces: %d", i.NumPieces)
 	}
+	if err := s.checkFileCount(len(i.Files)); err != nil {
+		return nil, err
+	}
 	return i, nil
+}
+
+// checkFileCount caps the file list against the session ceiling. The parser
+// already enforces the same configured ceiling (Limits); this stays as
+// belt-and-braces for any path that builds its file list outside it.
+func (s *Session) checkFileCount(files int) error {
+	if s.config.MaxFiles > 0 && uint32(files) > s.config.MaxFiles {
+		return fmt.Errorf("too many files: %d", files)
+	}
+	return nil
 }
 
 // loadResumeBitfield adopts a correctly sized resume bitfield. A malformed
@@ -187,65 +199,4 @@ func (s *Session) CleanDatabase() error {
 	}
 	s.invalidTorrentIDs = nil
 	return nil
-}
-
-// CompactDatabase rewrites the live torrent records into a fresh file,
-// skipping metadata-less torrents. Rarely needed; it reclaims space after
-// mass removals.
-func (s *Session) CompactDatabase(output string) error {
-	db, err := bbolt.Open(output, 0600, nil)
-	if err != nil {
-		return err
-	}
-	defer db.Close()
-	err = db.Update(func(tx *bbolt.Tx) error {
-		_, err2 := tx.CreateBucketIfNotExists(torrentsBucket)
-		return err2
-	})
-	if err != nil {
-		return err
-	}
-	res, err := boltdbresumer.New(db, torrentsBucket)
-	if err != nil {
-		return err
-	}
-	for _, t := range s.torrents {
-		if t.torrent.info() == nil {
-			s.log.Warningf("skipping torrent %s: info is nil", t.torrent.id)
-			continue
-		}
-		spec := &boltdbresumer.Spec{
-			InfoHash:          t.torrent.InfoHash(),
-			Port:              t.torrent.getPort(),
-			Name:              t.torrent.name,
-			DisplayName:       t.torrent.renamedName(),
-			Trackers:          t.torrent.rawTrackers,
-			URLList:           t.torrent.rawWebseedSources,
-			FixedPeers:        t.torrent.fixedPeers,
-			Info:              t.torrent.info().Bytes,
-			Bitfield:          t.torrent.bitfield.Bytes(),
-			AddedAt:           t.torrent.addedAt,
-			BytesDownloaded:   t.torrent.bytesDownloaded.Count(),
-			BytesUploaded:     t.torrent.bytesUploaded.Count(),
-			BytesWasted:       t.torrent.bytesWasted.Count(),
-			SeededFor:         time.Duration(t.torrent.seededFor.Count()),
-			Started:           t.torrent.status() != Stopped,
-			StopAfterDownload: t.torrent.stopAfterDownload,
-			StopAfterMetadata: t.torrent.stopAfterMetadata,
-			CompleteCmdRun:    t.torrent.completeCmdRun,
-			Sequential:        t.torrent.sequential,
-			FirstLast:         t.torrent.firstLast,
-			SuperSeeding:      t.torrent.superSeeding,
-			SeedMode:          t.torrent.seedMode,
-			BandwidthWeight:   t.torrent.bandwidthWeight,
-			NoDHT:             t.torrent.noDHT,
-			NoPEX:             t.torrent.noPEX,
-			FilePaths:         t.torrent.filePaths,
-			ContentLayout:     t.torrent.contentLayout,
-		}
-		if err := res.Write(t.torrent.id, spec); err != nil {
-			return err
-		}
-	}
-	return db.Close()
 }

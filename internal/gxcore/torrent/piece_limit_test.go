@@ -44,6 +44,36 @@ func TestParseAcceptsALargePieceCount(t *testing.T) {
 	}
 }
 
+// TestParseRefusesTooManyFiles: the file-list ceiling sits next to MaxPieces
+// and is enforced on the resume/metadata entry point (plumbed into the
+// parser as Limits, with the session check as belt-and-braces), so a torrent
+// declaring more files than the ceiling never reaches the allocator. Zero
+// leaves the parser's default ceiling in force.
+func TestParseRefusesTooManyFiles(t *testing.T) {
+	files := []any{
+		map[string]any{"length": int64(10), "path": []string{"a.bin"}},
+		map[string]any{"length": int64(10), "path": []string{"b.bin"}},
+		map[string]any{"length": int64(10), "path": []string{"c.bin"}},
+	}
+	raw, err := bencode.EncodeBytes(map[string]any{
+		"name":         "pack",
+		"piece length": int64(16384),
+		"pieces":       string(make([]byte, 20)),
+		"files":        files,
+	})
+	if err != nil {
+		t.Fatalf("encode info dict: %v", err)
+	}
+	strict := &Session{config: Config{MaxPieces: 1 << 20, MaxFiles: 2}}
+	if _, err := strict.parseInfo(raw, 1, nil); err == nil {
+		t.Fatal("a torrent above the file ceiling was accepted")
+	}
+	lenient := &Session{config: Config{MaxPieces: 1 << 20}}
+	if info, err := lenient.parseInfo(raw, 1, nil); err != nil || len(info.Files) != 3 {
+		t.Fatalf("parseInfo with no file ceiling = (%v, %v), want the 3-file info", info, err)
+	}
+}
+
 // TestParseStillRefusesAbsurdPieceCounts keeps the guard: the ceiling exists
 // to stop a hostile or broken record, not to allow any number.
 func TestParseStillRefusesAbsurdPieceCounts(t *testing.T) {

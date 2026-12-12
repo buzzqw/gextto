@@ -1095,10 +1095,11 @@ exit 0
 `
 
 // TestMediaIntegrityStoppedProcessIsNotDamaged pins the cause of the false
-// "damaged" verdicts: an ffmpeg stopped by a signal (which is what a restart of
-// the daemon does to its children) never finished the decode, so the file was
-// not read and nothing can be said about it. Recording it as damaged would send
-// a healthy file to the re-download.
+// "damaged" verdicts: an ffmpeg stopped by a signal never finished the decode,
+// so the file was not read and nothing can be said about it. With the parent
+// context alive that is "unreadable" (recorded and retried later), never
+// "damaged": recording it as damaged would send a healthy file to the
+// re-download, and leaving it unrecorded would wedge the scan on this file.
 func TestMediaIntegrityStoppedProcessIsNotDamaged(t *testing.T) {
 	for name, script := range map[string]string{
 		"exit 255":   miFakeFfmpegStoppedBySignal,
@@ -1111,8 +1112,8 @@ func TestMediaIntegrityStoppedProcessIsNotDamaged(t *testing.T) {
 				t.Fatal(err)
 			}
 			status, detail := mediaIntegrityCheckPath(context.Background(), file, false)
-			if status != "interrupted" {
-				t.Fatalf("status = %q (%s), want interrupted", status, detail)
+			if status != "unreadable" {
+				t.Fatalf("status = %q (%s), want unreadable", status, detail)
 			}
 			if !strings.Contains(detail, "stopped") {
 				t.Fatalf("detail = %q, want the interruption reason", detail)
@@ -1121,9 +1122,11 @@ func TestMediaIntegrityStoppedProcessIsNotDamaged(t *testing.T) {
 	}
 }
 
-// TestRunMediaIntegrityScanRecordsNothingForAnInterruptedFile checks the scan
-// leaves no outcome at all: the file keeps its position and is checked again in
-// a later pass, exactly like a pass stopped at shutdown.
+// TestRunMediaIntegrityScanRecordsNothingForAnInterruptedFile checks that a
+// decoder stopped by a signal while the daemon lives is recorded as
+// unreadable: the file is checked (counted), the cursor advances past it and
+// the scan finishes instead of wedging on the same file forever. (This test
+// previously pinned the wedging behaviour.)
 func TestRunMediaIntegrityScanRecordsNothingForAnInterruptedFile(t *testing.T) {
 	state := newTestAppState(t)
 	miInstallFakeMediaTools(t, miFakeFfmpegStoppedBySignal)
@@ -1150,18 +1153,21 @@ func TestRunMediaIntegrityScanRecordsNothingForAnInterruptedFile(t *testing.T) {
 	if got := report["damaged"]; got != 0 {
 		t.Fatalf("damaged = %v, want 0", got)
 	}
-	if got := report["checked"]; got != 0 {
-		t.Fatalf("checked = %v, want 0: an interrupted file was not checked", got)
+	if got := report["checked"]; got != 1 {
+		t.Fatalf("checked = %v, want 1: a stopped decode counts as checked (unreadable)", got)
+	}
+	if got := report["unreadable"]; got != 1 {
+		t.Fatalf("unreadable = %v, want 1", got)
 	}
 	problems, err := state.db.MediaIntegrityProblems()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(problems) != 0 {
-		t.Fatalf("problems = %+v, want none", problems)
+	if len(problems) != 1 || problems[0].Status != "unreadable" {
+		t.Fatalf("problems = %+v, want one unreadable record", problems)
 	}
-	if state.db.LoadMediaIntegrityState().Cursor == "done" {
-		t.Fatal("the interrupted file must keep its position for the next pass")
+	if state.db.LoadMediaIntegrityState().Cursor != "done" {
+		t.Fatal("the cursor must advance past a file whose decode was stopped")
 	}
 }
 

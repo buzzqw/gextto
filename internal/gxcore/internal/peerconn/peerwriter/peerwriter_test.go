@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/buzzqw/gextto/internal/gxcore/internal/bandwidth"
 	"github.com/buzzqw/gextto/internal/gxcore/internal/logger"
@@ -225,6 +226,43 @@ func TestQueuedPieceIndexFollowsDuplicatesAndChoke(t *testing.T) {
 	w.queueMessage(peerprotocol.ChokeMessage{})
 	if w.currentQueuedRequests != 0 || len(w.queuedPieces) != 0 {
 		t.Fatalf("after choke: count=%d index=%d, want 0 and 0", w.currentQueuedRequests, len(w.queuedPieces))
+	}
+}
+
+// TestWriteDeadlineBoundsAStalledPeer: a peer that keeps sending keepalives
+// keeps the reader alive, so without a write deadline the writer blocked
+// for ever on its zero window. A pipe nobody reads stands in for that peer.
+func TestWriteDeadlineBoundsAStalledPeer(t *testing.T) {
+	old := writeTimeout
+	writeTimeout = 100 * time.Millisecond
+	defer func() { writeTimeout = old }()
+
+	a, b := net.Pipe()
+	defer a.Close()
+	defer b.Close()
+	p := New(a, logger.New("test"), 250, false, bandwidth.New(0))
+
+	done := make(chan error, 1)
+	go func() {
+		_, err := p.writeConn([]byte("hello"))
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("a write to a peer that reads nothing succeeded with no deadline")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the write hung past its deadline")
+	}
+
+	// A peer that does read is served normally, and the deadline is cleared.
+	go func() {
+		buf := make([]byte, 5)
+		_, _ = b.Read(buf)
+	}()
+	if _, err := p.writeConn([]byte("hello")); err != nil {
+		t.Fatalf("write to a reading peer: %v", err)
 	}
 }
 

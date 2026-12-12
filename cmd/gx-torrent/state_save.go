@@ -24,10 +24,34 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"math"
 	"os"
+	"path/filepath"
 	"time"
 )
+
+// syncDir flushes a directory entry to disk, so a rename inside it survives a
+// power loss. Opening a directory is not possible everywhere (Windows): there
+// the file Sync alone is what can be had, and a failed directory sync is not
+// worth failing the write over.
+func syncDir(dir string) error {
+	f, err := os.Open(dir)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	return f.Sync()
+}
+
+// syncDirQuiet is syncDir for callers that must not fail a completed write
+// over it (the state save keeps the file Sync mandatory and the directory one
+// best-effort on platforms that refuse it).
+func syncDirQuiet(dir string) {
+	if err := syncDir(dir); err != nil {
+		logfWarn("the folder %s could not be flushed to disk, so a power loss might lose the last rename: %v", dir, err)
+	}
+}
 
 const (
 	// stateSaveDebounce is how long the saver collects dirty signals before it
@@ -181,10 +205,17 @@ func encodeSnapshot(snapshot *persistedState) ([]byte, error) {
 	return data, nil
 }
 
-// writeState writes one snapshot atomically. saveMu is what keeps the
-// temporary file to a single writer; a snapshot older than the one already on
-// disk is dropped, so a slow coalesced write can never undo a handler's
+// writeState writes one snapshot atomically and durably. saveMu is what keeps
+// the temporary file to a single writer; a snapshot older than the one already
+// on disk is dropped, so a slow coalesced write can never undo a handler's
 // synchronous save.
+//
+// Durability: the temporary file is synced before it replaces the state, the
+// previous state is kept as StatePath+".bak" (rotated on every successful
+// write, so the backup is always the last good state before this one), and the
+// folder is synced after the rename. A power loss can therefore leave at most
+// the old state or its backup, never a truncated file with no way back:
+// loadState falls back to the backup.
 func (d *Daemon) writeState(seq uint64, data []byte) error {
 	d.saveMu.Lock()
 	defer d.saveMu.Unlock()
@@ -192,21 +223,79 @@ func (d *Daemon) writeState(seq uint64, data []byte) error {
 		return nil
 	}
 	tmp := d.opts.StatePath + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o600); err != nil {
-		// Never leave a partially written temporary behind.
+	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	if err != nil {
+		logfError("cannot write state: %v", err)
+		return err
+	}
+	if _, err := f.Write(data); err != nil {
+		f.Close()
 		_ = os.Remove(tmp)
 		logfError("cannot write state: %v", err)
 		return err
 	}
-	if err := os.Rename(tmp, d.opts.StatePath); err != nil {
-		// Never leave the temporary behind when the replace fails.
+	if err := f.Sync(); err != nil {
+		f.Close()
 		_ = os.Remove(tmp)
+		logfError("cannot write state: %v", err)
+		return err
+	}
+	if err := f.Close(); err != nil {
+		_ = os.Remove(tmp)
+		logfError("cannot write state: %v", err)
+		return err
+	}
+	bak := d.opts.StatePath + ".bak"
+	// After a load that recovered from the backup, the main file is known to
+	// be damaged (or missing): rotating it over the backup would replace the
+	// last good state with the bad one. This first successful write repairs
+	// the main file instead and leaves the good backup alone; the flag is
+	// cleared only once that repair is on disk, so a failed write retries
+	// the same way.
+	recovered := d.stateRecoveredFromBackup
+	rotated := false
+	if !recovered {
+		if _, err := os.Lstat(d.opts.StatePath); err == nil {
+			if err := os.Rename(d.opts.StatePath, bak); err != nil {
+				_ = os.Remove(tmp)
+				logfError("cannot replace state: %v", err)
+				return err
+			}
+			rotated = true
+		}
+	}
+	if err := os.Rename(tmp, d.opts.StatePath); err != nil {
+		// Never leave the temporary behind when the replace fails, and put
+		// the previous state back where it was.
+		_ = os.Remove(tmp)
+		if rotated {
+			_ = os.Rename(bak, d.opts.StatePath)
+		}
 		logfError("cannot replace state: %v", err)
 		return err
+	}
+	if recovered {
+		d.stateRecoveredFromBackup = false
+	}
+	if err := syncDir(filepath.Dir(d.opts.StatePath)); err != nil {
+		logfError("the folder %s could not be flushed to disk, so a power loss might lose the last rename: %v", filepath.Dir(d.opts.StatePath), err)
 	}
 	d.stateWritten = seq
 	d.stateWrites.Add(1)
 	return nil
+}
+
+// readStateFile loads and validates one state file.
+func readStateFile(path string) (*persistedState, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	var loaded persistedState
+	if err := json.Unmarshal(data, &loaded); err != nil {
+		return nil, fmt.Errorf("corrupted state file %s: %w", path, err)
+	}
+	return &loaded, nil
 }
 
 // dropNonFiniteRatios resets a NaN or infinite seed ratio to "inherit the

@@ -1,6 +1,7 @@
 package urldownloader
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -232,16 +233,48 @@ func calcReadSize(buf bufferpool.Buffer, bufPos int, job downloadJob, jobPos int
 	return toJobEnd
 }
 
+// errWebseedTooSlow ends a read whose average rate stayed under the floor:
+// the stall timer alone lets a drip server (one byte just inside the stall
+// window, forever) hold a piece indefinitely.
+var errWebseedTooSlow = errors.New("web seed download too slow")
+
+// minWebseedRate is the average rate a web seed must sustain over one read
+// chunk: slow, but a real server on a poor link clears it comfortably, and
+// the budget is per chunk (inside one piece), with the stall timeout added
+// as grace for a server that pauses between bursts. By design a fill that
+// sustains less than this average aborts with errWebseedTooSlow even while
+// bytes keep moving: the stall timer alone cannot distinguish a merely
+// slow server from a drip, and a piece held below the floor is worth less
+// than the slot it occupies.
+const minWebseedRate = 16 << 10 // bytes per second
+
+// readBudget is how long filling n bytes may take before it counts as a drip.
+func readBudget(n int, stall time.Duration) time.Duration {
+	if stall < 0 {
+		stall = 0
+	}
+	return stall + time.Duration(int64(n)/minWebseedRate)*time.Second
+}
+
 // readFull fills b like io.ReadFull, restarting the stall timer after every
 // read that moved bytes, so a slow-but-moving server does not trip the timeout
-// and a server that answers nothing cannot reset it forever.
+// and a server that answers nothing cannot reset it forever. A second,
+// overall budget caps the whole fill at a minimum average rate, so a server
+// dribbling one byte per stall window cannot hold the piece forever either.
+// The budget is measured here, inside the read, so time spent waiting on the
+// caller's own rate limiter between chunks never counts against the server.
 func readFull(r io.Reader, b []byte, t *time.Timer, d time.Duration) (o int, err error) {
+	budget := readBudget(len(b), d)
+	started := time.Now()
 	for o < len(b) && err == nil {
 		var nn int
 		nn, err = r.Read(b[o:])
 		o += nn
 		if nn > 0 {
 			t.Reset(d)
+		}
+		if o < len(b) && time.Since(started) > budget {
+			return o, errWebseedTooSlow
 		}
 	}
 	if o >= len(b) {

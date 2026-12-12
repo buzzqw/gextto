@@ -239,6 +239,35 @@ func requestWantsJSON(r *http.Request) bool {
 
 var authInactiveWarned sync.Once
 
+// Warnings for an interface that is open to the network: access control off,
+// or on with the local-network bypass, while listening beyond loopback means
+// every device that can reach the address has full control. The defaults are
+// unchanged (a trusted LAN); these lines only say so out loud.
+var authOpenNetworkWarned sync.Once
+var authLocalBypassNetworkWarned sync.Once
+
+// nonLoopbackListen reports whether a listen address reaches beyond this
+// host: an empty host (":5000", "0.0.0.0:5000") or any non-loopback address
+// or name does; loopback IPs and localhost do not.
+func nonLoopbackListen(addr string) bool {
+	host, _, err := net.SplitHostPort(strings.TrimSpace(addr))
+	if err != nil {
+		host = strings.TrimSpace(addr)
+	}
+	host = strings.Trim(strings.TrimSuffix(strings.TrimSpace(host), "."), "[]")
+	if host == "" {
+		return true
+	}
+	if strings.EqualFold(host, "localhost") {
+		return false
+	}
+	ip := net.ParseIP(host)
+	if ip == nil {
+		return true
+	}
+	return !ip.IsLoopback()
+}
+
 // AuthMiddleware enforces the optional access control in front of every
 // route. With access control off (the default) it only forwards the request.
 func AuthMiddleware(s *AppState, next http.Handler) http.Handler {
@@ -250,8 +279,18 @@ func AuthMiddleware(s *AppState, next http.Handler) http.Handler {
 					logging.Warn("Access control is enabled but no password or API key is set: the interface stays open until one is configured")
 				})
 			}
+			if nonLoopbackListen(latestConfig(s).Listen) {
+				authOpenNetworkWarned.Do(func() {
+					logging.Warn("The web interface is reachable from the network without a login: anyone who can reach this address has full control, so set a password and an API key or keep the interface on localhost")
+				})
+			}
 			next.ServeHTTP(w, r)
 			return
+		}
+		if auth.localBypass && nonLoopbackListen(latestConfig(s).Listen) {
+			authLocalBypassNetworkWarned.Do(func() {
+				logging.Warn("Access control is on but the local network bypass is on and the interface listens on the network: any device on the local network has full control without a login")
+			})
 		}
 		switch r.URL.Path {
 		case "/login":
@@ -266,7 +305,16 @@ func AuthMiddleware(s *AppState, next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		if auth.apiKeyMatches(r.Header.Get("X-Api-Key")) || auth.apiKeyMatches(r.URL.Query().Get("apikey")) {
+		// The API key travels in a header. The one exception is the read-only
+		// iCal calendar subscription (GET /feed/calendar.ics): calendar
+		// clients cannot send a header, and that endpoint can only be read,
+		// so ?apikey= is accepted there and nowhere else — a key in a query
+		// string otherwise ends up in logs, history and Referer headers.
+		apiKeyOK := auth.apiKeyMatches(r.Header.Get("X-Api-Key"))
+		if !apiKeyOK && r.Method == http.MethodGet && r.URL.Path == "/feed/calendar.ics" {
+			apiKeyOK = auth.apiKeyMatches(r.URL.Query().Get("apikey"))
+		}
+		if apiKeyOK {
 			next.ServeHTTP(w, r)
 			return
 		}

@@ -122,36 +122,55 @@ const magnetPage = `<!doctype html>
     a { color: #6cb8ff; }
     .ok { color: #7ce7bd; }
     .err { color: #ff9fb0; word-break: break-word; }
+    #link { word-break: break-all; }
+    button { font: inherit; padding: 10px 18px; border: 0; border-radius: 8px; background: #2f6fde; color: #fff; cursor: pointer; }
+    button:disabled { opacity: .5; cursor: default; }
   </style>
 </head>
 <body>
   <main>
     <h1>Gextto</h1>
-    <p id="status">Invio del magnet alla sessione…</p>
+    <p>Hai aperto un link da aggiungere alla sessione. Controlla il link e,
+       se è quello che vuoi, premi il pulsante: niente viene aggiunto da
+       solo aprendo questa pagina.</p>
+    <p id="link" lang="und"></p>
+    <p><button id="add" type="button" disabled>Aggiungi alla sessione</button></p>
+    <p id="status" role="status" aria-live="polite"></p>
     <p><a href="/">Torna a Gextto</a></p>
   </main>
   <script>
     const magnet = new URLSearchParams(location.search).get("url") || decodeURIComponent(location.hash.slice(1));
     const status = document.getElementById("status");
+    const link = document.getElementById("link");
+    const add = document.getElementById("add");
     if (!magnet) {
       status.textContent = "Nessun magnet ricevuto.";
       status.className = "err";
     } else {
-      fetch("/api/send-magnet", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ magnet }),
-      })
-        .then(async (response) => {
-          const payload = await response.json().catch(() => ({}));
-          if (!response.ok) throw payload.error || ("HTTP " + response.status);
-          status.textContent = "Magnet aggiunto alla sessione.";
-          status.className = "ok";
+      // The link is shown, never executed: only the explicit click below
+      // sends it, so opening a crafted link cannot add anything by itself.
+      link.textContent = magnet;
+      add.disabled = false;
+      add.addEventListener("click", function () {
+        add.disabled = true;
+        status.textContent = "Invio del magnet alla sessione…";
+        fetch("/api/send-magnet", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ magnet }),
         })
-        .catch((error) => {
-          status.textContent = "Errore: " + error;
-          status.className = "err";
-        });
+          .then(async (response) => {
+            const payload = await response.json().catch(() => ({}));
+            if (!response.ok) throw payload.error || ("HTTP " + response.status);
+            status.textContent = "Magnet aggiunto alla sessione.";
+            status.className = "ok";
+          })
+          .catch((error) => {
+            status.textContent = "Errore: " + error;
+            status.className = "err";
+            add.disabled = false;
+          });
+      });
     }
   </script>
 </body>
@@ -760,11 +779,14 @@ func ConfigView(w http.ResponseWriter, r *http.Request, s *AppState) {
 	indexers := make([]map[string]any, 0, len(cfg.Indexers))
 	configuredKeys := 0
 	for _, indexer := range cfg.Indexers {
+		// The API key itself is never echoed (like the other secrets below):
+		// the editor leaves the field empty to keep the stored key, and the
+		// save handler preserves it by name and URL.
 		entry := map[string]any{
-			"name":    indexer.Name,
-			"url":     indexer.URL,
-			"api_key": indexer.APIKey,
-			"enabled": indexer.Enabled,
+			"name":               indexer.Name,
+			"url":                indexer.URL,
+			"api_key_configured": strings.TrimSpace(indexer.APIKey) != "",
+			"enabled":            indexer.Enabled,
 		}
 		// Manager metadata is only present for indexers declared as a Jackett or
 		// Prowlarr manager; keeping it in the response lets the editor round-trip
@@ -786,14 +808,8 @@ func ConfigView(w http.ResponseWriter, r *http.Request, s *AppState) {
 	}
 
 	tvdbKey := cfg.TvdbAPIKey()
-	tvdbAPIKey := ""
-	if tvdbKey != nil {
-		tvdbAPIKey = *tvdbKey
-	}
-	tmdbAPIKey := ""
-	if cfg.TmdbAPIKey != nil {
-		tmdbAPIKey = *cfg.TmdbAPIKey
-	}
+	// The TMDB/TVDB keys are secrets: only their presence is reported below
+	// (tmdb_configured/tvdb_configured), never the values.
 
 	paths := map[string]any{
 		"data_dir":            cfg.DataDir,
@@ -853,10 +869,8 @@ func ConfigView(w http.ResponseWriter, r *http.Request, s *AppState) {
 		"jellyfin_url":                         settingsOr(cfg, "jellyfin_url", ""),
 		"plex_configured":                      settingsNonEmpty(cfg, "plex_url") && settingsNonEmpty(cfg, "plex_token"),
 		"plex_url":                             settingsOr(cfg, "plex_url", ""),
-		"tmdb_api_key":                         tmdbAPIKey,
 		"tmdb_language":                        cfg.TmdbLanguage(),
 		"default_language":                     cfg.DefaultLanguage(),
-		"tvdb_api_key":                         tvdbAPIKey,
 		"tvdb_configured":                      tvdbKey != nil,
 		"tvdb_pin":                             cfg.TvdbPin(),
 		"tvdb_language":                        cfg.TvdbLanguage(),

@@ -21,7 +21,7 @@ A cosa serve:
 Come si usa:
 
 - header `X-Api-Key: <chiave>`; oppure
-- parametro nell'indirizzo `?apikey=<chiave>`;
+- parametro nell'indirizzo `?apikey=<chiave>` — solo sul feed di calendario in sola lettura (`/feed/calendar.ics`), i cui client non possono inviare un header;
 - la TUI la legge dalla variabile d'ambiente `GEXTTO_API_KEY`.
 
 Conta solo con il controllo degli accessi attivo: con il login spento

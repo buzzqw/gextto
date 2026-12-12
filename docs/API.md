@@ -13,8 +13,9 @@ qBittorrent-compatible `/api/v2` (see *gx-torrent daemon routes* at the end).
 
 - By default the API is open, as on a trusted LAN. With
   *Configuration → Access and services → Require login* enabled, a client
-  outside the local network must send the API key in the `X-Api-Key` header (or
-  `?apikey=` in the address) or the session cookie obtained from `/login`;
+  outside the local network must send the API key in the `X-Api-Key` header or the session cookie obtained from `/login`
+  (`?apikey=` is accepted only on the read-only calendar feed
+  `/feed/calendar.ics`, whose clients cannot send a header);
   without credentials the `/api/…` routes answer `401`. For access from the
   Internet use HTTPS anyway (a reverse proxy with a certificate, or a VPN).
 - `/login` and `/logout` exist only when protected access is enabled.

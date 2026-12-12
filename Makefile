@@ -103,7 +103,8 @@ fuzz-smoke:
 			fuzzrun "$$dir/$$t" go test -run '^$$' -fuzz "^$$t$$" -fuzztime $(FUZZ_TIME) ./$$dir/; \
 		done; \
 	done; \
-	fuzzrun ". / FuzzParseRelease" go test -run '^$$' -fuzz '^FuzzParseRelease$$' -fuzztime $(FUZZ_TIME) .
+	fuzzrun ". / FuzzParseRelease" go test -run '^$$' -fuzz '^FuzzParseRelease$$' -fuzztime $(FUZZ_TIME) .; \
+	fuzzrun ". / FuzzV2HighlightLogLineMatchesRegexpReference" go test -run '^$$' -fuzz '^FuzzV2HighlightLogLineMatchesRegexpReference$$' -fuzztime $(FUZZ_TIME) .
 
 # Race detector run (technical review, phase 0). Kept separate from `test` so it
 # can stay non-blocking until the shared state has been audited.

@@ -20,7 +20,7 @@ What it is for:
 How to use it:
 
 - header `X-Api-Key: <key>`; or
-- query string `?apikey=<key>`;
+- query string `?apikey=<key>` — only on the read-only calendar feed (`/feed/calendar.ics`), whose clients cannot send a header;
 - the TUI reads it from the environment variable `GEXTTO_API_KEY`.
 
 It only matters while access control is on: with the login off (the default) the

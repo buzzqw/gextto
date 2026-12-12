@@ -175,6 +175,64 @@ func (t Torrent) Completeness() float64 {
 	return t.Progress
 }
 
+// StateName maps a normalized state (the Gextto/daemon vocabulary, see
+// NormalizeState for the inverse) back to the qBittorrent Web API state
+// names. It is the single mapping shared by Gextto's compatibility API and
+// the gx-torrent daemon, so both report the same state for the same torrent:
+// complete refines paused/stalled/checking into their DL/UP halves, pinned
+// torrents read forced*, and a queue-held paused torrent (autoManaged) reads
+// queued* instead of paused*.
+func StateName(state string, complete, pinned, autoManaged bool) string {
+	switch state {
+	case "downloading":
+		if pinned {
+			return "forcedDL"
+		}
+		return "downloading"
+	case "downloading_metadata":
+		if pinned {
+			return "forcedMetaDL"
+		}
+		return "metaDL"
+	case "seeding":
+		if pinned {
+			return "forcedUP"
+		}
+		return "uploading"
+	case "paused":
+		if autoManaged {
+			if complete {
+				return "queuedUP"
+			}
+			return "queuedDL"
+		}
+		if complete {
+			return "pausedUP"
+		}
+		return "pausedDL"
+	case "queued":
+		if complete {
+			return "queuedUP"
+		}
+		return "queuedDL"
+	case "stalled":
+		if complete {
+			return "stalledUP"
+		}
+		return "stalledDL"
+	case "checking_files":
+		if complete {
+			return "checkingUP"
+		}
+		return "checkingDL"
+	case "moving":
+		return "moving"
+	case "error":
+		return "error"
+	}
+	return "unknown"
+}
+
 // NormalizeState maps a qBittorrent state to the normalized Gextto vocabulary.
 func NormalizeState(state string) string {
 	switch state {

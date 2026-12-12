@@ -4,6 +4,8 @@ import (
 	"context"
 	"io"
 	"math/rand/v2"
+	"net"
+	"sync/atomic"
 )
 
 // transaction pairs one outgoing request with a random id and a child
@@ -14,6 +16,14 @@ type transaction struct {
 
 	// The in-flight exchange: a connect, announce or scrape request.
 	request udpRequest
+
+	// addr is the only source a reply may come from: the address the
+	// request was sent to. The transaction id alone is 32 cleartext bits,
+	// so anyone on the path could win the race with a forged reply; the
+	// source check raises that to spoofing the tracker's own address. A
+	// pointer so the connect handshake (which learns the resolved address
+	// in its own goroutine) can publish it without a lock.
+	addr atomic.Pointer[net.UDPAddr]
 
 	ctx    context.Context
 	cancel func()

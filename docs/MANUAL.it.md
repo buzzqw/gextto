@@ -2087,8 +2087,8 @@ rete di casa fidata.
   l'accesso (login)** e imposta una password. Con **Nessun login dalla rete
   locale** (predefinito) in casa non serve. Metti Gextto dietro un reverse proxy
   HTTPS o una VPN.
-- **Script, TUI, calendario**: usano la **Chiave API** (header `X-Api-Key` o
-  `?apikey=`). **Genera** crea un valore casuale, **Copia** lo copia.
+- **Script, TUI, calendario**: usano la **Chiave API** (header `X-Api-Key`; il feed
+  di calendario accetta anche `?apikey=`, perché i client di calendario non possono inviare un header). **Genera** crea un valore casuale, **Copia** lo copia.
 - **gx-torrent in rete**: se apri la sua pagina in LAN, imposta il suo **token**.
 
 Indipendentemente dal login, Gextto rifiuta le modifiche che il browser dichiara
@@ -2865,7 +2865,7 @@ verifica.
 | gx-torrent — modalità anonima | Nasconde la versione del client ai peer e ai tracker pubblici: il peer id la perde, l'handshake non invia la versione e i tracker pubblici non ricevono lo User-Agent. I tracker privati mantengono l'agente configurato. Non nasconde l'indirizzo IP: per quello serve una VPN. |
 | gx-torrent — annuncia a tutti i tracker del tier | Contatta insieme tutti i tracker di un tier con più tracker e unisce i peer, come fa qBittorrent (predefinito attivo). Disattivalo per contattare un tracker per tier e passare al successivo in caso di errore. |
 | gx-torrent — timeout richieste | Timeout in secondi delle richieste HTTP verso gx-torrent. *(Unità: secondi)* |
-| gx-torrent — intervallo polling | Intervallo minimo in millisecondi tra due letture dello stato dei torrent (la coda la gestisce il demone). *(Unità: ms)* |
+| gx-torrent — intervallo polling | Intervallo minimo in millisecondi tra due letture dello stato dei torrent (la coda la gestisce il demone); 0 chiede il controllo più frequente possibile, comunque non più spesso di ogni 250 ms. *(Unità: ms)* |
 | gx-torrent — server DLNA/UPnP | Abilita il media server DLNA/UPnP del demone: i media **completati** dei torrent sono visibili a TV e console sulla rete locale. Solo rete locale, senza autenticazione; disattivato di default. Funziona con il motore gx-torrent. |
 | gx-torrent — DLNA: indirizzo HTTP | Indirizzo e porta di ascolto del media server (es. `:8200` per tutte le interfacce, `192.168.1.10:8200` per una sola). Vuoto = `:8200`. La discovery usa UDP 1900 sulla stessa interfaccia. |
 | gx-torrent — DLNA: nome del server | Nome mostrato ai lettori DLNA sulla rete. Vuoto = `gx-torrent`. |
@@ -2882,7 +2882,7 @@ verifica.
 | qBittorrent-nox — categoria | Categoria applicata ai torrent aggiunti a qBittorrent-nox. |
 | qBittorrent-nox — tag | Tag applicato ai torrent aggiunti a qBittorrent-nox. |
 | qBittorrent-nox — timeout richieste | Timeout in secondi delle richieste HTTP verso qBittorrent-nox. *(Unità: secondi)* |
-| qBittorrent-nox — intervallo polling | Intervallo in millisecondi tra due letture dello stato dei torrent. *(Unità: ms)* |
+| qBittorrent-nox — intervallo polling | Intervallo in millisecondi tra due letture dello stato dei torrent; 0 chiede il controllo più frequente possibile, comunque non più spesso di ogni 250 ms. *(Unità: ms)* |
 | qBittorrent-nox — mappatura percorsi | Serve solo se qBittorrent vede le cartelle con percorsi diversi (Docker, NAS, altro host): una riga per percorso, forma locale=remoto. **Proponi** legge da qBittorrent le sue cartelle di download e temporanea e compila le righe; controllale e premi **Salva**. Stessa macchina e stesse cartelle — o modalità gestita —: lascia pure vuoto. |
 
 **Azioni**
@@ -3365,6 +3365,7 @@ VPN) puoi chiedere il login a chi non è in rete locale.
 | Nessun login dalla rete locale | Acceso (predefinito): da 127.0.0.1, 192.168.x.x, 10.x.x.x, 172.16–31.x.x e dagli indirizzi IPv6 locali non serve il login. Dietro un reverse proxy conta l'indirizzo reale del client inoltrato dal proxy (`X-Forwarded-For`, `X-Real-IP`, `Forwarded`, e per i tunnel e le CDN `CF-Connecting-IP` e `True-Client-IP`), quindi chi arriva da Internet attraverso il proxy deve comunque autenticarsi. Un proxy che non inoltra nessuna di queste intestazioni fa sembrare locale ogni richiesta: in quel caso spegni questa opzione. Compare solo con «Richiedi l'accesso (login)» attivo. |
 | Utente | Nome utente per il login (predefinito `admin`). Compare solo con «Richiedi l'accesso (login)» attivo. |
 | Password | Salvata solo come hash bcrypt; cambiarla chiude tutte le sessioni aperte. Lascia il campo vuoto per non modificarla. Compare solo con «Richiedi l'accesso (login)» attivo. |
+| Nomi host consentiti | Nomi in più, separati da virgola (nome o nome:porta), che possono raggiungere l'interfaccia oltre agli indirizzi IP e a localhost: servono per un nome del NAS o di un proxy inverso e bloccano i nomi inventati da una pagina web (DNS rebinding). Vuoto: solo indirizzi IP e localhost. |
 
 **Scritture da un'altra origine.** Indipendentemente dal login, Gextto rifiuta
 le richieste di modifica che il browser dichiara provenire da un altro sito
@@ -3377,7 +3378,7 @@ di chi ha l'interfaccia aperta. Le letture (GET) e i client senza browser
 
 | Impostazione | Cosa fa |
 |---|---|
-| Chiave API (script, TUI, calendario) | Per gli accessi senza browser: header `X-Api-Key: <chiave>` oppure `?apikey=<chiave>` nell'indirizzo. La TUI la legge dalla variabile `GEXTTO_API_KEY`. |
+| Chiave API (script, TUI, calendario) | Per gli accessi senza browser: header `X-Api-Key: <chiave>` (`?apikey=<chiave>` solo sul feed di calendario in sola lettura, i cui client non possono inviare un header). La TUI la legge dalla variabile `GEXTTO_API_KEY`. |
 | gx-torrent — token di accesso (pagina e API in LAN) | Nella scheda **Accesso**: segreto condiviso richiesto dalla pagina e dall'API; obbligatorio se il demone ascolta in rete (non visualizzato). |
 
 I due segreti si generano dalla riga stessa: **Genera** crea un valore casuale

@@ -246,7 +246,7 @@ func gh0DownloadAndAdd(ctx context.Context, s *AppState, url string) (*string, s
 	}
 	requestCtx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
-	payload, magnet, err := s.engine.FetchTorrent(requestCtx, url)
+	payload, magnet, err := s.engine.FetchTorrentWithConfig(requestCtx, url, cfg)
 	if err != nil {
 		return nil, err.Error()
 	}
@@ -968,7 +968,7 @@ func downloadAndAdd(s *AppState, rawURL string, options AddOptions) (*string, er
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	payload, magnet, err := s.engine.FetchTorrent(ctx, rawURL)
+	payload, magnet, err := s.engine.FetchTorrentWithConfig(ctx, rawURL, cfg)
 	if err != nil {
 		return nil, err
 	}

@@ -18,6 +18,13 @@ import (
 	"github.com/buzzqw/gextto/internal/fetchcache"
 )
 
+// ipFilterMaxDecompressedBytes caps the decompressed IP filter list. The
+// fetch API returns the list as bytes (callers write it to a file), so the
+// decompressed form is buffered — but bounded at 64 MiB instead of the
+// generic 512 MiB archive cap: a gzip of zeros from a hostile or broken
+// server must not expand into hundreds of megabytes of RAM.
+const ipFilterMaxDecompressedBytes = 64 << 20
+
 // ipFilterMetaName is the sidecar that remembers what the server said about
 // the last good copy (ETag, Last-Modified), so a refresh can ask whether the
 // list changed instead of downloading it whole.
@@ -94,7 +101,7 @@ func decodeIpfilterBody(resp *http.Response, rawURL string) ([]byte, string) {
 			return nil, err.Error()
 		}
 		defer reader.Close()
-		text, err := readLimitedBody(reader, maxDecompressedBytes)
+		text, err := readLimitedBody(reader, ipFilterMaxDecompressedBytes)
 		if err != nil {
 			return nil, err.Error()
 		}
@@ -113,7 +120,7 @@ func decodeIpfilterBody(resp *http.Response, rawURL string) ([]byte, string) {
 				if err != nil {
 					return nil, err.Error()
 				}
-				text, err := readLimitedBody(handle, maxDecompressedBytes)
+				text, err := readLimitedBody(handle, ipFilterMaxDecompressedBytes)
 				handle.Close()
 				if err != nil {
 					return nil, err.Error()

@@ -5,7 +5,28 @@ import (
 	"net"
 	"strings"
 	"testing"
+	"time"
 )
+
+// TestBep44SubmitObeysTimeout: with the run loop not draining the request
+// channel, a lookup must give up at its timeout instead of hanging on the
+// submit until the DHT stops.
+func TestBep44SubmitObeysTimeout(t *testing.T) {
+	d := &DHT{stop: make(chan bool), bep44Request: make(chan bep44LookupRequest)}
+	done := make(chan error, 1)
+	go func() {
+		_, err := d.GetImmutable([20]byte{1}, 50*time.Millisecond)
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("GetImmutable accepted with nobody draining the run loop")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("GetImmutable hung past its timeout on the submit")
+	}
+}
 
 // fakeConn records the packets written to it, so a test can drive the run-loop
 // handlers without a socket.

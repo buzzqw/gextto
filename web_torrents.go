@@ -720,19 +720,9 @@ func TorrentHistory(w http.ResponseWriter, r *http.Request, s *AppState) {
 	// Fetch both sources before paginating: otherwise comic rows would be
 	// prepended to every torrent page and the reported total would not match
 	// the visible rows.
-	_, torrentTotal, err := s.db.CompletedTorrents(0, 1, query)
-	if err != nil {
-		jsonError(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-	torrentLimit := int(torrentTotal)
-	if torrentLimit < 1 {
-		torrentLimit = 1
-	}
-	if torrentLimit > 2000 {
-		torrentLimit = 2000
-	}
-	torrents, _, err := s.db.CompletedTorrents(0, torrentLimit, query)
+	// One call carries both the rows (up to the defensive cap) and the total:
+	// CompletedTorrents counts with COUNT(*) OVER() in the same scan.
+	torrents, torrentTotal, err := s.db.CompletedTorrents(0, 2000, query)
 	if err != nil {
 		jsonError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -1908,7 +1898,7 @@ func DownloadAndAdd(s *AppState, rawURL string, options AddOptions) (*string, er
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	payload, magnet, err := s.engine.FetchTorrent(ctx, rawURL)
+	payload, magnet, err := s.engine.FetchTorrentWithConfig(ctx, rawURL, cfg)
 	if err != nil {
 		return nil, err
 	}

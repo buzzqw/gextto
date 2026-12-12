@@ -41,8 +41,8 @@ type Transport struct {
 	// Do hands requests to the run loop here.
 	requestC chan udpRequest
 
-	// The read loop delivers datagrams here.
-	readC chan []byte
+	// The read loop delivers datagrams (with their source) here.
+	readC chan udpDatagram
 
 	// Close ends the run loop...
 	closeC chan struct{}
@@ -58,7 +58,7 @@ func NewTransport(bl *blocklist.Blocklist, dnsTimeout time.Duration) *Transport 
 		log:        logger.New("udp tracker transport"),
 		dnsTimeout: dnsTimeout,
 		requestC:   make(chan udpRequest),
-		readC:      make(chan []byte),
+		readC:      make(chan udpDatagram),
 		closeC:     make(chan struct{}),
 		doneC:      make(chan struct{}),
 	}
@@ -136,8 +136,8 @@ func (t *Transport) Run() {
 			t.handleConnectDone(st, res)
 		case dest := <-st.expired:
 			delete(st.connections, dest)
-		case buf := <-t.readC:
-			t.handleReply(st, buf)
+		case dg := <-t.readC:
+			t.handleReply(st, dg)
 		case <-t.closeC:
 			t.shutdown(st)
 			return
@@ -146,9 +146,14 @@ func (t *Transport) Run() {
 }
 
 // beginTransaction registers an exchange under a fresh random id, refusing
-// on the (astronomically unlikely) collision.
-func (t *Transport) beginTransaction(st *runState, i udpRequest) (*transaction, error) {
+// on the (astronomically unlikely) collision. addr, when known, is the only
+// source whose reply the exchange will accept; nil learns it later (the
+// connect handshake publishes its resolved address before it can be raced).
+func (t *Transport) beginTransaction(st *runState, i udpRequest, addr *net.UDPAddr) (*transaction, error) {
 	trx := newTransaction(i)
+	if addr != nil {
+		trx.addr.Store(addr)
+	}
 	if _, ok := st.transactions[trx.id]; ok {
 		return nil, errors.New("transaction id collision")
 	}
@@ -169,7 +174,7 @@ func (t *Transport) handleRequest(st *runState, req udpRequest) {
 	if !ok {
 		conn = newConnection(req)
 		st.connections[req.GetDest()] = conn
-		if trx, err := t.beginTransaction(st, conn); err != nil {
+		if trx, err := t.beginTransaction(st, conn, nil); err != nil {
 			conn.SetResponse(nil, err)
 		} else {
 			go resolveDestinationAndConnect(trx, req.GetDest(), st.conn, t.dnsTimeout, t.blocklist, st.connectDone, t.closeC)
@@ -178,7 +183,7 @@ func (t *Transport) handleRequest(st *runState, req udpRequest) {
 	}
 	if !conn.connectedAt.IsZero() {
 		req.SetConnectionID(conn.id)
-		if trx, err := t.beginTransaction(st, req); err != nil {
+		if trx, err := t.beginTransaction(st, req, conn.addr); err != nil {
 			req.SetResponse(nil, err)
 		} else {
 			go retryTransaction(trx, st.conn, conn.addr, conn.connectedAt.Add(connectionIDInterval))
@@ -220,7 +225,7 @@ func (t *Transport) handleConnectDone(st *runState, res *connectionResult) {
 
 	for _, req := range conn.requests {
 		req.SetConnectionID(conn.id)
-		if trx, err := t.beginTransaction(st, req); err != nil {
+		if trx, err := t.beginTransaction(st, req, conn.addr); err != nil {
 			req.SetResponse(nil, err)
 		} else {
 			go retryTransaction(trx, st.conn, conn.addr, conn.connectedAt.Add(connectionIDInterval))
@@ -229,11 +234,20 @@ func (t *Transport) handleConnectDone(st *runState, res *connectionResult) {
 	conn.requests = nil
 }
 
-// handleReply matches one datagram to its exchange by transaction id.
-// Unknown ids are stray (a late duplicate after expiry) and only logged.
+// handleReply matches one datagram to its exchange by transaction id and
+// source address. Unknown ids are stray (a late duplicate after expiry) and
+// only logged; a reply from any address but the tracker's is dropped the
+// same way, because the 32-bit transaction id travels in cleartext and
+// anyone on the path could otherwise win the race with a forged answer.
+// The accepted cost: a multi-homed or anycast tracker that answers from a
+// different address or port than the one asked will see its reply dropped
+// here, the exchange times out, and the request is retried against the
+// same address — accepted rather than weakening the spoofing guard for
+// the unusual trackers that reply from a neighbour.
 // Error replies decode the tracker's failure reason; every other reply is
 // delivered raw for the request-specific parser.
-func (t *Transport) handleReply(st *runState, buf []byte) {
+func (t *Transport) handleReply(st *runState, dg udpDatagram) {
+	buf := dg.buf
 	var header udpMessageHeader
 	if err := binary.Read(bytes.NewReader(buf), binary.BigEndian, &header); err != nil {
 		t.log.Error(err)
@@ -242,6 +256,10 @@ func (t *Transport) handleReply(st *runState, buf []byte) {
 	trx, ok := st.transactions[header.TransactionID]
 	if !ok {
 		t.log.Debugln("Unexpected transaction ID:", header.TransactionID)
+		return
+	}
+	if expected := trx.addr.Load(); expected != nil && dg.addr != nil && !sameUDPAddr(expected, dg.addr) {
+		t.log.Debugln("Dropping reply for transaction ID", header.TransactionID, "from unexpected source", dg.addr)
 		return
 	}
 	delete(st.transactions, header.TransactionID)
@@ -293,14 +311,27 @@ func udpNetwork(laddr *net.UDPAddr) string {
 	}
 }
 
-// readLoop copies datagrams off the socket to the run loop. Oversized
-// packets are truncated by the fixed buffer (20 bytes head + room for a
-// 1000-peer compact list).
-func (t *Transport) readLoop(conn net.Conn) {
+// sameUDPAddr reports whether two UDP addresses name the same endpoint:
+// port, IP (across its 4/16-byte spellings) and zone.
+func sameUDPAddr(a, b *net.UDPAddr) bool {
+	return a.Port == b.Port && a.Zone == b.Zone && a.IP.Equal(b.IP)
+}
+
+// udpDatagram is one received packet with the address it came from.
+type udpDatagram struct {
+	buf  []byte
+	addr *net.UDPAddr
+}
+
+// readLoop copies datagrams off the socket to the run loop, keeping each
+// packet's source address so replies can be matched to the tracker they
+// were asked from. Oversized packets are truncated by the fixed buffer
+// (20 bytes head + room for a 1000-peer compact list).
+func (t *Transport) readLoop(conn *net.UDPConn) {
 	const maxNumWant = 1000
 	bigBuf := make([]byte, 20+6*maxNumWant)
 	for {
-		n, err := conn.Read(bigBuf)
+		n, addr, err := conn.ReadFromUDP(bigBuf)
 		if err != nil {
 			select {
 			case <-t.closeC:
@@ -309,11 +340,11 @@ func (t *Transport) readLoop(conn net.Conn) {
 			}
 			return
 		}
-		t.log.Debug("Read ", n, " bytes")
+		t.log.Debug("Read ", n, " bytes from ", addr)
 		buf := make([]byte, n)
 		copy(buf, bigBuf)
 		select {
-		case t.readC <- buf:
+		case t.readC <- udpDatagram{buf: buf, addr: addr}:
 		case <-t.closeC:
 			return
 		}
@@ -347,6 +378,9 @@ func resolveDestinationAndConnect(trx *transaction, dest string, udpConn *net.UD
 		return
 	}
 	res.addr = &net.UDPAddr{IP: ip, Port: port}
+	// Publish the expected source before the handshake starts, so the run
+	// loop can refuse a connect reply forged from another address.
+	trx.addr.Store(res.addr)
 	res.id, res.err = sendAndReceiveConnect(trx, udpConn, res.addr)
 	if res.err == nil {
 		res.connectedAt = time.Now()

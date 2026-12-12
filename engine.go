@@ -103,24 +103,34 @@ func (e *Engine) WithDB(db *Database) *Engine {
 // FetchTorrent downloads a `.torrent` file or resolves a magnet redirect from a
 // feed that does not expose a magnet directly. Returns either the torrent file
 // bytes or the target magnet link. The full URL is never logged: it can carry a
-// passkey.
+// passkey. Without a configuration no host is trusted, so the fetch goes
+// through the public-address dial guard and safeRedirect like any other
+// feed-chosen link; callers that know the configured feeds and indexers pass
+// them with FetchTorrentWithConfig.
 func (e *Engine) FetchTorrent(ctx context.Context, rawURL string) ([]byte, string, error) {
+	return e.FetchTorrentWithConfig(ctx, rawURL, nil)
+}
+
+// FetchTorrentWithConfig is FetchTorrent with the operator's configuration:
+// a link on a configured feed or indexer host may reach a private address
+// (a Jackett or Prowlarr on the LAN), every other hop passes the public dial
+// guard, and redirects never downgrade HTTPS or carry credentials to another
+// origin (safeRedirect).
+func (e *Engine) FetchTorrentWithConfig(ctx context.Context, rawURL string, cfg *Config) ([]byte, string, error) {
 	rawURL = strings.TrimSpace(rawURL)
 	if strings.HasPrefix(rawURL, "magnet:?") {
 		return nil, rawURL, nil
 	}
 	var redirectedMagnet string
 	client := &http.Client{
-		Timeout: 90 * time.Second,
+		Timeout:   90 * time.Second,
+		Transport: torrentFetchTransport(cfg, rawURL),
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
-			if len(via) >= 10 {
-				return errors.New("stopped after 10 redirects")
-			}
 			if req.URL != nil && strings.EqualFold(req.URL.Scheme, "magnet") {
 				redirectedMagnet = req.URL.String()
 				return http.ErrUseLastResponse
 			}
-			return nil
+			return safeRedirect(req, via)
 		},
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)

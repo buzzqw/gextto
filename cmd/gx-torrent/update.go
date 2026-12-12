@@ -321,10 +321,30 @@ func writeUpdateNotes(dataDir string, n *updateNotes) error {
 		return err
 	}
 	tmp := updateNotesPath(dataDir) + ".tmp"
-	if err := os.WriteFile(tmp, raw, 0o644); err != nil {
+	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+	if err != nil {
 		return err
 	}
-	return os.Rename(tmp, updateNotesPath(dataDir))
+	if _, err := f.Write(raw); err != nil {
+		f.Close()
+		_ = os.Remove(tmp)
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		f.Close()
+		_ = os.Remove(tmp)
+		return err
+	}
+	if err := f.Close(); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	if err := os.Rename(tmp, updateNotesPath(dataDir)); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	syncDirQuiet(dataDir)
+	return nil
 }
 
 // executable is the running binary, symlinks resolved.
@@ -400,12 +420,24 @@ func (d *Daemon) installUpdate(ctx context.Context, st gxUpdateStatus) error {
 		// No hard links (another filesystem feature): copy instead.
 		if err := copyFile(exe, prev, 0o755); err != nil {
 			os.Remove(newPath)
+			// The pending notes were already written: clear them, or the
+			// boot guard would count starts of a version that was never
+			// installed and roll back a binary that is still the old one.
+			_ = os.Remove(updateNotesPath(d.opts.DataDir))
 			return fmt.Errorf("cannot keep the previous version: %w", err)
 		}
 	}
 	if err := os.Rename(newPath, exe); err != nil {
 		os.Remove(newPath)
+		_ = os.Remove(updateNotesPath(d.opts.DataDir))
 		return fmt.Errorf("cannot replace the program: %w", err)
+	}
+	// The swap must reach the disk before the restart: after a power loss
+	// the folder needs a synced entry for the new binary (and its .prev),
+	// or the boot guard would have no running new version to roll back
+	// from and a truncated program to start.
+	if err := syncDir(dir); err != nil {
+		logfWarn("the program folder %s could not be flushed to disk after installing the update: %v", dir, err)
 	}
 	logf("update: %s installed (%s → %s), restarting", strings.TrimSpace(string(out)), shortCommit(st.Commit), shortCommit(st.Latest))
 	return nil
@@ -493,12 +525,32 @@ func extractBinary(archive, name, dst string) error {
 		if err != nil {
 			return err
 		}
-		if _, err := io.Copy(out, io.LimitReader(tr, hdr.Size)); err != nil {
+		if err := copyEntryBytes(out, tr, hdr.Size); err != nil {
 			out.Close()
+			_ = os.Remove(dst)
+			return err
+		}
+		if err := out.Sync(); err != nil {
+			out.Close()
+			_ = os.Remove(dst)
 			return err
 		}
 		return out.Close()
 	}
+}
+
+// copyEntryBytes copies exactly size bytes and refuses a short copy: the
+// archive checksum covers the download, but a truncated entry inside it
+// must never become a truncated program that the swap then installs.
+func copyEntryBytes(out io.Writer, tr io.Reader, size int64) error {
+	n, err := io.Copy(out, io.LimitReader(tr, size))
+	if err != nil {
+		return err
+	}
+	if n != size {
+		return fmt.Errorf("the program in the archive is truncated: %d of %d bytes", n, size)
+	}
+	return nil
 }
 
 func shortCommit(c string) string {
@@ -527,6 +579,7 @@ func updateBootGuard(dataDir, exe string) string {
 		if _, err := os.Stat(prev); err == nil {
 			_ = os.Rename(exe, exe+".failed")
 			if err := os.Rename(prev, exe); err == nil {
+				syncDirQuiet(filepath.Dir(exe))
 				n.Pending, n.RolledBack = false, true
 				n.Error = "The new version did not start: the previous one was restored."
 				_ = writeUpdateNotes(dataDir, n)

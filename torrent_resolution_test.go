@@ -38,7 +38,7 @@ func TestFetchTorrentRedirectsToMagnet(t *testing.T) {
 	ctx := context.Background()
 
 	// 1. Direct redirect to magnet
-	payload, magnet, err := engine.FetchTorrent(ctx, server.URL+"/dl/minions")
+	payload, magnet, err := engine.FetchTorrentWithConfig(ctx, server.URL+"/dl/minions", &Config{FeedURLs: []string{server.URL}})
 	if err != nil {
 		t.Fatalf("FetchTorrent direct redirect failed: %v", err)
 	}
@@ -50,7 +50,7 @@ func TestFetchTorrentRedirectsToMagnet(t *testing.T) {
 	}
 
 	// 2. Multi-hop redirect to magnet
-	payload, magnet, err = engine.FetchTorrent(ctx, server.URL+"/hop1")
+	payload, magnet, err = engine.FetchTorrentWithConfig(ctx, server.URL+"/hop1", &Config{FeedURLs: []string{server.URL}})
 	if err != nil {
 		t.Fatalf("FetchTorrent multi-hop redirect failed: %v", err)
 	}
@@ -62,7 +62,7 @@ func TestFetchTorrentRedirectsToMagnet(t *testing.T) {
 	}
 
 	// 3. Plain text magnet body
-	payload, magnet, err = engine.FetchTorrent(ctx, server.URL+"/plain-magnet")
+	payload, magnet, err = engine.FetchTorrentWithConfig(ctx, server.URL+"/plain-magnet", &Config{FeedURLs: []string{server.URL}})
 	if err != nil {
 		t.Fatalf("FetchTorrent plain magnet body failed: %v", err)
 	}
@@ -74,7 +74,7 @@ func TestFetchTorrentRedirectsToMagnet(t *testing.T) {
 	}
 
 	// 4. Direct magnet URL passed to FetchTorrent
-	payload, magnet, err = engine.FetchTorrent(ctx, magnetExpected)
+	payload, magnet, err = engine.FetchTorrentWithConfig(ctx, magnetExpected, &Config{FeedURLs: []string{server.URL}})
 	if err != nil {
 		t.Fatalf("FetchTorrent direct magnet failed: %v", err)
 	}
@@ -94,7 +94,7 @@ func TestResolveTorrentURLRedirectToMagnet(t *testing.T) {
 	defer server.Close()
 
 	engine := NewEngine()
-	cfg := &Config{StateDir: t.TempDir()}
+	cfg := &Config{StateDir: t.TempDir(), FeedURLs: []string{server.URL}}
 	title := "Minions & Monsters"
 
 	// Resolve the redirect URL ending in .torrent
@@ -320,7 +320,7 @@ func TestFetchTorrentErrorNamesTheHostAndPort(t *testing.T) {
 	defer server.Close()
 
 	engine := NewEngine()
-	_, _, err := engine.FetchTorrent(context.Background(), server.URL+"/api/v2.0/indexers/tracker/results/torrents?apikey=SECRET")
+	_, _, err := engine.FetchTorrentWithConfig(context.Background(), server.URL+"/api/v2.0/indexers/tracker/results/torrents?apikey=SECRET", &Config{FeedURLs: []string{server.URL}})
 	if err == nil {
 		t.Fatal("a 502 must be an error")
 	}
@@ -346,7 +346,7 @@ func TestFetchTorrentErrorCarriesTheProxyReason(t *testing.T) {
 	defer server.Close()
 
 	engine := NewEngine()
-	_, _, err := engine.FetchTorrent(context.Background(), server.URL+"/dl/topic")
+	_, _, err := engine.FetchTorrentWithConfig(context.Background(), server.URL+"/dl/topic", &Config{FeedURLs: []string{server.URL}})
 	if err == nil {
 		t.Fatal("a 502 must be an error")
 	}
@@ -372,7 +372,7 @@ func TestFetchTorrentNoMagnetIsTransient(t *testing.T) {
 	defer server.Close()
 
 	engine := NewEngine()
-	_, _, err := engine.FetchTorrent(context.Background(), server.URL+"/dl/235774.torrent")
+	_, _, err := engine.FetchTorrentWithConfig(context.Background(), server.URL+"/dl/235774.torrent", &Config{FeedURLs: []string{server.URL}})
 	if !errors.Is(err, errTorrentNotAvailable) {
 		t.Fatalf("404 no-magnet should be transient, got %v", err)
 	}
@@ -387,7 +387,7 @@ func TestFetchTorrentLoginFailureIsTransient(t *testing.T) {
 	defer server.Close()
 
 	engine := NewEngine()
-	_, _, err := engine.FetchTorrent(context.Background(), server.URL+"/dl/topic")
+	_, _, err := engine.FetchTorrentWithConfig(context.Background(), server.URL+"/dl/topic", &Config{FeedURLs: []string{server.URL}})
 	if !errors.Is(err, errTorrentNotAvailable) {
 		t.Fatalf("a login failure should be transient, got %v", err)
 	}
@@ -404,7 +404,7 @@ func TestFetchTorrentLoginRequiredIsTransient(t *testing.T) {
 	defer server.Close()
 
 	engine := NewEngine()
-	_, _, err := engine.FetchTorrent(context.Background(), server.URL+"/dl/5976638.torrent")
+	_, _, err := engine.FetchTorrentWithConfig(context.Background(), server.URL+"/dl/5976638.torrent", &Config{FeedURLs: []string{server.URL}})
 	if !errors.Is(err, errTorrentNotAvailable) {
 		t.Fatalf("a login required by the source should be transient, got %v", err)
 	}
@@ -443,7 +443,7 @@ func TestFetchTorrentPlainNotFoundIsNotTransient(t *testing.T) {
 	defer server.Close()
 
 	engine := NewEngine()
-	_, _, err := engine.FetchTorrent(context.Background(), server.URL+"/dl/gone")
+	_, _, err := engine.FetchTorrentWithConfig(context.Background(), server.URL+"/dl/gone", &Config{FeedURLs: []string{server.URL}})
 	if err == nil || errors.Is(err, errTorrentNotAvailable) {
 		t.Fatalf("a plain 404 should stay a dead link, got %v", err)
 	}

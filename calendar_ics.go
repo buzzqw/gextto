@@ -23,6 +23,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/buzzqw/gextto/internal/ical"
 	"github.com/buzzqw/gextto/internal/logging"
 	"golang.org/x/sync/singleflight"
 )
@@ -411,35 +412,17 @@ func icsLatestArchivedSeason(db *Database, series string) int64 {
 	return season
 }
 
-var icsEscapeReplacer = strings.NewReplacer(`\`, `\\`, ";", `\;`, ",", `\,`, "\r\n", `\n`, "\n", `\n`, "\r", `\n`)
-
-// icsEscape escapes a TEXT value (RFC 5545 §3.3.11).
+// icsEscape escapes a TEXT value (RFC 5545 §3.3.11). The implementation is
+// shared with the gx-torrent daemon in internal/ical.
 func icsEscape(value string) string {
-	replacer := icsEscapeReplacer
-	return replacer.Replace(value)
+	return ical.Escape(value)
 }
 
 // icsFold splits a content line at 75 octets without breaking a UTF-8
-// character (RFC 5545 §3.1).
+// character (RFC 5545 §3.1) and terminates it with CRLF, as every line this
+// file writes needs.
 func icsFold(line string) string {
-	if len(line) <= 75 {
-		return line + "\r\n"
-	}
-	var out strings.Builder
-	limit := 75
-	for len(line) > limit {
-		cut := limit
-		for cut > 0 && (line[cut]&0xC0) == 0x80 {
-			cut--
-		}
-		out.WriteString(line[:cut])
-		out.WriteString("\r\n ")
-		line = line[cut:]
-		limit = 74
-	}
-	out.WriteString(line)
-	out.WriteString("\r\n")
-	return out.String()
+	return ical.Fold(line) + "\r\n"
 }
 
 func renderICS(events []icsEvent, name string, now time.Time) string {

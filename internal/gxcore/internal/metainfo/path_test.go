@@ -114,6 +114,28 @@ func TestSetFilePathsRefusesEscapingPaths(t *testing.T) {
 	}
 }
 
+// TestSetFilePathsRefusesFileAsFolder: a rename that makes one file the
+// folder of another ("a" and "a/b") cannot be laid out on disk, so
+// SetFilePaths refuses it as a whole and the previous paths stay in place.
+func TestSetFilePathsRefusesFileAsFolder(t *testing.T) {
+	entries := []any{
+		map[string]any{"length": int64(10), "path": []string{"a.bin"}},
+		map[string]any{"length": int64(10), "path": []string{"b.bin"}},
+	}
+	info, err := NewInfo(craftedInfo(t, "pack", entries), true, true)
+	if err != nil {
+		t.Fatalf("NewInfo: %v", err)
+	}
+	before := infoPaths(t, info)
+	if info.SetFilePaths([]string{"a", "a/b"}) {
+		t.Fatal("SetFilePaths applied a file-as-folder rename")
+	}
+	assertPaths(t, infoPaths(t, info), before)
+	if !info.SetFilePaths([]string{"x/a.bin", "x/b.bin"}) {
+		t.Fatal("SetFilePaths refused a non-colliding rename after the refusal")
+	}
+}
+
 // An empty or "." path component must not vanish in the join: a file named ""
 // would otherwise become the torrent's own folder, and "a/" would collide with
 // the folder "a" of another file.

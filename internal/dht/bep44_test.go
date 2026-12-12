@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/ed25519"
 	"encoding/hex"
+	"strings"
 	"testing"
 
 	bencode "github.com/jackpal/bencode-go"
@@ -118,6 +119,40 @@ func TestBEP44LocalStore(t *testing.T) {
 	encoded := bencodeValue(t, "Hello World!")
 	if !VerifyMutable(mit.PublicKey, encoded, salt, mit.Signature, mit.Seq) {
 		t.Fatal("stored mutable signature does not verify")
+	}
+}
+
+// TestBEP44PutMutableCompareAndPut: the seq/cas check and the insertion are
+// one step inside the store lock, so a remote put validated against an older
+// local value cannot overwrite a newer local publish that landed meanwhile.
+func TestBEP44PutMutableCompareAndPut(t *testing.T) {
+	s := newItemStore()
+	target := MutableTarget([]byte(strings.Repeat("k", 32)), nil)
+	mk := func(seq int64) *StoredItem {
+		return &StoredItem{Target: target, Seq: seq, PublicKey: []byte(strings.Repeat("k", 32)), Value: "v"}
+	}
+	if got := s.putMutableIfCurrent(mk(5), false, 0); got != putMutableStored {
+		t.Fatalf("first put outcome = %d, want stored", got)
+	}
+	if got := s.putMutableIfCurrent(mk(4), false, 0); got != putMutableSeqTooLow {
+		t.Fatalf("older seq outcome = %d, want seq-too-low", got)
+	}
+	if got := s.putMutableIfCurrent(mk(6), true, 4); got != putMutableCASMismatch {
+		t.Fatalf("stale cas outcome = %d, want cas-mismatch", got)
+	}
+	if got := s.get(target).Seq; got != 5 {
+		t.Fatalf("stored seq = %d, want 5 (refusals must not overwrite)", got)
+	}
+	if got := s.putMutableIfCurrent(mk(6), true, 5); got != putMutableStored {
+		t.Fatalf("matching cas outcome = %d, want stored", got)
+	}
+	// Equal seq is accepted, as before: a rewritten value at the same
+	// sequence is the BEP 44 rule replyPut always applied.
+	if got := s.putMutableIfCurrent(mk(6), false, 0); got != putMutableStored {
+		t.Fatalf("equal seq outcome = %d, want stored", got)
+	}
+	if got := s.get(target).Seq; got != 6 {
+		t.Fatalf("stored seq = %d, want 6", got)
 	}
 }
 

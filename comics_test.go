@@ -423,7 +423,10 @@ func TestDownloadHTTPResumesAfterTruncatedBody(t *testing.T) {
 	}()
 
 	dir := t.TempDir()
-	client := &http.Client{Timeout: 15 * time.Second}
+	// An explicitly supplied transport is the caller's own: DownloadHTTP
+	// keeps it as-is instead of wrapping it with the public-address guard
+	// (which would refuse this loopback test server).
+	client := &http.Client{Timeout: 15 * time.Second, Transport: http.DefaultTransport}
 	url := fmt.Sprintf("http://%s/file.cbz", listener.Addr().String())
 	path, err := DownloadHTTP(client, url, dir, "Resume Test")
 	if err != nil {

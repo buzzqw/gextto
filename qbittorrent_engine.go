@@ -66,9 +66,10 @@ func qbittorrentSettingsFromConfig(cfg *Config) (qbittorrentSettings, error) {
 		}
 		timeout = time.Duration(parsed) * time.Second
 	}
-	// An unset value preserves the historical eager refresh behavior. Once the
-	// user saves a value from the UI, the adapter throttles reads to that
-	// interval (including outage retries).
+	// An unset value stays eager, subject to the minPollInterval floor in the
+	// sync path (0 = eager, not unthrottled). Once the user saves a value from
+	// the UI, the adapter throttles reads to that interval (including outage
+	// retries).
 	poll := time.Duration(0)
 	if value, ok := cfg.Settings[settingQbittorrentPollIntervalMs]; ok {
 		raw := strings.TrimSpace(value)
@@ -502,14 +503,14 @@ func (e *qbittorrentEngine) sync() error {
 
 	now := time.Now()
 	e.mu.Lock()
-	if e.settings.PollInterval > 0 && !e.lastSync.IsZero() && now.Sub(e.lastSync) < e.settings.PollInterval {
+	if !e.lastSync.IsZero() && now.Sub(e.lastSync) < effectivePollInterval(e.settings.PollInterval) {
 		e.mu.Unlock()
 		return nil
 	}
 	// Failed requests are throttled too. Without this guard every UI refresh,
 	// queue decision and status page would create a request storm while the
 	// external daemon is down.
-	if e.settings.PollInterval > 0 && !e.lastAttempt.IsZero() && !e.connected && now.Sub(e.lastAttempt) < e.settings.PollInterval {
+	if !e.lastAttempt.IsZero() && !e.connected && now.Sub(e.lastAttempt) < effectivePollInterval(e.settings.PollInterval) {
 		e.mu.Unlock()
 		return nil
 	}
@@ -841,8 +842,10 @@ func (e *qbittorrentEngine) Snapshot() []models.TorrentView {
 	return e.snapshotLocked()
 }
 
-// snapshotLocked copies the cached snapshot, already sorted by hash: the order
-// is rebuilt only when the cache changes.
+// snapshotLocked returns the cached snapshot, already sorted by hash: the
+// order is rebuilt only when the cache changes, a rebuild publishes a fresh
+// slice and never writes into a published one, so it is returned directly
+// (the read-only contract on TorrentSession.List).
 func (e *qbittorrentEngine) snapshotLocked() []models.TorrentView {
 	if e.sorted == nil || e.sortedFor != e.cacheVersion {
 		sorted := make([]models.TorrentView, 0, len(e.cache))
@@ -853,9 +856,7 @@ func (e *qbittorrentEngine) snapshotLocked() []models.TorrentView {
 		e.sorted = sorted
 		e.sortedFor = e.cacheVersion
 	}
-	result := make([]models.TorrentView, len(e.sorted))
-	copy(result, e.sorted)
-	return result
+	return e.sorted
 }
 
 // PollEvents drains the lifecycle events accumulated by the snapshot diffs.

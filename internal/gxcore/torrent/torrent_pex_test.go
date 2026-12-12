@@ -1,7 +1,9 @@
 package torrent
 
 import (
+	"fmt"
 	"net"
+	"strings"
 	"testing"
 
 	"github.com/buzzqw/gextto/internal/gxcore/internal/peerprotocol"
@@ -39,6 +41,28 @@ func TestPEXCandidatesAddedOnly(t *testing.T) {
 	}
 	if len(added6) != 0 {
 		t.Fatalf("added6 = %v, want none", added6)
+	}
+}
+
+// TestPEXCandidatesAreCappedPerMessage: one ut_pex message can carry tens
+// of thousands of addresses, and absorbing them all sorts and evicts on the
+// torrent run loop per message. The candidates are truncated where they are
+// decoded, before they reach the address list.
+func TestPEXCandidatesAreCappedPerMessage(t *testing.T) {
+	var added strings.Builder
+	for i := range 600 {
+		added.WriteString(compactAddr(t, fmt.Sprintf("203.0.113.5:%d", 10000+i)))
+	}
+	var added6 strings.Builder
+	for i := range 600 {
+		added6.WriteString(compactAddr(t, fmt.Sprintf("[2001:db8::1]:%d", 10000+i)))
+	}
+	added4, got6 := pexCandidates(peerprotocol.ExtensionPEXMessage{Added: added.String(), Added6: added6.String()})
+	if len(added4) != maxPEXCandidatesPerList {
+		t.Fatalf("added4 = %d candidates, want the %d cap", len(added4), maxPEXCandidatesPerList)
+	}
+	if len(got6) != maxPEXCandidatesPerList {
+		t.Fatalf("added6 = %d candidates, want the %d cap", len(got6), maxPEXCandidatesPerList)
 	}
 }
 

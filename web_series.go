@@ -1199,20 +1199,6 @@ func searchSeriesEpisodeSources(ctx context.Context, s *AppState, cfg *Config, s
 	return final
 }
 
-func gh7JsonString(value map[string]any, key string) string {
-	if value == nil {
-		return ""
-	}
-	raw, ok := value[key]
-	if !ok {
-		return ""
-	}
-	if text, ok := raw.(string); ok {
-		return text
-	}
-	return ""
-}
-
 // SearchEpisode handles POST /api/episodes/{series}/{season}/{episode}/search.
 func SearchEpisode(w http.ResponseWriter, r *http.Request, s *AppState) {
 	seriesName := pathParam(r, "series")
@@ -1491,12 +1477,11 @@ type libraryGap struct {
 // libraryGaps lists the missing episodes of the monitored series: the API
 // (GET /api/gaps) and the Missing tab of the Series page read the same list.
 func libraryGaps(s *AppState) ([]libraryGap, error) {
-	items, err := s.db.ArchiveGaps()
+	items, airDates, err := s.db.ArchiveGapsWithAirDates()
 	if err != nil {
 		return nil, err
 	}
 	cfg := latestConfig(s)
-	airDates, _ := s.db.EpisodeAirDates()
 	result := []libraryGap{}
 	// The gaps of a season share one match: FindSeriesMatch tries every
 	// configured name and alias, so it runs once per series and season.

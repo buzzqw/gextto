@@ -409,6 +409,28 @@ func notifyArchivedTorrent(s *AppState, hash string, release *models.Release, fi
 	}
 }
 
+// restoreRejectedArchivedCandidate takes a candidate the completion gates
+// discarded back out of the library destination it was moved into for a
+// manual archive: back to where it came from when that is another folder, or
+// away entirely when it already sat in the destination. A candidate that is
+// already gone (the discard helper trashed it) is left alone.
+func restoreRejectedArchivedCandidate(hash, video, target string) {
+	if _, err := os.Stat(target); err != nil {
+		return
+	}
+	if !SamePath(video, target) {
+		if err := os.MkdirAll(filepath.Dir(video), 0o755); err == nil {
+			if err := moveAcrossDevices(target, video); err == nil {
+				logging.Debug(fmt.Sprintf("rejected file «%s» was moved back out of the library", filepath.Base(target)), "hash", hash)
+				return
+			}
+		}
+	}
+	if err := os.Remove(target); err != nil {
+		logging.Warn(fmt.Sprintf("❌ Could not take the rejected file «%s» out of the library", filepath.Base(target)), "hash", hash, "error", err)
+	}
+}
+
 // ArchiveAndRemoveTorrent stops a completed torrent from seeding, moves its
 // files to the configured NAS archive destination (or default download dir if
 // none is configured), performs filename renaming and quality checks, updates
@@ -579,14 +601,25 @@ func ArchiveAndRemoveTorrent(s *AppState, cfg *Config, hash string) (bool, error
 		}
 		allDiscarded := tevAllPackFilesDiscarded(processed)
 		if allDiscarded {
+			// Same rejection as the automatic completion path: restore the
+			// upgrade this pack replaced (or roll the release back), mark
+			// the error and discard the source. The outcome is reported to
+			// the caller as the failure it is, not swallowed.
 			if s.db != nil {
-				_ = s.db.MarkTorrentError(hash, "season pack inferior to existing files")
+				if _, rejectErr := tevRejectInferiorPack(cfg, s.activeEngine(), s.db, &models.TorrentEvent{
+					Hash:     hash,
+					Name:     targetTorrent.Name,
+					SavePath: targetTorrent.SavePath,
+				}, release, processed); rejectErr != nil {
+					return false, rejectErr
+				}
+			} else {
+				tevDiscardCompletedSource(cfg, s.db, s.activeEngine(), &models.TorrentEvent{
+					Hash:     hash,
+					Name:     targetTorrent.Name,
+					SavePath: targetTorrent.SavePath,
+				}, "season pack inferior to existing files")
 			}
-			tevDiscardCompletedSource(cfg, s.db, s.activeEngine(), &models.TorrentEvent{
-				Hash:     hash,
-				Name:     targetTorrent.Name,
-				SavePath: targetTorrent.SavePath,
-			}, "season pack inferior to existing files")
 			return false, fmt.Errorf("every episode in the season pack was inferior to the existing files")
 		}
 		entries := []PackEpisode{}
@@ -703,8 +736,25 @@ func ArchiveAndRemoveTorrent(s *AppState, cfg *Config, hash string) (bool, error
 			video = v
 		}
 
+		// Validate before the physical move: a broken file must never reach
+		// the library, and a file whose validation fails there is already
+		// outside the torrent's save path. This is the same beside-the-file
+		// check the completion path runs.
+		validVideo, validationErr := validCompletedVideoBeside(video)
+		if validationErr != nil {
+			return false, fmt.Errorf("integrity validation failed: %w", validationErr)
+		}
+		video = validVideo
+
 		target := filepath.Join(destination, filepath.Base(video))
 		if !SamePath(video, target) {
+			// Never overwrite an existing destination file: it may be the
+			// good library copy a manual archive click would otherwise
+			// replace before the quality gates even run. (A file already
+			// relocated into the archive is the SamePath case above.)
+			if _, statErr := os.Stat(target); statErr == nil {
+				return false, fmt.Errorf("destination already exists: %s", target)
+			}
 			if err := ValidateDestinationFrom(video, destination); err != nil {
 				return false, err
 			}
@@ -735,7 +785,18 @@ func ArchiveAndRemoveTorrent(s *AppState, cfg *Config, hash string) (bool, error
 			return false, fmt.Errorf("post-processing failed: %w", procErr)
 		}
 		if !processed {
+			// The completion gates discarded this release (inferior, or a
+			// rejected upgrade): its discard helper has already restored
+			// the upgrade, taken the torrent out of the session and moved
+			// the source away. Report that outcome instead of removing the
+			// torrent again and claiming the archive succeeded.
+			// The discard helper leaves the files alone when the engine
+			// refuses the removal, and this manual path already moved the
+			// candidate into the library: take it back out so a rejected
+			// file never sits in the library whatever the engine said.
+			restoreRejectedArchivedCandidate(hash, video, target)
 			logging.Warn("archive postprocessing did not keep release (inferior or discarded)", "hash", hash)
+			return false, fmt.Errorf("the file was discarded: it is not better than the copy already in the library")
 		} else {
 			finalPath := target
 			if s.db != nil {
@@ -760,7 +821,25 @@ func ArchiveAndRemoveTorrent(s *AppState, cfg *Config, hash string) (bool, error
 
 	// Case 3: Foreign / unmonitored torrent (no release metadata)
 	target := filepath.Join(destination, filepath.Base(source))
+	// The same beside-the-file integrity check as the single-episode path,
+	// before anything moves: a broken video must never reach the library.
+	// A payload with no recognisable video at all (comics, music) is not a
+	// video download gone wrong and keeps the plain move below.
+	if _, validationErr := validCompletedVideoBeside(source); validationErr != nil {
+		refuse := hasVideoExtension(source)
+		if sourceInfo.IsDir() {
+			if videos, videoErr := VideoFiles(source); videoErr == nil && len(videos) > 0 {
+				refuse = true
+			}
+		}
+		if refuse {
+			return false, fmt.Errorf("integrity validation failed: %w", validationErr)
+		}
+	}
 	if !SamePath(source, target) {
+		if _, statErr := os.Stat(target); statErr == nil {
+			return false, fmt.Errorf("destination already exists: %s", target)
+		}
 		if sourceInfo.IsDir() {
 			if err := moveDirAcrossDevices(source, target); err != nil {
 				return false, fmt.Errorf("moving the folder failed: %w", err)

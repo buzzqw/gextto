@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/buzzqw/gextto/internal/gxcore/torrent"
 )
@@ -93,13 +94,23 @@ func (d *Daemon) queueRename(id string, plan torrent.RenamePlan) error {
 		return err
 	}
 	d.mu.Lock()
-	d.pendingRename = &pendingRename{
+	// A second rename of the same torrent cannot be planned against the
+	// paths the first one will set: refuse it explicitly instead of
+	// queueing a rename that would move files from a place they have
+	// already left (or dropping the first one, as a single slot did).
+	for _, pending := range d.pendingRenames {
+		if pending.id == id {
+			d.mu.Unlock()
+			return fmt.Errorf("another rename of %s is already waiting to be applied, so this rename was refused: wait for the first one to finish and try again", id)
+		}
+	}
+	d.pendingRenames = append(d.pendingRenames, &pendingRename{
 		id:     id,
 		dbPath: d.opts.DBPath,
 		moves:  moves,
 		paths:  plan.Paths,
 		name:   plan.Name,
-	}
+	})
 	d.restartPending = true
 	d.mu.Unlock()
 	d.poke()
@@ -144,27 +155,46 @@ func (d *Daemon) absRenameMoves(id string, moves []torrent.FileMove) []absRename
 }
 
 // applyPendingRename performs the moves (with rollback) and persists the new
-// paths. It runs after the session has closed its files.
+// paths of every queued rename. It runs after the session has closed its
+// files, with d.mu held (restartSessionLocked). A failed rename is recorded
+// in the torrent's error, so it is visible instead of only in the log, and
+// does not stop the other queued renames.
 func (d *Daemon) applyPendingRename() {
-	pr := d.pendingRename
-	d.pendingRename = nil
-	if pr == nil {
-		return
+	pending := d.pendingRenames
+	d.pendingRenames = nil
+	failed := false
+	for _, pr := range pending {
+		if err := executeRenameMoves(pr.moves); err != nil {
+			d.noteRenameFailure(pr, err)
+			failed = true
+			continue
+		}
+		if err := persistRename(pr.dbPath, pr.id, pr.paths, pr.name); err != nil {
+			// The files are at their new paths but the resume data still names
+			// the old ones: reopening like this would recreate empty files at the
+			// old paths and download again, leaving the real data orphaned. Put
+			// the files back, so storage and resume data agree again.
+			rollbackRename(pr.moves)
+			d.noteRenameFailure(pr, fmt.Errorf("the new paths could not be saved, so the files were put back where they were: %w", err))
+			failed = true
+			continue
+		}
+		logf("renamed %s", pr.id)
 	}
-	if err := executeRenameMoves(pr.moves); err != nil {
-		logf("rename %s: %v", pr.id, err)
-		return
+	if failed {
+		d.saveLocked()
 	}
-	if err := persistRename(pr.dbPath, pr.id, pr.paths, pr.name); err != nil {
-		// The files are at their new paths but the resume data still names
-		// the old ones: reopening like this would recreate empty files at the
-		// old paths and download again, leaving the real data orphaned. Put
-		// the files back, so storage and resume data agree again.
-		rollbackRename(pr.moves)
-		logfError("rename %s: the new paths could not be saved, so the files were put back where they were: %v", pr.id, err)
-		return
+}
+
+// noteRenameFailure records a failed rename where the operator looks for it:
+// the torrent's error and its log tab, not only the daemon log.
+func (d *Daemon) noteRenameFailure(pr *pendingRename, err error) {
+	logfError("the rename of %s failed: %v", pr.id, err)
+	if meta, ok := d.state.Torrents[pr.id]; ok && meta != nil {
+		meta.Error = "rename failed: " + err.Error()
+		d.dirty = true
+		d.tlog.add(meta.Hash, time.Now(), "Renaming the data failed", err.Error(), true)
 	}
-	logf("renamed %s", pr.id)
 }
 
 // persistRename is torrent.PersistRename; a test swaps it to make the save

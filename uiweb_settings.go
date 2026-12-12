@@ -367,6 +367,7 @@ var uiSettingsIndex = []uiSettingDef{
 	{Key: "auth_username", Label: "Utente", Tab: "access", Group: "Login"},
 	{Key: "auth_password", Label: "Password", Tab: "access", Group: "Login"},
 	{Key: "auth_api_key", Label: "Chiave API (script, TUI, calendario)", Tab: "access", Group: "Chiavi API"},
+	{Key: "allowed_hosts", Label: "Nomi host consentiti", Tab: "access", Group: "Login"},
 	{Key: "gxtorrent_token", Label: "gx-torrent — token di accesso (pagina e API in LAN)", Tab: "access", Group: "Chiavi API"},
 	{Key: "tmdb_api_key", Label: "TMDB API key (consigliata)", Tab: "access", Group: "Servizi metadati"},
 	{Key: "tvdb_api_key", Label: "TVDB API key (alternativa a TMDB)", Tab: "access", Group: "Servizi metadati"},

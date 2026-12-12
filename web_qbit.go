@@ -30,6 +30,7 @@ import (
 	"github.com/buzzqw/gextto/internal/constants"
 	"github.com/buzzqw/gextto/internal/logging"
 	"github.com/buzzqw/gextto/internal/models"
+	"github.com/buzzqw/gextto/internal/qbittorrent"
 )
 
 const (
@@ -599,34 +600,9 @@ func qbitTorrentPayload(torrent models.TorrentView) map[string]any {
 }
 
 // qbitState translates Gextto's state into the qBittorrent names clients know.
+// The mapping lives in internal/qbittorrent (StateName), shared with the
+// gx-torrent daemon, so the same torrent reads the same state on both APIs.
 func qbitState(torrent models.TorrentView) string {
 	complete := qbitProgress(torrent) >= 0.9999 || torrent.IsSeeding
-	switch torrent.State {
-	case "seeding":
-		return "uploading"
-	case "downloading":
-		return "downloading"
-	case "downloading_metadata":
-		return "metaDL"
-	case "checking_files":
-		if complete {
-			return "checkingUP"
-		}
-		return "checkingDL"
-	case "moving":
-		return "moving"
-	case "error":
-		return "error"
-	case "stalled":
-		if complete {
-			return "stalledUP"
-		}
-		return "stalledDL"
-	case "paused":
-		if complete {
-			return "pausedUP"
-		}
-		return "pausedDL"
-	}
-	return torrent.State
+	return qbittorrent.StateName(torrent.State, complete, torrent.Pinned, torrent.AutoManaged)
 }

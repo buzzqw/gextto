@@ -130,7 +130,7 @@ func RunCycleDomain(
 		// Adds a previous process left half done are finished or undone first,
 		// so the reconciliation below sees their final torrent_meta rows.
 		if !cfg.DryRun {
-			if _, err := recoverInterruptedAdds(db, torrents, liveHashes, reportsHealth || len(snapshot) > 0, processStartedAt); err != nil {
+			if _, err := recoverInterruptedAdds(db, torrents, liveHashes, reportsHealth || len(snapshot) > 0, processStartedAt, cfg); err != nil {
 				logging.Warn("interrupted torrent adds could not be checked", "error", err)
 			}
 		}
@@ -1949,7 +1949,7 @@ func resolveTorrentSource(ctx context.Context, engine *Engine, cfg *Config, rawU
 	if !IsTorrentURL(rawURL) {
 		return "", "", "", fmt.Errorf("torrent source is not an HTTP(S) torrent link")
 	}
-	payload, resolved, err := engine.FetchTorrent(ctx, rawURL)
+	payload, resolved, err := engine.FetchTorrentWithConfig(ctx, rawURL, cfg)
 	if err != nil {
 		return "", "", "", err
 	}

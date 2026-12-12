@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/buzzqw/gextto/internal/models"
 	"github.com/buzzqw/gextto/internal/qbittorrent"
@@ -176,6 +177,16 @@ func (f *fakeQB) serveHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// listNow forces a fresh sync against the fake daemon (see the gx-torrent
+// tests): the poll floor throttles back-to-back List calls.
+func (e *qbittorrentEngine) listNow() []models.TorrentView {
+	e.mu.Lock()
+	e.lastSync = time.Time{}
+	e.lastAttempt = time.Time{}
+	e.mu.Unlock()
+	return e.List()
+}
+
 func newFakeQBEngine(t *testing.T) (*fakeQB, *qbittorrentEngine, string) {
 	t.Helper()
 	fake := newFakeQB()
@@ -234,7 +245,7 @@ func TestQbittorrentEngineListMapping(t *testing.T) {
 		NumSeeds: 3, NumLeechs: 2, SavePath: downloads, RatioLimit: -2, SeedingLimit: -2,
 		InfohashV1: "abcdef",
 	}})
-	views := engine.List()
+	views := engine.listNow()
 	if len(views) != 1 {
 		t.Fatalf("views = %d, want 1", len(views))
 	}
@@ -283,7 +294,7 @@ func TestQbittorrentEngineQueueManagement(t *testing.T) {
 		"bb": {false, true, v2SchedPinned},
 		"cc": {false, false, v2SchedPaused},
 	}
-	views := engine.List()
+	views := engine.listNow()
 	if len(views) != len(want) {
 		t.Fatalf("views = %d, want %d", len(views), len(want))
 	}
@@ -298,7 +309,7 @@ func TestQbittorrentEngineQueueManagement(t *testing.T) {
 func TestQbittorrentEnginePauseResumeIdempotent(t *testing.T) {
 	fake, engine, downloads := newFakeQBEngine(t)
 	fake.setTorrents([]qbittorrent.Torrent{{Hash: "abc", Name: "x", State: "downloading", Progress: 0.1, Size: 100, SavePath: downloads}})
-	engine.List() // populate the cache
+	engine.listNow() // populate the cache
 
 	if ok, err := engine.Pause("abc"); err != nil || !ok {
 		t.Fatalf("Pause = %v, %v", ok, err)
@@ -320,7 +331,7 @@ func TestQbittorrentEnginePauseResumeIdempotent(t *testing.T) {
 func TestQbittorrentEnginePropagatesOperationalErrors(t *testing.T) {
 	fake, engine, downloads := newFakeQBEngine(t)
 	fake.setTorrents([]qbittorrent.Torrent{{Hash: "abc", Name: "x", State: "downloading", Progress: 0.1, Size: 100, SavePath: downloads}})
-	engine.List()
+	engine.listNow()
 	fake.mu.Lock()
 	for _, path := range []string{
 		"/api/v2/torrents/stop", "/api/v2/torrents/start", "/api/v2/torrents/recheck",
@@ -334,7 +345,7 @@ func TestQbittorrentEnginePropagatesOperationalErrors(t *testing.T) {
 		t.Fatalf("Pause = %v, %v, want operational error", ok, err)
 	}
 	fake.setTorrents([]qbittorrent.Torrent{{Hash: "abc", Name: "x", State: "stoppedDL", Progress: 0.1, Size: 100, SavePath: downloads}})
-	engine.List()
+	engine.listNow()
 	if ok, err := engine.Resume("abc"); err == nil || ok {
 		t.Fatalf("Resume = %v, %v, want operational error", ok, err)
 	}
@@ -356,12 +367,12 @@ func TestQbittorrentEngineMoveEmitsEvent(t *testing.T) {
 	fake, engine, downloads := newFakeQBEngine(t)
 	target := filepath.Join(filepath.Dir(downloads), "moved")
 	fake.setTorrents([]qbittorrent.Torrent{{Hash: "abc", Name: "x", State: "uploading", Progress: 1, Size: 100, SavePath: downloads, ContentPath: filepath.Join(downloads, "x")}})
-	engine.List()
+	engine.listNow()
 
 	if ok, err := engine.MoveStorage("abc", target); err != nil || !ok {
 		t.Fatalf("MoveStorage = %v, %v", ok, err)
 	}
-	engine.List()
+	engine.listNow()
 	events := engine.PollEvents()
 	found := false
 	for _, event := range events {
@@ -404,10 +415,10 @@ func TestQbittorrentEngineCompletionAndMetadataEvents(t *testing.T) {
 	fake, engine, downloads := newFakeQBEngine(t)
 	contentPath := filepath.Join(downloads, "x")
 	fake.setTorrents([]qbittorrent.Torrent{{Hash: "abc", Name: "x", State: "metaDL", Progress: 0, Size: 0, SavePath: downloads}})
-	engine.List()
+	engine.listNow()
 
 	fake.setTorrents([]qbittorrent.Torrent{{Hash: "abc", Name: "x", State: "downloading", Progress: 0.5, Size: 100, SavePath: downloads, ContentPath: contentPath}})
-	engine.List()
+	engine.listNow()
 	if events := engine.PollEvents(); len(events) != 1 || events[0].Kind != "metadata_received" {
 		t.Fatalf("metadata events = %+v", events)
 	}
@@ -415,13 +426,13 @@ func TestQbittorrentEngineCompletionAndMetadataEvents(t *testing.T) {
 	// qBittorrent can report 100% during checkingUP. That is not a completed
 	// state yet and must not reach post-processing.
 	fake.setTorrents([]qbittorrent.Torrent{{Hash: "abc", Name: "x", State: "checkingUP", Progress: 1, Size: 100, SavePath: downloads, ContentPath: contentPath}})
-	engine.List()
+	engine.listNow()
 	if events := engine.PollEvents(); len(events) != 0 {
 		t.Fatalf("unverified completion emitted events: %+v", events)
 	}
 
 	fake.setTorrents([]qbittorrent.Torrent{{Hash: "abc", Name: "x", State: "uploading", Progress: 1, Size: 100, SavePath: downloads, ContentPath: contentPath, CompletedOn: 1}})
-	engine.List()
+	engine.listNow()
 
 	events := engine.PollEvents()
 	kinds := map[string]bool{}
@@ -443,14 +454,14 @@ func TestQbittorrentEngineCompletionAndMetadataEvents(t *testing.T) {
 func TestQbittorrentEngineUnreachableKeepsCache(t *testing.T) {
 	fake, engine, downloads := newFakeQBEngine(t)
 	fake.setTorrents([]qbittorrent.Torrent{{Hash: "abc", Name: "x", State: "downloading", Progress: 0.5, Size: 100, SavePath: downloads}})
-	if views := engine.List(); len(views) != 1 {
+	if views := engine.listNow(); len(views) != 1 {
 		t.Fatalf("initial views = %d", len(views))
 	}
 	fake.mu.Lock()
 	fake.fail = true
 	fake.mu.Unlock()
 
-	views := engine.List()
+	views := engine.listNow()
 	if len(views) != 1 || views[0].Hash != "abc" {
 		t.Fatalf("stale cache lost after outage: %+v", views)
 	}
@@ -674,7 +685,7 @@ func TestQbittorrentEnginePersistsTorrentFile(t *testing.T) {
 	fake.setTorrents([]qbittorrent.Torrent{{
 		Hash: testStateInfohash, Name: "x", State: "downloading", Progress: 0.5, Size: 100, SavePath: downloads,
 	}})
-	engine.List()
+	engine.listNow()
 	target := filepath.Join(engine.settings.stateDir, testStateInfohash+".torrent")
 	if !fileExists(target) {
 		t.Fatalf(".torrent not persisted at %s", target)
@@ -684,7 +695,7 @@ func TestQbittorrentEnginePersistsTorrentFile(t *testing.T) {
 	}
 	// A second sync must not re-export.
 	before := fake.exports
-	engine.List()
+	engine.listNow()
 	if fake.exports != before {
 		t.Fatalf("re-exported an existing .torrent: %d -> %d", before, fake.exports)
 	}
@@ -739,6 +750,7 @@ func TestQbittorrentEngineAdjustQueue(t *testing.T) {
 		{Hash: "bbb", Name: "b", State: "downloading", Progress: 0.1, Size: 100, Priority: 2, SavePath: downloads},
 		{Hash: "ccc", Name: "c", State: "stoppedDL", Progress: 0.1, Size: 100, Priority: 3, SavePath: downloads},
 	})
+	engine.listNow()
 	engine.AdjustQueue(&cfg, 0)
 	if total := fake.calls["/api/v2/torrents/start"] + fake.calls["/api/v2/torrents/resume"]; total != 1 {
 		t.Fatalf("resume commands = %d, want 1", total)

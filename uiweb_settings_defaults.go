@@ -215,6 +215,7 @@ var uiSettingDefaults = map[string]string{
 	"auth_enabled":               "false",
 	"auth_local_bypass":          "true",
 	"auth_username":              "admin",
+	"allowed_hosts":              "",
 	"hardlink_seeding":           "true",
 	"pack_inspection":            "false",
 	"pack_inspection_prioritize": "false",

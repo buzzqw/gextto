@@ -317,10 +317,52 @@ func (d *Daemon) fetchTorrentSource(rawURL string) (data []byte, magnet string, 
 // private web sources. Any other link is fetched through a transport that
 // refuses non-public addresses at dial time.
 func (d *Daemon) fetchFeedTorrentSource(rawURL string) (data []byte, magnet string, err error) {
-	if d.opts.Network.WebSourcesAllowPrivate || d.trustedSourceHost(rawURL) {
+	if d.opts.Network.WebSourcesAllowPrivate {
+		// The operator allowed private web sources outright.
 		return d.fetchTorrentSource(rawURL)
 	}
+	if d.trustedSourceHost(rawURL) {
+		// Only hops back to the trusted host itself may use the trusted
+		// transport: a redirect from a configured indexer to any other
+		// host (a metadata service, a LAN page) must pass the same
+		// public-address dial guard as an untrusted link, or the trusted
+		// path would be a way around it.
+		return d.fetchTorrentSourceVia(rawURL, d.trustedHostTransport(rawURL))
+	}
 	return d.fetchTorrentSourceVia(rawURL, torrent.PublicHTTPTransport())
+}
+
+// trustedHostTransport returns a transport that reaches rawURL's own host
+// through the trusted transport and every other host through the public one
+// (which refuses private addresses at dial time).
+func (d *Daemon) trustedHostTransport(rawURL string) http.RoundTripper {
+	target, err := url.Parse(strings.TrimSpace(rawURL))
+	trustedHost := ""
+	if err == nil {
+		trustedHost = target.Host
+	}
+	return &scopedHostTransport{
+		trustedHost: trustedHost,
+		trusted:     torrent.HTTPTransport(),
+		public:      torrent.PublicHTTPTransport(),
+	}
+}
+
+// scopedHostTransport sends requests to one host through one transport and
+// everything else through another, decided per request: a redirect chain
+// re-enters RoundTrip for each hop, so each hop gets the guard its host
+// earns.
+type scopedHostTransport struct {
+	trustedHost string
+	trusted     http.RoundTripper
+	public      http.RoundTripper
+}
+
+func (t *scopedHostTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if t.trustedHost != "" && strings.EqualFold(req.URL.Host, t.trustedHost) {
+		return t.trusted.RoundTrip(req)
+	}
+	return t.public.RoundTrip(req)
 }
 
 // trustedSourceHost reports whether rawURL is on the host (and port) of a

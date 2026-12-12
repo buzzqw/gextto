@@ -17,6 +17,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/buzzqw/gextto/internal/logging"
@@ -323,6 +324,11 @@ func tevMismatchedPackRelease(torrents TorrentSession, db *Database, hash string
 type packIdentityCheck struct {
 	name  string
 	until time.Time
+	// removeRetry marks an entry that is not a consistent verdict but a
+	// backoff after a failed removal of an already blocklisted pack: until
+	// it expires the torrent is skipped instead of retrying every tick, and
+	// the failure is logged only on the first attempt.
+	removeRetry bool
 }
 
 // packIdentityRecheckInterval is how long a consistent verdict is reused. A new
@@ -357,10 +363,25 @@ func RejectActivePackIdentityMismatches(torrents TorrentSession, db *Database, c
 			}
 			continue
 		}
+		prior, hadPrior := checked[torrent.Hash]
 		delete(checked, torrent.Hash)
 		alreadyBlocked, _ := db.IsBlocklisted(torrent.Hash)
 		if alreadyBlocked {
-			_, _ = torrents.Remove(torrent.Hash, true)
+			removed, err := torrents.Remove(torrent.Hash, true)
+			if err != nil || !removed {
+				// The engine keeps refusing: back off instead of retrying
+				// silently on every tick, and say so only the first time.
+				if checked != nil {
+					checked[torrent.Hash] = packIdentityCheck{name: torrent.Name, until: now.Add(packIdentityRecheckInterval), removeRetry: true}
+				}
+				if !hadPrior || !prior.removeRetry {
+					reason := "the torrent engine refused"
+					if err != nil {
+						reason = err.Error()
+					}
+					logging.Warn("could not remove blocklisted mismatched season pack; will retry", "hash", torrent.Hash, "name", torrent.Name, "error", reason)
+				}
+			}
 			continue
 		}
 		errorMessage := "torrent metadata season does not match declared season"
@@ -370,6 +391,14 @@ func RejectActivePackIdentityMismatches(torrents TorrentSession, db *Database, c
 		removed, err := torrents.Remove(torrent.Hash, true)
 		if err != nil {
 			logging.Warn("could not remove mismatched season pack", "hash", torrent.Hash, "error", err.Error())
+			// Record that this failure was already logged: on the next
+			// tick the torrent is blocklisted, and its branch must not
+			// log the same failure again before its backoff marker
+			// suppresses it. The check stays due (until is now) so that
+			// branch still retries the removal at once.
+			if checked != nil {
+				checked[torrent.Hash] = packIdentityCheck{name: torrent.Name, until: now, removeRetry: true}
+			}
 		} else if removed {
 			logging.Warn("mismatched season pack removed before completion", "hash", torrent.Hash, "name", torrent.Name)
 		}
@@ -1497,21 +1526,234 @@ func tevSeedLimitsReached(cfg *Config, torrent *models.TorrentView) (bool, bool)
 	return ratioReached, timeReached
 }
 
+// ---------------------------------------------------------------------------
+// seed-policy verdicts (per-torrent state read once, verdicts cached)
+// ---------------------------------------------------------------------------
+
+// tevSeedVerdictTTL bounds how long a cached disposable verdict is trusted:
+// a paused torrent below its seed limits used to re-run several SQLite
+// queries encumbered by EvalSymlinks/Stat at every 750 ms tick, forever.
+// The signature (status, processed path, save path, a fingerprint of the
+// processed file, and for the pack verdict the release's pack flag)
+// invalidates a verdict ahead of the TTL expiry whenever an input moves —
+// in particular a deleted library copy must never keep answering
+// "disposable" from cache.
+const tevSeedVerdictTTL = 30 * time.Second
+
+// tevProgressUnknown marks a verdict computed by a caller that does not know
+// the torrent progress (the legacy wrappers below); progress is then not
+// part of the signature check for that lookup.
+const tevProgressUnknown = -1.0
+
+// tevSeedState is the database state the seed-policy helpers need for one
+// torrent, read once per pass (status and processed path from one row, the
+// metadata lazily and at most once) instead of once per helper.
+type tevSeedState struct {
+	status     *string
+	processed  *string
+	meta       *models.TorrentMeta
+	metaErr    error
+	metaLoaded bool
+}
+
+func tevLoadSeedState(db *Database, hash string) *tevSeedState {
+	state := &tevSeedState{}
+	if db != nil {
+		state.status, state.processed, _ = db.TorrentStatusProcessed(hash)
+	}
+	return state
+}
+
+// metadata reads the torrent metadata at most once per state.
+func (s *tevSeedState) metadata(db *Database, hash string) (*models.TorrentMeta, error) {
+	if !s.metaLoaded {
+		s.metaLoaded = true
+		if db != nil {
+			s.meta, s.metaErr = db.TorrentMeta(hash)
+		}
+	}
+	return s.meta, s.metaErr
+}
+
+func (s *tevSeedState) completed() bool {
+	return s.status != nil && *s.status == "completed"
+}
+
+func (s *tevSeedState) processedPath() string {
+	if s.processed == nil {
+		return ""
+	}
+	return *s.processed
+}
+
+// tevSeedVerdict is one hash's cached seed-policy verdicts.
+type tevSeedVerdict struct {
+	status      string
+	processed   string
+	savePath    string
+	processedFP string
+	progress    float64 // tevProgressUnknown when the writer did not know it
+	metaPack    int8    // release IsPack flag the archived-pack verdict was computed with
+	metaPackSet bool
+
+	disposable      bool
+	disposableSet   bool
+	archivedPack    bool
+	archivedPackSet bool
+
+	until time.Time
+}
+
+// tevSeedSignature is what a cached verdict is keyed by. The disposable
+// verdict also depends on the processed file still existing (its fingerprint
+// covers existence, size and mtime), and the archived-pack verdict on the
+// release's pack flag; both computations ignore progress, so an unknown
+// progress on either side is compatible rather than a miss.
+type tevSeedSignature struct {
+	status      string
+	processed   string
+	savePath    string
+	processedFP string
+	progress    float64
+	metaPack    int8
+	metaPackSet bool
+}
+
+func tevProcessedFingerprint(processed string) string {
+	if strings.TrimSpace(processed) == "" {
+		return ""
+	}
+	info, err := os.Stat(processed)
+	if err != nil {
+		return "missing"
+	}
+	return strconv.FormatInt(info.Size(), 10) + ":" + strconv.FormatInt(info.ModTime().UnixNano(), 10) + ":" + strconv.FormatBool(info.IsDir())
+}
+
+func (v tevSeedVerdict) matchesBase(sig tevSeedSignature) bool {
+	return v.status == sig.status && v.processed == sig.processed && v.savePath == sig.savePath && v.processedFP == sig.processedFP
+}
+
+func tevSeedProgressCompatible(stored, wanted float64) bool {
+	return stored == wanted || stored == tevProgressUnknown || wanted == tevProgressUnknown
+}
+
+// tevSeedVerdictsCache memoises the disposable verdicts above, keyed by hash
+// and guarded by their signature. It is process-wide like seedIdle: the
+// verdicts are a pure function of (database row, paths, filesystem), and the
+// signature plus TTL bound any staleness.
+var tevSeedVerdictsCache = struct {
+	sync.Mutex
+	entries map[string]tevSeedVerdict
+}{entries: map[string]tevSeedVerdict{}}
+
+const tevSeedVerdictMaxEntries = 4096
+
+func tevSeedVerdictLookup(hash string, sig tevSeedSignature) (tevSeedVerdict, bool) {
+	tevSeedVerdictsCache.Lock()
+	defer tevSeedVerdictsCache.Unlock()
+	entry, ok := tevSeedVerdictsCache.entries[strings.ToLower(hash)]
+	if !ok || !entry.matchesBase(sig) || !tevSeedProgressCompatible(entry.progress, sig.progress) {
+		return tevSeedVerdict{}, false
+	}
+	if sig.metaPackSet && (!entry.metaPackSet || entry.metaPack != sig.metaPack) {
+		return tevSeedVerdict{}, false
+	}
+	if time.Now().After(entry.until) {
+		return tevSeedVerdict{}, false
+	}
+	return entry, true
+}
+
+func tevSeedVerdictStore(hash string, sig tevSeedSignature, update func(*tevSeedVerdict)) {
+	tevSeedVerdictsCache.Lock()
+	defer tevSeedVerdictsCache.Unlock()
+	key := strings.ToLower(hash)
+	entry, ok := tevSeedVerdictsCache.entries[key]
+	if !ok || !entry.matchesBase(sig) {
+		entry = tevSeedVerdict{status: sig.status, processed: sig.processed, savePath: sig.savePath, processedFP: sig.processedFP, progress: sig.progress}
+	} else if sig.progress != tevProgressUnknown {
+		entry.progress = sig.progress
+	}
+	if sig.metaPackSet {
+		entry.metaPack = sig.metaPack
+		entry.metaPackSet = true
+	}
+	update(&entry)
+	entry.until = time.Now().Add(tevSeedVerdictTTL)
+	tevSeedVerdictsCache.entries[key] = entry
+	if len(tevSeedVerdictsCache.entries) > tevSeedVerdictMaxEntries {
+		now := time.Now()
+		for k, candidate := range tevSeedVerdictsCache.entries {
+			if now.After(candidate.until) {
+				delete(tevSeedVerdictsCache.entries, k)
+			}
+		}
+		if len(tevSeedVerdictsCache.entries) > tevSeedVerdictMaxEntries {
+			clear(tevSeedVerdictsCache.entries)
+		}
+	}
+}
+
+// tevArchivedPackDisposableWithState is the state-threaded form of
+// tevArchivedPackSourceDisposable.
+func tevArchivedPackDisposableWithState(db *Database, hash, savePath string, state *tevSeedState, progress float64) bool {
+	status := ""
+	if state != nil {
+		status = state.statusValue()
+	}
+	processed := ""
+	if state != nil {
+		processed = state.processedPath()
+	}
+	// The verdict depends on the release being a pack: load that one flag
+	// (once per pass, through the threaded state) so a metadata change
+	// cannot keep serving the old verdict.
+	sig := tevSeedSignature{status: status, processed: processed, savePath: savePath, processedFP: tevProcessedFingerprint(processed), progress: progress}
+	if state != nil {
+		if meta, _ := state.metadata(db, hash); meta != nil {
+			sig.metaPackSet = true
+			if meta.Release.IsPack {
+				sig.metaPack = 1
+			}
+		}
+	}
+	if entry, ok := tevSeedVerdictLookup(hash, sig); ok && entry.archivedPackSet {
+		return entry.archivedPack
+	}
+	verdict := tevComputeArchivedPackDisposable(db, hash, savePath, state)
+	tevSeedVerdictStore(hash, sig, func(entry *tevSeedVerdict) {
+		entry.archivedPack = verdict
+		entry.archivedPackSet = true
+	})
+	return verdict
+}
+
+func tevComputeArchivedPackDisposable(db *Database, hash, savePath string, state *tevSeedState) bool {
+	if state == nil || !state.completed() {
+		return false
+	}
+	processed := state.processedPath()
+	if strings.TrimSpace(processed) == "" {
+		return false
+	}
+	if meta, _ := state.metadata(db, hash); meta == nil || !meta.Release.IsPack {
+		return false
+	}
+	return !pathStartsWith(processed, savePath)
+}
+
+func (s *tevSeedState) statusValue() string {
+	if s.status == nil {
+		return ""
+	}
+	return *s.status
+}
+
 // tev_archivedPackSourceDisposable implements `archived_pack_source_disposable`.
 func tevArchivedPackSourceDisposable(db *Database, hash, savePath string) bool {
-	// Status and archived path come from one row; the metadata (a JSON
-	// decode) is read only for a completed, archived torrent.
-	status, processed, _ := db.TorrentStatusProcessed(hash)
-	if status == nil || *status != "completed" {
-		return false
-	}
-	if processed == nil || strings.TrimSpace(*processed) == "" {
-		return false
-	}
-	if meta, _ := db.TorrentMeta(hash); meta == nil || !meta.Release.IsPack {
-		return false
-	}
-	return !pathStartsWith(*processed, savePath)
+	state := tevLoadSeedState(db, hash)
+	return tevArchivedPackDisposableWithState(db, hash, savePath, state, tevProgressUnknown)
 }
 
 // tevIsComicTorrent reports whether the torrent is tagged as a comic.
@@ -1562,6 +1804,13 @@ func tevTorrentInTempOrRamdisk(cfg *Config, db *Database, hash, savePath string)
 // has already left any temporary or RAM-disk staging folder. Removing it at
 // seed end must drop only the session entry and keep its files intact.
 func tevCompletedSourceKeptInPlace(cfg *Config, db *Database, torrent models.TorrentView) bool {
+	return tevCompletedSourceKeptInPlaceWithState(cfg, db, torrent, tevLoadSeedState(db, torrent.Hash))
+}
+
+// tevCompletedSourceKeptInPlaceWithState is tevCompletedSourceKeptInPlace
+// with the per-torrent state already read: the status and metadata queries
+// that used to run here (up to three per call) reuse the threaded values.
+func tevCompletedSourceKeptInPlaceWithState(cfg *Config, db *Database, torrent models.TorrentView, state *tevSeedState) bool {
 	if cfg == nil || db == nil {
 		return false
 	}
@@ -1573,17 +1822,15 @@ func tevCompletedSourceKeptInPlace(cfg *Config, db *Database, torrent models.Tor
 		if payloadComplete {
 			return true
 		}
-		status, _ := db.TorrentStatus(torrent.Hash)
-		return status != nil && *status == "completed"
+		return state != nil && state.completed()
 	}
 	if tevStaysInTransfer(db, torrent.Hash) {
 		if payloadComplete {
 			return true
 		}
-		status, _ := db.TorrentStatus(torrent.Hash)
-		return status != nil && *status == "completed"
+		return state != nil && state.completed()
 	}
-	meta, err := db.TorrentMeta(torrent.Hash)
+	meta, err := state.metadata(db, torrent.Hash)
 	if err != nil {
 		return false
 	}
@@ -1591,11 +1838,9 @@ func tevCompletedSourceKeptInPlace(cfg *Config, db *Database, torrent models.Tor
 		if _, hasDest := ConfiguredDestinationFor(&meta.Release, cfg); hasDest {
 			return false
 		}
-		status, _ := db.TorrentStatus(torrent.Hash)
-		return status != nil && *status == "completed"
+		return state != nil && state.completed()
 	}
-	status, _ := db.TorrentStatus(torrent.Hash)
-	return status != nil && *status == "completed"
+	return state != nil && state.completed()
 }
 
 // tevRemoveInPlaceSeededTorrent removes a seeded torrent whose files stay in
@@ -1622,11 +1867,41 @@ func tevRemoveInPlaceSeededTorrent(cfg *Config, torrents TorrentSession, db *Dat
 
 // tev_completedSourceDisposable implements `completed_source_disposable`.
 func tevCompletedSourceDisposable(db *Database, hash, savePath string) bool {
-	status, processed, _ := db.TorrentStatusProcessed(hash)
-	if processed == nil || strings.TrimSpace(*processed) == "" {
+	state := tevLoadSeedState(db, hash)
+	return tevCompletedDisposableWithState(db, hash, savePath, state, tevProgressUnknown)
+}
+
+// tevCompletedDisposableWithState is the state-threaded form of
+// tevCompletedSourceDisposable: it reuses the status/processed pair the
+// caller already read and, on a signature hit, skips the canonicalisation
+// and Stat of the processed path entirely.
+func tevCompletedDisposableWithState(db *Database, hash, savePath string, state *tevSeedState, progress float64) bool {
+	status := ""
+	processed := ""
+	if state != nil {
+		status = state.statusValue()
+		processed = state.processedPath()
+	}
+	sig := tevSeedSignature{status: status, processed: processed, savePath: savePath, processedFP: tevProcessedFingerprint(processed), progress: progress}
+	if entry, ok := tevSeedVerdictLookup(hash, sig); ok && entry.disposableSet {
+		return entry.disposable
+	}
+	verdict := tevComputeCompletedDisposable(savePath, state)
+	tevSeedVerdictStore(hash, sig, func(entry *tevSeedVerdict) {
+		entry.disposable = verdict
+		entry.disposableSet = true
+	})
+	return verdict
+}
+
+func tevComputeCompletedDisposable(savePath string, state *tevSeedState) bool {
+	if state == nil {
 		return false
 	}
-	processedPath := *processed
+	processedPath := state.processedPath()
+	if strings.TrimSpace(processedPath) == "" {
+		return false
+	}
 	outside := false
 	if processedRoot, err := canonicalizePath(processedPath); err == nil {
 		if saveRoot, err := canonicalizePath(savePath); err == nil {
@@ -1634,7 +1909,7 @@ func tevCompletedSourceDisposable(db *Database, hash, savePath string) bool {
 		}
 	}
 	_, statErr := os.Stat(processedPath)
-	return statErr == nil && outside && status != nil && *status == "completed"
+	return statErr == nil && outside && state.completed()
 }
 
 // ---------------------------------------------------------------------------
@@ -1651,8 +1926,9 @@ func RemoveSeededCompleted(cfg *Config, torrents TorrentSession, db *Database, p
 		return
 	}
 	ClearCompletedHTTPDownloads()
-	policy := newSeedPolicy(cfg, db)
-	for _, torrent := range torrents.List() {
+	list := torrents.List()
+	policy := newSeedPolicyFor(cfg, db, seedPolicyHashes(list))
+	for _, torrent := range list {
 		tevRemoveIfSeeded(cfg, torrents, db, policy, postSeedMoves, torrent)
 	}
 }
@@ -1694,9 +1970,12 @@ func tevRemoveIfSeeded(cfg *Config, torrents TorrentSession, db *Database, polic
 	// that was relocated mid-download can briefly report "finished" while
 	// its file is still incomplete. Also recognize torrents already completed
 	// and archived in the database whose download files were moved to NAS.
-	status, processed, _ := db.TorrentStatusProcessed(torrent.Hash)
+	// One read of status+processed feeds every verdict below (the helpers
+	// used to re-read both, plus the metadata, up to three times per pass).
+	seedState := tevLoadSeedState(db, torrent.Hash)
+	processed := seedState.processed
 	isArchived := processed != nil && strings.TrimSpace(*processed) != ""
-	isCompletedDB := status != nil && *status == "completed"
+	isCompletedDB := seedState.completed()
 	completed := (torrent.Progress >= 99.99 && torrent.TotalSize > 0 && torrent.TotalDone >= torrent.TotalSize) || isArchived || isCompletedDB
 	if !completed {
 		return
@@ -1704,8 +1983,8 @@ func tevRemoveIfSeeded(cfg *Config, torrents TorrentSession, db *Database, polic
 	if !ratioReached && !timeReached && !isArchived {
 		return
 	}
-	archivedPack := tevArchivedPackSourceDisposable(db, torrent.Hash, torrent.SavePath)
-	archivedCopy := tevCompletedSourceDisposable(db, torrent.Hash, torrent.SavePath)
+	archivedPack := tevArchivedPackDisposableWithState(db, torrent.Hash, torrent.SavePath, seedState, torrent.Progress)
+	archivedCopy := tevCompletedDisposableWithState(db, torrent.Hash, torrent.SavePath, seedState, torrent.Progress)
 	source := CompletionPath(&models.TorrentEvent{
 		Kind:     "torrent_finished",
 		Hash:     torrent.Hash,
@@ -1718,7 +1997,7 @@ func tevRemoveIfSeeded(cfg *Config, torrents TorrentSession, db *Database, polic
 	}
 	archiveFolder := archivedPack || (archivedCopy && sourceIsFolder)
 	if !archivedCopy {
-		if tevCompletedSourceKeptInPlace(cfg, db, torrent) {
+		if tevCompletedSourceKeptInPlaceWithState(cfg, db, torrent, seedState) {
 			tevRemoveInPlaceSeededTorrent(cfg, torrents, db, torrent, "seed limit reached")
 		}
 		return
@@ -1854,9 +2133,19 @@ func tevPostSeedRelocate(cfg *Config, torrents TorrentSession, db *Database, tor
 		return false
 	}
 	if err := ValidateDestinationFrom(current, destination); err != nil {
-		logging.Warn("post-seeding relocation refused",
+		// Schedule a backoff retry instead of probing again on the next tick:
+		// a hung destination would otherwise spawn a blocked probe goroutine
+		// every 750 ms. The retry entry makes the top of this function wait,
+		// and RetryStorageMoves re-validates only when the backoff expires.
+		// This warning is logged once, when the retry is first scheduled.
+		logging.Warn("post-seeding relocation refused; it will be retried",
 			"hash", torrent.Hash, "name", torrent.Name, "error", err.Error())
-		return false
+		tevScheduleStorageMoveRetry(storageMoveRetries, torrent.Hash, destination, true, time.Now())
+		if entry, ok := storageMoveRetries[strings.ToLower(torrent.Hash)]; ok {
+			entry.seedEnded = tevTakeSeedEnded(seedReason)
+			storageMoveRetries[strings.ToLower(torrent.Hash)] = entry
+		}
+		return true
 	}
 	tevClearEmptyDestination(destination, torrent.Name)
 	if associated, err := tevAssociateExistingPostSeedStorage(torrents, db, torrent, destination); associated || err != nil {
@@ -2431,21 +2720,31 @@ func ReconcileRamdisk(cfg *Config, torrents TorrentSession, attempts map[string]
 
 // EnforceSeedPolicy implements `enforce_seed_policy`.
 func EnforceSeedPolicy(cfg *Config, torrents TorrentSession, db *Database, postSeedMoves map[string]struct{}, retries map[string]StorageMoveRetry, seedCopyWarnings map[string]time.Time) {
-	policy := newSeedPolicy(cfg, db)
 	now := time.Now()
 	defer seedIdle.sweep()
-	tevResumeInfiniteSeeds(torrents, policy)
 	list := torrents.List()
+	policy := newSeedPolicyFor(cfg, db, seedPolicyHashes(list))
+	tevResumeInfiniteSeeds(torrents, policy, list)
 	defer tevSweepSeedCopyWarnings(seedCopyWarnings, list)
 	for _, torrent := range list {
 		tevApplySeedLimit(cfg, torrents, db, policy, now, postSeedMoves, retries, seedCopyWarnings, torrent)
 	}
 }
 
+// seedPolicyHashes collects the session hashes a seed-policy pass works on,
+// for the targeted TorrentOriginsFor lookup.
+func seedPolicyHashes(list []models.TorrentView) []string {
+	hashes := make([]string, 0, len(list))
+	for _, torrent := range list {
+		hashes = append(hashes, torrent.Hash)
+	}
+	return hashes
+}
+
 // tevResumeInfiniteSeeds resumes the torrents an infinite-seed override wants
 // seeding that a previous seed limit left paused after completion.
-func tevResumeInfiniteSeeds(torrents TorrentSession, policy *seedPolicy) {
-	for _, torrent := range torrents.List() {
+func tevResumeInfiniteSeeds(torrents TorrentSession, policy *seedPolicy, list []models.TorrentView) {
+	for _, torrent := range list {
 		if !tevNeedsInfiniteSeedResume(policy, &torrent) {
 			continue
 		}
@@ -2506,8 +2805,11 @@ func tevApplySeedLimit(cfg *Config, torrents TorrentSession, db *Database, polic
 		logging.Info(fmt.Sprintf("⏸️ %s", seedFinishedLead(torrent.Name, &seedReason)), "hash", torrent.Hash)
 	}
 	if cfg.Transfer.AutoRemoveCompleted {
-		if !tevCompletedSourceDisposable(db, torrent.Hash, torrent.SavePath) {
-			if tevCompletedSourceKeptInPlace(cfg, db, torrent) {
+		// One state read feeds the disposable verdict and the kept-in-place
+		// check (each used to re-read status/processed/metadata here).
+		seedState := tevLoadSeedState(db, torrent.Hash)
+		if !tevCompletedDisposableWithState(db, torrent.Hash, torrent.SavePath, seedState, torrent.Progress) {
+			if tevCompletedSourceKeptInPlaceWithState(cfg, db, torrent, seedState) {
 				tevRemoveInPlaceSeededTorrent(cfg, torrents, db, torrent, "seed limit reached")
 				return
 			}
@@ -2596,7 +2898,24 @@ func tevArchiveAfterSeed(cfg *Config, torrents TorrentSession, db *Database, pos
 	}
 	moved, moveErr := torrents.MoveStorage(torrent.Hash, dest)
 	if moveErr != nil || !moved {
-		return false
+		// Back off instead of retrying the move on every tick: schedule the
+		// shared storage-move retry (which also makes the checks above wait)
+		// and log the failure once, when the retry is first scheduled.
+		// Returning true means "handled, waiting for the retry", so the
+		// seed-limit caller does not fall through to removal.
+		tevScheduleStorageMoveRetry(retries, torrent.Hash, dest, true, time.Now())
+		if entry, ok := retries[strings.ToLower(torrent.Hash)]; ok {
+			entry.seedEnded = tevTakeSeedEnded(seedReason)
+			retries[strings.ToLower(torrent.Hash)] = entry
+		}
+		if moveErr != nil {
+			logging.Warn("post-seed archive move failed; it will be retried",
+				"hash", torrent.Hash, "name", torrent.Name, "error", moveErr.Error())
+		} else {
+			logging.Debug("post-seed archive move was not applied; it will be retried",
+				"hash", torrent.Hash, "name", torrent.Name)
+		}
+		return true
 	}
 	postSeedMoves[torrent.Hash] = struct{}{}
 	retries[strings.ToLower(torrent.Hash)] = StorageMoveRetry{
@@ -4235,7 +4554,32 @@ func tevRequestLibraryMove(cfg *Config, torrents TorrentSession, moveRequests ma
 	}
 	moveRequests[event.Hash] = struct{}{}
 	if err := ValidateDestinationFrom(current, destination); err != nil {
-		return false, err
+		// The destination may be unavailable for a while (a NAS that is down
+		// at completion time): leaving the request marker in place would make
+		// completion recovery skip this torrent for the life of the process.
+		// Clear it and schedule the same backoff retry as a failed engine
+		// move, so the move runs again once the destination answers. The
+		// error is absorbed here, exactly like the MoveStorage branch below:
+		// returning it would make dispatch treat a transient destination
+		// outage as a terminal completion failure and detach the torrent.
+		delete(moveRequests, event.Hash)
+		fallbackDestination := cfg.DownloadDir
+		if alternative, ok := DestinationFor(release, cfg); ok {
+			fallbackDestination = alternative
+		}
+		if SamePath(current, fallbackDestination) {
+			// The fallback is where the files already are: a scheduled
+			// retry would be deleted again by the SamePath check in
+			// RetryStorageMoves, and completion recovery would walk
+			// into this same branch on every cycle. That is a static
+			// misconfiguration, not a move to retry, so say it quietly.
+			logging.Debug(fmt.Sprintf("completed «%s» stays where it is: the fallback folder is its current folder", event.Name),
+				"hash", event.Hash, "error", err)
+			return false, nil
+		}
+		tevScheduleStorageMoveRetry(retries, event.Hash, fallbackDestination, false, time.Now())
+		logging.Warn(fmt.Sprintf("⚠️ Could not move the completed «%s»: it will be retried", event.Name), "hash", event.Hash, "error", err)
+		return false, nil
 	}
 	logging.Debug("📁 MOVING TO NAS — completed download leaves the work folder",
 		"hash", event.Hash,

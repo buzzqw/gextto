@@ -1,6 +1,8 @@
 package gextto
 
 import (
+	"archive/tar"
+	"compress/gzip"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -350,19 +352,152 @@ func updateSha256File(path string) (string, error) {
 	return hex.EncodeToString(hasher.Sum(nil)), nil
 }
 
+// updateMaxExtractEntries bounds the number of entries a release archive may
+// carry; a payload has a handful of files plus the ui/lib trees.
+const updateMaxExtractEntries = 10000
+
+// updateExtract extracts a release archive in Go, mirroring the daemon's
+// extractBinary: the updater runs as root, so no entry is trusted. Only the
+// expected payload files and the ui/lib trees are written, as regular files
+// with fixed modes (never the modes or owners stored in the archive), no
+// entry may be absolute or walk out of the destination, symlinks and other
+// special entries are refused, sizes are capped, and every copied size is
+// verified against its header. The archive may be flat (the current layout)
+// or wrapped in a single top-level folder. The checksum that accompanies the
+// archive is verified by the caller before this runs.
 func updateExtract(archive, destination string) error {
-	// --no-same-owner: the archive is checksum-verified, but the updater runs as
-	// root and must never hand files the numeric owner stored at build time.
-	cmd := exec.Command("tar", "--no-same-owner", "-xzf", archive, "-C", destination)
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
-	if err := cmd.Run(); err != nil {
-		if errors.Is(err, exec.ErrNotFound) {
-			return fmt.Errorf("cannot run tar (is it installed?): %w", err)
+	file, err := os.Open(archive)
+	if err != nil {
+		return fmt.Errorf("cannot read %s: %w", archive, err)
+	}
+	defer file.Close()
+	gz, err := gzip.NewReader(file)
+	if err != nil {
+		return fmt.Errorf("the archive is not a readable gzip file: %w", err)
+	}
+	defer gz.Close()
+	root, err := os.OpenRoot(destination)
+	if err != nil {
+		return fmt.Errorf("cannot open the extraction folder: %w", err)
+	}
+	defer root.Close()
+
+	payloadFiles := map[string]bool{}
+	for _, name := range updatePayloadFiles {
+		payloadFiles[name] = true
+	}
+	payloadDirs := map[string]bool{}
+	for _, name := range updatePayloadDirs {
+		payloadDirs[name] = true
+	}
+
+	reader := tar.NewReader(gz)
+	wrapper := ""
+	var total int64
+	for entries := 0; ; entries++ {
+		if entries > updateMaxExtractEntries {
+			return errors.New("the release archive has too many entries")
 		}
-		return fmt.Errorf("tar failed to extract %s", archive)
+		header, err := reader.Next()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return fmt.Errorf("the archive is not readable: %w", err)
+		}
+		name := strings.TrimPrefix(header.Name, "./")
+		cleaned := path.Clean(name)
+		if cleaned == "." {
+			continue // the archive root entry itself
+		}
+		if cleaned == "" || path.IsAbs(cleaned) || cleaned == ".." || strings.HasPrefix(cleaned, "../") {
+			return fmt.Errorf("the release archive holds an unsafe entry %q", header.Name)
+		}
+		effective := cleaned
+		parts := strings.Split(cleaned, "/")
+		if len(parts) > 1 && !payloadDirs[parts[0]] {
+			if wrapper == "" {
+				wrapper = parts[0]
+			} else if wrapper != parts[0] {
+				return fmt.Errorf("the release archive holds entries outside its top-level folder: %q", header.Name)
+			}
+			effective = strings.Join(parts[1:], "/")
+			if effective == "" || effective == "." {
+				continue
+			}
+		} else if len(parts) == 1 && header.Typeflag == tar.TypeDir && !payloadDirs[parts[0]] {
+			// The wrapper folder's own entry.
+			if wrapper == "" {
+				wrapper = parts[0]
+			} else if wrapper != parts[0] {
+				return fmt.Errorf("the release archive holds more than one top-level folder: %q", header.Name)
+			}
+			continue
+		}
+		top := strings.SplitN(effective, "/", 2)[0]
+		isPayloadFile := payloadFiles[top] && !strings.Contains(effective, "/")
+		if !isPayloadFile && !payloadDirs[top] {
+			return fmt.Errorf("the release archive holds an unexpected entry %q", header.Name)
+		}
+		localPath := filepath.FromSlash(effective)
+		if header.Typeflag == tar.TypeDir {
+			if err := root.MkdirAll(localPath, 0o755); err != nil {
+				return fmt.Errorf("cannot create a folder from the archive: %w", err)
+			}
+			continue
+		}
+		if header.Typeflag != tar.TypeReg && header.Typeflag != tar.TypeRegA {
+			return fmt.Errorf("the release archive holds a non-regular entry %q", header.Name)
+		}
+		if header.Size < 0 || header.Size > maxUpdateBytes {
+			return fmt.Errorf("the release archive holds an oversized entry %q", header.Name)
+		}
+		total += header.Size
+		if total > maxUpdateBytes {
+			return errors.New("the release archive extracts to more than the size limit")
+		}
+		if dir := path.Dir(effective); dir != "." {
+			if err := root.MkdirAll(filepath.FromSlash(dir), 0o755); err != nil {
+				return fmt.Errorf("cannot create a folder from the archive: %w", err)
+			}
+		}
+		mode := updateExtractMode(top)
+		out, err := root.OpenFile(localPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, mode)
+		if err != nil {
+			return fmt.Errorf("cannot write %s from the archive: %w", effective, err)
+		}
+		written, copyErr := io.Copy(out, io.LimitReader(reader, header.Size))
+		if copyErr == nil && written != header.Size {
+			copyErr = fmt.Errorf("the entry %q is truncated: %d of %d bytes", header.Name, written, header.Size)
+		}
+		if copyErr == nil {
+			copyErr = out.Sync()
+		}
+		closeErr := out.Close()
+		if copyErr != nil {
+			_ = root.Remove(localPath)
+			return copyErr
+		}
+		if closeErr != nil {
+			return fmt.Errorf("cannot write %s from the archive: %w", effective, closeErr)
+		}
+		if err := os.Chmod(filepath.Join(destination, localPath), mode); err != nil {
+			return fmt.Errorf("cannot set the mode of %s: %w", effective, err)
+		}
 	}
 	return nil
+}
+
+// updateExtractMode is the fixed mode of an extracted payload file: the
+// binaries and scripts are executable, everything else is a plain data file.
+// Modes stored in the archive are never honoured.
+func updateExtractMode(name string) os.FileMode {
+	switch name {
+	case constants.AppName, "gx-torrent", "run.sh", "install-service.sh", "uninstall-service.sh":
+		return 0o755
+	default:
+		return 0o644
+	}
 }
 
 // updateFindReleaseRoot finds the directory that contains the `gexttod` executable.

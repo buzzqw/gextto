@@ -100,6 +100,14 @@ type Config struct {
 	// 10 MiB .torrent can describe at most ~524k SHA-1 pieces). The old 64 Ki
 	// default refused genuine packs with "too many pieces".
 	MaxPieces uint32 `yaml:"max-pieces"`
+	// Maximum allowed number of files in a torrent, the same guard for the
+	// file list as MaxPieces is for the piece list: a 10 MiB info dict can
+	// declare hundreds of thousands of tiny files, and allocating them all
+	// (open files, allocator entries, duplicate-name scans) exhausts the
+	// host. A non-zero value is plumbed into the metainfo parser (Limits),
+	// so it is the effective ceiling above and below the parser default;
+	// zero leaves that default (100000 files) in force.
+	MaxFiles uint32 `yaml:"max-files"`
 	// Time to wait when resolving host names for trackers and peers.
 	DNSResolveTimeout time.Duration `yaml:"dns-resolve-timeout"`
 	// CookieJar, when set, supplies the cookies for the .torrent/metadata
@@ -376,6 +384,7 @@ var DefaultConfig = Config{
 	MaxMetadataSize:                        30 << 20,
 	MaxTorrentSize:                         10 << 20,
 	MaxPieces:                              2 << 20,
+	MaxFiles:                               100000,
 	DNSResolveTimeout:                      5 * time.Second,
 	ResumeOnStartup:                        true,
 	HealthCheckInterval:                    10 * time.Second,

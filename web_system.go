@@ -393,6 +393,70 @@ func LastCycle(w http.ResponseWriter, r *http.Request, s *AppState) {
 	jsonResponse(w, map[string]any{"ok": true, "cycle": s.last_cycle.Snapshot()})
 }
 
+// torrentSaveRoots are the folders a manually added torrent may be pointed
+// at: the download and temp folders, the archive root, the RAM disk, the
+// copy folder, the series archive folders and the tag-rule destinations —
+// every folder Gextto itself writes to. A save_path chosen freely by a
+// request is refused, so an added torrent cannot be aimed at an arbitrary
+// folder of the machine. The TUI and the handler scripts pass no save_path
+// and keep the default; the manual-add form passes one of these folders or
+// a subfolder of one.
+func torrentSaveRoots(cfg *Config) []string {
+	if cfg == nil {
+		return nil
+	}
+	var roots []string
+	add := func(path string) {
+		if strings.TrimSpace(path) != "" {
+			roots = append(roots, path)
+		}
+	}
+	add(cfg.DownloadDir)
+	if cfg.DownloadTempDir != nil {
+		add(*cfg.DownloadTempDir)
+	}
+	if cfg.ArchiveRoot != nil {
+		add(*cfg.ArchiveRoot)
+	}
+	if ramdisk := cfg.RamdiskDir(); ramdisk != nil {
+		add(*ramdisk)
+	}
+	add(cfg.Settings[settingTorrentCopyDir])
+	for _, series := range cfg.Series {
+		add(series.ArchivePath)
+	}
+	if raw := strings.TrimSpace(cfg.Settings["tag_dir_rules"]); raw != "" {
+		var rules []TagDirRule
+		if json.Unmarshal([]byte(raw), &rules) == nil {
+			for _, rule := range rules {
+				add(rule.FinalDir)
+				add(rule.TempDir)
+			}
+		}
+	}
+	return roots
+}
+
+// torrentSavePathAllowed reports whether path is empty (the default folder
+// applies) or lies inside a configured download destination, with symlinks
+// resolved on the nearest existing ancestor.
+func torrentSavePathAllowed(cfg *Config, path string) bool {
+	path = strings.TrimSpace(path)
+	if path == "" {
+		return true
+	}
+	cleaned := filepath.Clean(path)
+	if !filepath.IsAbs(cleaned) || cleaned == string(filepath.Separator) {
+		return false
+	}
+	for _, root := range torrentSaveRoots(cfg) {
+		if pathWithinResolved(cleaned, root) {
+			return true
+		}
+	}
+	return false
+}
+
 // SendMagnet adds a magnet link, or a remote http(s) .torrent, to the active
 // engine.
 func SendMagnet(w http.ResponseWriter, r *http.Request, s *AppState) {
@@ -406,6 +470,10 @@ func SendMagnet(w http.ResponseWriter, r *http.Request, s *AppState) {
 		return
 	}
 	cfg := latestConfig(s)
+	if input.SavePath != nil && !torrentSavePathAllowed(cfg, *input.SavePath) {
+		jsonError(w, http.StatusBadRequest, "save_path must be inside a configured download folder")
+		return
+	}
 	startPaused := input.StartPaused
 	noRename := input.NoRename
 	preallocate := cfg.TorrentPreallocate()
@@ -455,7 +523,16 @@ func SendMagnet(w http.ResponseWriter, r *http.Request, s *AppState) {
 		jsonError(w, http.StatusConflict, "dry-run does not download torrent files")
 		return
 	}
-	response, err := HTTPGet(r.Context(), target, nil)
+	// The URL was pasted or shared, but its target is chosen by a remote
+	// server: fetch it like a feed link (public dial guard unless the host
+	// is a configured feed/indexer, safeRedirect), not with the plain client.
+	fetchClient := &http.Client{Timeout: 90 * time.Second, Transport: torrentFetchTransport(cfg, target), CheckRedirect: safeRedirect}
+	fetchRequest, err := http.NewRequestWithContext(r.Context(), http.MethodGet, target, nil)
+	if err != nil {
+		jsonError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	response, err := fetchClient.Do(fetchRequest)
 	if err != nil {
 		jsonError(w, http.StatusBadGateway, err.Error())
 		return
@@ -631,6 +708,10 @@ func UploadTorrent(w http.ResponseWriter, r *http.Request, s *AppState) {
 	}
 	if cfg.DryRun {
 		jsonStatus(w, http.StatusConflict, map[string]any{"ok": false, "error": "dry-run does not add torrents"})
+		return
+	}
+	if requested := strings.TrimSpace(r.URL.Query().Get("save_path")); requested != "" && !torrentSavePathAllowed(cfg, requested) {
+		jsonStatus(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "save_path must be inside a configured download folder"})
 		return
 	}
 	body, err := io.ReadAll(r.Body)

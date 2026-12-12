@@ -228,6 +228,7 @@ const (
 	settingAuthUsername                      = "auth_username"
 	settingAuthPassword                      = "auth_password"
 	settingAuthApiKey                        = "auth_api_key"
+	settingAllowedHosts                      = "allowed_hosts"
 	settingGxtorrentToken                    = "gxtorrent_token"
 	settingTmdbApiKey                        = "tmdb_api_key"
 	settingTvdbApiKey                        = "tvdb_api_key"
@@ -489,6 +490,7 @@ var settingKeyNames = []string{
 	"auth_username",
 	"auth_password",
 	"auth_api_key",
+	"allowed_hosts",
 	"gxtorrent_token",
 	"tmdb_api_key",
 	"tvdb_api_key",

@@ -19,28 +19,46 @@ import (
 )
 
 // payload is a torrent's data under its save path: root, or files when the
-// torrent has no folder of its own.
+// torrent has no folder of its own. allFiles lists every torrent-relative
+// file known from the metadata, also for a root payload: completeness checks
+// use it, so a folder that merely exists (an empty folder somebody else made)
+// is not mistaken for the moved data.
 type payload struct {
-	root  string
-	files []string
+	root     string
+	files    []string
+	allFiles []string
 }
 
 // payloadOf returns the torrent's payload. name is the fallback root while the
 // metadata is unknown.
 func payloadOf(t *torrent.Torrent, meta *torrentMeta, name string) payload {
-	if meta != nil && meta.ContentLayout == torrent.ContentLayoutNoSubfolder {
-		if files, err := t.Files(); err == nil && len(files) > 1 {
-			paths := make([]string, 0, len(files))
+	var paths []string
+	if t != nil {
+		if files, err := t.Files(); err == nil {
+			paths = make([]string, 0, len(files))
 			for _, f := range files {
 				paths = append(paths, f.Path())
 			}
-			return payload{files: paths}
 		}
 	}
-	if root := t.ContentRoot(); root != "" {
-		return payload{root: root}
+	if meta != nil && meta.ContentLayout == torrent.ContentLayoutNoSubfolder && len(paths) > 1 {
+		return payload{files: paths, allFiles: paths}
 	}
-	return payload{root: name}
+	if t != nil {
+		if root := t.ContentRoot(); root != "" {
+			return payload{root: root, allFiles: paths}
+		}
+	}
+	return payload{root: name, allFiles: paths}
+}
+
+// knownFiles is every torrent-relative file the payload knows about: the
+// loose files themselves, or every file known from the metadata.
+func (p payload) knownFiles() []string {
+	if p.files != nil {
+		return p.files
+	}
+	return p.allFiles
 }
 
 // contentPath is where the torrent's content is: the root under the save path,
@@ -85,6 +103,311 @@ func (p payload) delete(savePath string, guard func(string) error) error {
 	}
 	pruneEmptyDirs(savePath, p.files)
 	return nil
+}
+
+// completeAt reports that the whole payload is present under base. When the
+// torrent's files are known, every one of them must be there: the mere
+// existence of the root (a folder somebody else made, empty) is not the moved
+// data. Only while the metadata is unknown does the root's existence stand in.
+func (p payload) completeAt(base string) bool {
+	if rels := p.knownFiles(); len(rels) > 0 {
+		for _, rel := range rels {
+			target, err := payloadFilePath(base, rel)
+			if err != nil {
+				return false
+			}
+			if _, err := os.Lstat(target); err != nil {
+				return false
+			}
+		}
+		return true
+	}
+	if p.files != nil {
+		return false
+	}
+	if p.root == "" {
+		return false
+	}
+	_, err := os.Lstat(filepath.Join(base, p.root))
+	return err == nil
+}
+
+// destinationConflict refuses a move (before anything is stopped, persisted
+// or moved) when the destination already holds some of the payload this move
+// would put there. It is the existence test payload.move applies file by
+// file, run up front: a destination that already contains the data must never
+// be recorded as the intent of a move, or a crash in that window would adopt
+// whatever was already there as the moved payload.
+func (p payload) destinationConflict(savePath, dest string) error {
+	if p.files == nil {
+		source, err := payloadPath(savePath, p.root)
+		if err != nil {
+			return err
+		}
+		target, err := payloadPath(dest, p.root)
+		if err != nil {
+			return err
+		}
+		if filepath.Clean(source) == filepath.Clean(target) {
+			return nil
+		}
+		if _, err := os.Lstat(source); errors.Is(err, os.ErrNotExist) {
+			return nil // nothing downloaded yet: only the destination folder is prepared
+		}
+		if _, err := os.Lstat(target); err == nil {
+			return fmt.Errorf("destination already contains %q", p.root)
+		}
+		return nil
+	}
+	for _, rel := range p.files {
+		from, err := payloadFilePath(savePath, rel)
+		if err != nil {
+			return err
+		}
+		to, err := payloadFilePath(dest, rel)
+		if err != nil {
+			return err
+		}
+		if _, err := os.Lstat(from); errors.Is(err, os.ErrNotExist) {
+			continue // not downloaded yet
+		}
+		if _, err := os.Lstat(to); err == nil {
+			return fmt.Errorf("destination already contains %q", rel)
+		}
+	}
+	return nil
+}
+
+// rollbackPartial puts back, from dest to savePath, exactly the payload files
+// that are present at dest and absent at the source: the ones a crashed move
+// had already renamed (or copied) when it was interrupted. Files present in
+// both places are left alone (the source copy is the one the state points
+// at), and files that never reached dest stay where they are. It returns the
+// files put back and the ones that could not be put back.
+func (p payload) rollbackPartial(dest, savePath string) (moved, stuck []string) {
+	rels := p.knownFiles()
+	if len(rels) == 0 && p.files == nil && p.root != "" {
+		rels = []string{p.root}
+	}
+	for _, rel := range rels {
+		atDest, err := payloadFilePath(dest, rel)
+		if err != nil {
+			stuck = append(stuck, rel)
+			continue
+		}
+		atSource, err := payloadFilePath(savePath, rel)
+		if err != nil {
+			stuck = append(stuck, rel)
+			continue
+		}
+		if _, err := os.Lstat(atDest); err != nil {
+			continue // never reached the destination (or unreadable there)
+		}
+		if _, err := os.Lstat(atSource); err == nil {
+			continue // still at the source too: nothing to put back
+		}
+		if err := moveBackOne(atDest, atSource); err != nil {
+			stuck = append(stuck, rel)
+			continue
+		}
+		moved = append(moved, rel)
+	}
+	if len(rels) > 0 {
+		pruneEmptyDirs(dest, rels)
+	}
+	if p.files == nil && p.root != "" {
+		// A root folder left empty by the rollback is not the payload.
+		if target, err := payloadFilePath(dest, p.root); err == nil {
+			_ = os.Remove(target)
+		}
+	}
+	return moved, stuck
+}
+
+// moveBackOne moves one file (or folder) back: a rename on the same
+// filesystem, a copy through a temporary name across filesystems.
+func moveBackOne(from, to string) error {
+	if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil {
+		return err
+	}
+	err := renamePayloadFile(from, to)
+	if err == nil {
+		return nil
+	}
+	if !isCrossDevice(err) {
+		return err
+	}
+	if err := copyInto(from, to); err != nil {
+		return err
+	}
+	removeMovedSource(from)
+	return nil
+}
+
+// trashDirs are the folders holding this payload's trash names: the save
+// path for a root payload, each loose file's own folder otherwise. The
+// startup sweep uses them so it only ever looks where a deletion could have
+// left a trash name behind.
+func (p payload) trashDirs(savePath string) []string {
+	rels := p.knownFiles()
+	if len(rels) == 0 {
+		return []string{savePath}
+	}
+	seen := map[string]bool{}
+	var dirs []string
+	for _, rel := range rels {
+		target, err := payloadFilePath(savePath, rel)
+		if err != nil {
+			continue
+		}
+		if dir := filepath.Dir(target); !seen[dir] {
+			seen[dir] = true
+			dirs = append(dirs, dir)
+		}
+	}
+	if len(dirs) == 0 {
+		return []string{savePath}
+	}
+	return dirs
+}
+
+// sweepTrashDirs removes the ".gx-trash-" entries left behind in dirs (one
+// level: the entries themselves, never a descent into subfolders). A guard
+// may refuse a target; refused or unremovable entries are reported in the
+// log and left alone. It returns the entries that were removed.
+func sweepTrashDirs(dirs []string, guard func(string) error) (removed []string) {
+	seen := map[string]bool{}
+	for _, dir := range dirs {
+		if dir == "" || seen[dir] {
+			continue
+		}
+		seen[dir] = true
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			continue
+		}
+		for _, entry := range entries {
+			if !strings.Contains(entry.Name(), ".gx-trash-") {
+				continue
+			}
+			target := filepath.Join(dir, entry.Name())
+			if guard != nil {
+				if err := guard(target); err != nil {
+					logfWarn("an orphaned file left behind by an interrupted deletion was kept in %s, because touching it was refused: %v", target, err)
+					continue
+				}
+			}
+			if err := os.RemoveAll(target); err != nil && !errors.Is(err, os.ErrNotExist) {
+				logfError("an orphaned file left behind by an interrupted deletion could not be removed from %s: %v", target, err)
+				continue
+			}
+			removed = append(removed, target)
+		}
+	}
+	return removed
+}
+
+// destOverlapsPayload reports whether dest is inside the torrent's payload or
+// the payload is inside dest: moving there would put the data inside itself
+// (or the destination folder inside the source), and a copy across
+// filesystems would chase its own output until the paths stop fitting.
+func destOverlapsPayload(dest, savePath string, p payload) bool {
+	canonDest := canonicalMust(dest)
+	var targets []string
+	if p.files == nil {
+		if p.root != "" {
+			targets = append(targets, filepath.Join(savePath, p.root))
+		}
+	} else {
+		for _, rel := range p.files {
+			if target, err := payloadFilePath(savePath, rel); err == nil {
+				targets = append(targets, target)
+			}
+		}
+	}
+	for _, target := range targets {
+		canon := canonicalMust(target)
+		if pathWithin(canonDest, canon) || pathWithin(canon, canonDest) {
+			return true
+		}
+	}
+	return false
+}
+
+// guardTargets runs guard over every path delete would remove, so a removal
+// can refuse a protected target before anything is taken out of the session.
+func (p payload) guardTargets(savePath string, guard func(string) error) error {
+	if guard == nil {
+		return nil
+	}
+	if p.files == nil {
+		target, err := payloadPath(savePath, p.root)
+		if err != nil {
+			return err
+		}
+		return guard(target)
+	}
+	for _, rel := range p.files {
+		target, err := payloadFilePath(savePath, rel)
+		if err != nil {
+			return err
+		}
+		if err := guard(target); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// moveToTrash renames the payload to unique trash names next to where it
+// lives and returns those names. Renaming under the daemon lock is what
+// makes a deferred deletion safe: a torrent re-added for the same content
+// recreates its files at the original paths, and deleting the trash names
+// afterwards cannot touch the new torrent's data.
+func (p payload) moveToTrash(savePath string, guard func(string) error) ([]string, error) {
+	suffix, err := randomID()
+	if err != nil {
+		return nil, err
+	}
+	trashSuffix := ".gx-trash-" + suffix
+	var targets []string
+	if p.files == nil {
+		if p.root == "" {
+			return nil, nil
+		}
+		target, err := payloadPath(savePath, p.root)
+		if err != nil {
+			return nil, err
+		}
+		targets = append(targets, target)
+	} else {
+		for _, rel := range p.files {
+			target, err := payloadFilePath(savePath, rel)
+			if err != nil {
+				return nil, err
+			}
+			targets = append(targets, target)
+		}
+	}
+	var out []string
+	for _, src := range targets {
+		if _, err := os.Lstat(src); errors.Is(err, os.ErrNotExist) {
+			continue
+		} else if err != nil {
+			return out, err
+		}
+		if guard != nil {
+			if err := guard(src); err != nil {
+				return out, err
+			}
+		}
+		dst := src + trashSuffix
+		if err := os.Rename(src, dst); err != nil {
+			return out, err
+		}
+		out = append(out, dst)
+	}
+	return out, nil
 }
 
 // gone reports that none of the torrent's data is left in the save path.

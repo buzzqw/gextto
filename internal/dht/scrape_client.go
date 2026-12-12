@@ -34,11 +34,18 @@ func (d *DHT) Scrape(ih InfoHash, timeout time.Duration) (SwarmEstimate, error) 
 		timeout = 5 * time.Second
 	}
 	result := make(chan SwarmEstimate, 1)
+	// The timeout covers the submit too: waiting only on d.stop here left a
+	// caller hanging past its timeout whenever the run loop was busy.
+	submit := time.NewTimer(timeout)
 	select {
 	case d.scrapeRequest <- scrapeRequest{ih: ih, timeout: timeout, result: result}:
 	case <-d.stop:
+		submit.Stop()
 		return SwarmEstimate{}, errors.New("dht: stopped")
+	case <-submit.C:
+		return SwarmEstimate{}, errors.New("dht: scrape timeout")
 	}
+	submit.Stop()
 	select {
 	case est := <-result:
 		return est, est.Err

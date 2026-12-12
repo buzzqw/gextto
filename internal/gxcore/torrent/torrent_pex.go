@@ -25,6 +25,13 @@ func (t *torrent) pexDropPeer(addr *net.TCPAddr) {
 	}
 }
 
+// maxPEXCandidatesPerList caps how many gossiped addresses one ut_pex
+// message may hand the run loop, per family. A 256 KiB extension message can
+// carry over forty thousand addresses; absorbing them all costs a sort and
+// an eviction pass on the run loop per message, repeatable at will by the
+// sending peer. Real PEX batches carry dozens.
+const maxPEXCandidatesPerList = 512
+
 // pexCandidates extracts dial candidates from a ut_pex message (BEP 11):
 // the added/added6 lists only. The dropped lists describe peers that left
 // and are never dialled. Each family decodes independently, so one corrupt
@@ -35,6 +42,12 @@ func pexCandidates(msg peerprotocol.ExtensionPEXMessage) (added4, added6 []*net.
 	}
 	if a6, err := tracker.DecodePeersCompact6([]byte(msg.Added6)); err == nil {
 		added6 = a6
+	}
+	if len(added4) > maxPEXCandidatesPerList {
+		added4 = added4[:maxPEXCandidatesPerList]
+	}
+	if len(added6) > maxPEXCandidatesPerList {
+		added6 = added6[:maxPEXCandidatesPerList]
 	}
 	return added4, added6
 }

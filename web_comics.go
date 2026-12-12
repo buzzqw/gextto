@@ -23,7 +23,7 @@ var (
 
 func anyPathStartsWith(path string, prefixes []string) bool {
 	for _, prefix := range prefixes {
-		if pathStartsWith(path, prefix) {
+		if pathWithinResolved(path, prefix) {
 			return true
 		}
 	}
@@ -33,11 +33,13 @@ func anyPathStartsWith(path string, prefixes []string) bool {
 // comicSavePathAllowed reports whether a comic may be saved in target: only the
 // data folder, the download folder, the comics folder and the folder a
 // monitored comic already uses are accepted, never a path chosen freely.
+// Symlinks are resolved on the nearest existing ancestor before the check, so
+// a symlink planted inside an allowed folder does not escape it.
 func comicSavePathAllowed(cfg *Config, monitoredPaths []string, target string) bool {
 	comicDir, hasComicDir := ComicDownloadDir(cfg)
-	return pathStartsWith(target, cfg.DataDir) ||
-		pathStartsWith(target, cfg.DownloadDir) ||
-		(hasComicDir && pathStartsWith(target, comicDir)) ||
+	return pathWithinResolved(target, cfg.DataDir) ||
+		pathWithinResolved(target, cfg.DownloadDir) ||
+		(hasComicDir && pathWithinResolved(target, comicDir)) ||
 		anyPathStartsWith(target, monitoredPaths)
 }
 

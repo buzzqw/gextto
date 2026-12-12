@@ -99,16 +99,23 @@ type Options struct {
 
 // torrentMeta is what gx-torrent knows about a torrent beyond the engine.
 type torrentMeta struct {
-	ID          string    `json:"id"`
-	Hash        string    `json:"hash"`
-	SavePath    string    `json:"save_path"`
-	AddedAt     time.Time `json:"added_at"`
-	CompletedAt time.Time `json:"completed_at,omitzero"`
-	Pos         int64     `json:"pos"`
-	UserPaused  bool      `json:"user_paused,omitempty"`
-	Parked      bool      `json:"parked,omitempty"`
-	Pinned      bool      `json:"pinned,omitempty"`
-	ProbeUntil  time.Time `json:"probe_until,omitzero"`
+	ID       string `json:"id"`
+	Hash     string `json:"hash"`
+	SavePath string `json:"save_path"`
+	// PendingMoveDest is the destination of a move that has been asked for
+	// but not yet completed: it is persisted before any data moves, so a
+	// crash between moving the data and repointing the link can be
+	// reconciled at startup (reconcilePendingMoveLocked) instead of leaving
+	// the data at the destination with the state still pointing at the
+	// source, where a retry would refuse "destination already contains".
+	PendingMoveDest string    `json:"pending_move_dest,omitempty"`
+	AddedAt         time.Time `json:"added_at"`
+	CompletedAt     time.Time `json:"completed_at,omitzero"`
+	Pos             int64     `json:"pos"`
+	UserPaused      bool      `json:"user_paused,omitempty"`
+	Parked          bool      `json:"parked,omitempty"`
+	Pinned          bool      `json:"pinned,omitempty"`
+	ProbeUntil      time.Time `json:"probe_until,omitzero"`
 	// StopAtMetadata pauses a magnet as soon as its metadata arrives.
 	StopAtMetadata bool `json:"stop_at_metadata,omitempty"`
 	// PayloadChecked is set once the pre-download check has read the file
@@ -306,6 +313,21 @@ type runtimeInfo struct {
 	// have not grown.
 	seedUpload    int64
 	seedIdleSince time.Time
+	// errAttempts, errNext and errCounted drive the bounded retry of a
+	// torrent that stopped with a transient engine error (see tick):
+	// attempts counts the failures so far, errNext is when the next try is
+	// allowed, and errCounted remembers that the error currently reported
+	// has already been counted — it is set when the error (re)appears and
+	// cleared only when the queue actually starts the torrent again or
+	// the torrent runs, so ticks that merely re-read the same stale error
+	// neither burn attempts nor re-arm the backoff. They are runtime-only
+	// on purpose: a session restart rebuilds the runtime map, which simply
+	// grants the torrent a fresh set of tries, and persisting a backoff
+	// across restarts would need state fields for a window that is minutes
+	// long.
+	errAttempts int
+	errNext     time.Time
+	errCounted  bool
 }
 
 // Daemon owns the engine session and the queue.
@@ -330,9 +352,11 @@ type Daemon struct {
 	dyn            queue.Dynamic
 	limits         queue.Limits
 	restartPending bool
-	// pendingRename, when set, is applied between closing and reopening the
-	// session: the on-disk moves and the persisted new paths of a rename.
-	pendingRename *pendingRename
+	// pendingRenames are applied between closing and reopening the session:
+	// the on-disk moves and the persisted new paths of each rename. A list,
+	// not a single slot, so a rename of one torrent cannot silently replace
+	// a rename of another still waiting for the restart.
+	pendingRenames []*pendingRename
 	// dirty marks state changes not yet on disk. saveLocked writes them
 	// synchronously, for a handler that must have the change saved before it
 	// replies; scheduleSaveLocked only records them and wakes the saver
@@ -344,6 +368,13 @@ type Daemon struct {
 	// before a later change can never overwrite the later one.
 	stateSeq     uint64
 	stateWritten uint64
+	// stateRecoveredFromBackup is set by loadState when the state had to be
+	// loaded from the .bak copy because the main file was missing or
+	// damaged. The first successful writeState afterwards must not rotate
+	// the (known-bad) main file over the good backup; it repairs the main
+	// file instead and clears the flag. Guarded by saveMu where writeState
+	// reads it; loadState sets it before any writer runs.
+	stateRecoveredFromBackup bool
 	// saveMu is held while state.json (or its .tmp) is written: the temp file
 	// must never have two writers, synchronous or coalesced.
 	saveMu sync.Mutex
@@ -642,6 +673,9 @@ func newDaemon(opts Options) (*Daemon, error) {
 		return nil, err
 	}
 	d.reconcileLocked()
+	// No torrent is running yet, so the trash names an interrupted deletion
+	// left next to the payloads can be swept safely now (see payload.go).
+	d.sweepOrphanedTrashLocked()
 	d.saveLocked()
 	d.publishViewsLocked(d.buildViewsLocked())
 	if d.peerPort > 0 {
@@ -685,16 +719,29 @@ func randomID() (string, error) {
 
 func (d *Daemon) loadState() error {
 	d.state = persistedState{Version: 1, Config: queue.DefaultConfig(), Torrents: map[string]*torrentMeta{}}
-	data, err := os.ReadFile(d.opts.StatePath)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
+	d.stateRecoveredFromBackup = false
+	loaded, err := readStateFile(d.opts.StatePath)
 	if err != nil {
-		return err
-	}
-	var loaded persistedState
-	if err := json.Unmarshal(data, &loaded); err != nil {
-		return fmt.Errorf("corrupted state file %s: %w", d.opts.StatePath, err)
+		if errors.Is(err, os.ErrNotExist) {
+			// A crash between rotating the backup and installing the new
+			// state can leave only the backup: it is the last good state.
+			if bak, bakErr := readStateFile(d.opts.StatePath + ".bak"); bakErr == nil {
+				logfWarn("the state file is missing, so the previous copy was loaded instead and no torrent will be lost")
+				loaded = bak
+				d.stateRecoveredFromBackup = true
+			} else {
+				return nil
+			}
+		} else if bak, bakErr := readStateFile(d.opts.StatePath + ".bak"); bakErr == nil {
+			// A truncated state file (a power loss during the write) must
+			// not make the daemon unbootable: the backup written before it
+			// is the last good state.
+			logfWarn("the state file is damaged, so the previous copy was loaded instead and no torrent will be lost: %v", err)
+			loaded = bak
+			d.stateRecoveredFromBackup = true
+		} else {
+			return err
+		}
 	}
 	if loaded.Torrents == nil {
 		loaded.Torrents = map[string]*torrentMeta{}
@@ -706,7 +753,7 @@ func (d *Daemon) loadState() error {
 	for _, meta := range loaded.Torrents {
 		meta.PayloadChecked = true
 	}
-	d.state = loaded
+	d.state = *loaded
 	d.trackers.loadDisabled(loaded.BadTrackers)
 	return nil
 }
@@ -917,6 +964,133 @@ func (d *Daemon) restartSessionLocked() {
 	logf("session restarted to apply new settings")
 }
 
+// stuckRollbackErrorPrefix marks meta.Error when an interrupted move could
+// not be undone completely and its intent is kept for a later retry.
+const stuckRollbackErrorPrefix = "move failed: an interrupted move could not be undone completely"
+
+// reconcilePendingMoveLocked settles a move that a crash interrupted after
+// its intent (PendingMoveDest) was persisted but before the link and the
+// state caught up. Where the data really is decides: a complete payload at
+// the destination is adopted there (the link is repointed and the state
+// follows), a payload still at the source just loses the intent. The caller
+// holds d.mu.
+func (d *Daemon) reconcilePendingMoveLocked(t *torrent.Torrent, meta *torrentMeta) {
+	dest := meta.PendingMoveDest
+	if dest == "" {
+		return
+	}
+	from := meta.SavePath
+	if filepath.Clean(from) == filepath.Clean(dest) {
+		// The state already adopted the destination (a finishMove whose
+		// link repoint failed kept the intent for exactly this), so the
+		// link may still point at the old folder while the state claims
+		// the new one. Repoint it first and spend the intent only once
+		// the link agrees; on failure the intent stays for the next start.
+		if link, ok := d.readLink(t.ID()); ok && filepath.Clean(link) == filepath.Clean(dest) {
+			meta.PendingMoveDest = ""
+			meta.Error = ""
+			d.dirty = true
+			return
+		}
+		if err := d.pointLink(t.ID(), dest); err != nil {
+			logfError("the move of %s to %s was interrupted and its link could not be repointed yet, so it will be tried again at the next restart: %v", meta.Hash, dest, err)
+			return // keep the intent: the next restart retries
+		}
+		meta.PendingMoveDest = ""
+		meta.Error = ""
+		d.dirty = true
+		logf("the interrupted move of %s to %s was completed: its data was already there, so the torrent now points at the new folder", meta.Hash, dest)
+		return
+	}
+	p := payloadOf(t, meta, t.Stats().Name)
+	if p.completeAt(dest) {
+		if err := d.pointLink(t.ID(), dest); err != nil {
+			logfError("the move of %s to %s was interrupted and its link could not be repointed yet, so it will be tried again at the next restart: %v", meta.Hash, dest, err)
+			return // keep the intent: the next restart retries
+		}
+		meta.SavePath = dest
+		meta.PendingMoveDest = ""
+		// The adopted move succeeded: the error of the interrupted attempt
+		// must not keep the torrent out of the queue with its files in place.
+		meta.Error = ""
+		d.dirty = true
+		logf("the interrupted move of %s to %s was completed: its data was already there, so the torrent now points at the new folder", meta.Hash, dest)
+		return
+	}
+	if !p.completeAt(from) {
+		// The payload is neither whole at the destination nor whole at the
+		// source: the crash caught the move half way. Put back exactly the
+		// files that reached the destination and are missing at the source,
+		// so the payload is whole where the state points again.
+		moved, stuck := p.rollbackPartial(dest, from)
+		switch {
+		case len(stuck) > 0:
+			// Some files could not be put back: the payload is incomplete
+			// at the source, so the torrent must not silently resume from
+			// it. Keep the intent (like the link-failure paths above) so a
+			// later restart — or the reconcile at the start of a retried
+			// move — retries the rollback; keeping it cannot loop within
+			// this boot because reconciliation runs once at startup/session
+			// restart and once per move attempt, never per tick. The error
+			// keeps the torrent visibly blocked meanwhile.
+			meta.Error = fmt.Sprintf("%s: %s was left in %s instead of being put back in %s", stuckRollbackErrorPrefix, strings.Join(stuck, ", "), dest, from)
+			meta.PendingMoveDest = dest
+			d.dirty = true
+			logfError("an interrupted move of %s could not be undone completely: these files were left in %s instead of being put back in %s: %s", meta.Hash, dest, from, strings.Join(stuck, ", "))
+			return
+		case len(moved) > 0:
+			logfWarn("an interrupted move of %s was undone: its files were put back in %s from %s", meta.Hash, from, dest)
+			// The rollback a previous attempt could not finish is done now:
+			// its blocking error is spent with the intent below.
+			if strings.HasPrefix(meta.Error, stuckRollbackErrorPrefix) {
+				meta.Error = ""
+			}
+		}
+	} else if !p.gone(dest) {
+		logfWarn("an interrupted move of %s left a partial copy in %s, which was left where it is; the torrent stays in %s", meta.Hash, dest, from)
+	}
+	// The data never reached the destination (or is back at the source):
+	// the intent is spent and the state already points at the right place.
+	// A stuck-rollback error from an earlier attempt is spent with it: the
+	// payload is whole at the source in this branch, so nothing is stuck.
+	if strings.HasPrefix(meta.Error, stuckRollbackErrorPrefix) {
+		meta.Error = ""
+	}
+	meta.PendingMoveDest = ""
+	d.dirty = true
+	if link, ok := d.readLink(t.ID()); ok && filepath.Clean(link) != filepath.Clean(from) && p.completeAt(from) {
+		if err := d.pointLink(t.ID(), from); err != nil {
+			logfError("the link of %s could not be pointed back at %s after its interrupted move was undone, so it points at the wrong folder until the next restart: %v", meta.Hash, from, err)
+		}
+	}
+}
+
+// sweepOrphanedTrashLocked removes the ".gx-trash-" entries an interrupted
+// deletion (or the remove path below) left next to a payload: the daemon was
+// stopped, so nothing can be using them. It scans the save folder of every
+// torrent in the state, each loose file's own folder, and the daemon's data
+// folder, one level deep. The caller holds d.mu (startup only).
+func (d *Daemon) sweepOrphanedTrashLocked() {
+	var dirs []string
+	if d.opts.DataDir != "" {
+		dirs = append(dirs, d.opts.DataDir)
+	}
+	for id, meta := range d.state.Torrents {
+		if meta == nil {
+			continue
+		}
+		if meta.SavePath != "" {
+			dirs = append(dirs, meta.SavePath)
+			if t, _ := d.findLocked(id); t != nil {
+				dirs = append(dirs, payloadOf(t, meta, t.Stats().Name).trashDirs(meta.SavePath)...)
+			}
+		}
+	}
+	for _, path := range sweepTrashDirs(dirs, d.protectedTarget) {
+		logfWarn("an orphaned file left behind by an interrupted deletion was removed from %s", path)
+	}
+}
+
 // reconcileLocked aligns gx-torrent's state with the torrents the engine loaded.
 func (d *Daemon) reconcileLocked() {
 	live := map[string]bool{}
@@ -941,6 +1115,9 @@ func (d *Daemon) reconcileLocked() {
 			meta.Hash = hash
 			d.dirty = true
 		}
+		// A move a crash interrupted is settled against where its data
+		// really is, before anything else reads the save path.
+		d.reconcilePendingMoveLocked(t, meta)
 		// Re-apply the per-torrent speed limits stored across restarts.
 		if meta.DownloadLimitKib != nil || meta.UploadLimitKib != nil {
 			t.SetSpeedLimits(kibOrInherit(meta.DownloadLimitKib), kibOrInherit(meta.UploadLimitKib))
@@ -1319,6 +1496,151 @@ func (d *Daemon) reportEngineNoise(now time.Time) {
 	}
 }
 
+// engineErrorMaxAttempts bounds the automatic retries of a torrent stopped
+// by a transient engine error; past it the error becomes permanent and the
+// torrent waits for a hand resume, as it always did.
+const engineErrorMaxAttempts = 5
+
+// engineErrorBackoff spaces those retries:
+// 5s, 15s, 45s, 2m, 5m (attempt is 1-based).
+func engineErrorBackoff(attempt int) time.Duration {
+	delays := []time.Duration{5 * time.Second, 15 * time.Second, 45 * time.Second, 2 * time.Minute, 5 * time.Minute}
+	if attempt < 1 {
+		attempt = 1
+	}
+	if attempt > len(delays) {
+		attempt = len(delays)
+	}
+	return delays[attempt-1]
+}
+
+// isFatalEngineError reports whether an engine error will not fix itself by
+// retrying (a malformed torrent, an unsupported piece size): those keep the
+// old behaviour of a permanent meta.Error. Everything else — a disk
+// unmounted for a moment, a network error, a timeout — is treated as
+// transient and retried with backoff, because blocking the torrent forever
+// for a hiccup cost more than a bounded retry ever did.
+func isFatalEngineError(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := strings.ToLower(err.Error())
+	for _, marker := range []string{
+		"invalid torrent", "corrupt torrent", "bad info", "unsupported piece",
+		"info hash mismatch", "not a torrent", "malformed",
+	} {
+		if strings.Contains(msg, marker) {
+			return true
+		}
+	}
+	return false
+}
+
+// resetEngineErrorRetry forgets a torrent's transient-error tries: it is
+// running again, so the error proved transient.
+func resetEngineErrorRetry(rt *runtimeInfo) {
+	rt.errAttempts = 0
+	rt.errNext = time.Time{}
+	rt.errCounted = false
+}
+
+// noteEngineErrorRetryStarted records that the queue successfully started a
+// torrent waiting out a transient-error backoff: the reported error has been
+// acted on, so if it (re)appears afterwards it counts as a new failure. The
+// attempt count itself is kept until a run succeeds (resetEngineErrorRetry),
+// so an instantly failing restart keeps climbing the backoff schedule.
+func noteEngineErrorRetryStarted(rt *runtimeInfo) {
+	rt.errCounted = false
+}
+
+// noteEngineErrorStartOutcome releases the errCounted latch only when the
+// start the queue planned actually succeeded. A failed Start keeps the latch
+// set: the torrent never ran, so the error it still reports is the same stale
+// one and must not be counted as a fresh failure on the next tick — with
+// errNext already cleared, engineErrorStep then simply keeps it eligible
+// (awaiting its start) without recounting or re-arming the backoff. The
+// caller holds d.mu.
+func noteEngineErrorStartOutcome(rt *runtimeInfo, started bool) {
+	if started {
+		noteEngineErrorRetryStarted(rt)
+	}
+}
+
+// engineErrorStep advances the bounded retry of a torrent stopped with an
+// engine error, for one tick. It is the whole decision in one place so it can
+// be unit tested without a tick:
+//
+//   - a fatal error becomes permanent (meta.Error) at once;
+//   - a transient error is counted when it (re)appears — errCounted goes
+//     from false to true — and arms the growing backoff; past the attempt
+//     cap it becomes permanent;
+//   - while the backoff runs, tick calls keep returning with errNext set, so
+//     the queue plan excludes the torrent;
+//   - when errNext expires, the latch is cleared (errNext, and any error
+//     recorded on the torrent) in this same tick, so the queue plan built
+//     right after includes the torrent and the queue actually starts it.
+//     errCounted deliberately stays set until that start actually succeeds
+//     (noteEngineErrorStartOutcome on the Start outcome; a failed Start
+//     keeps the latch, so the stale error is not recounted): the stopped
+//     engine keeps reporting the
+//     same error while the torrent waits for a free slot, and counting
+//     those re-reads would burn the attempts on a stale error and re-arm
+//     the backoff in front of the queue forever — the retry would never
+//     start.
+//
+// The caller holds d.mu.
+func (d *Daemon) engineErrorStep(rt *runtimeInfo, meta *torrentMeta, name string, statsErr error, running, moving bool, now time.Time) {
+	if running {
+		resetEngineErrorRetry(rt)
+		return
+	}
+	if statsErr == nil || moving {
+		// No error reported (any more): the episode is over without a run.
+		// Forget that it was counted, but keep the attempt count — only a
+		// run proves the error transient.
+		if statsErr == nil {
+			rt.errCounted = false
+			rt.errNext = time.Time{}
+		}
+		return
+	}
+	if meta.Error != "" {
+		return // already permanent (or blocked by an unrelated error)
+	}
+	if isFatalEngineError(statsErr) {
+		meta.Error = statsErr.Error()
+		rt.errNext = time.Time{}
+		rt.errCounted = false
+		d.dirty = true
+		logfError("%s stopped with an error: %s", name, meta.Error)
+		return
+	}
+	if rt.errCounted {
+		if !rt.errNext.IsZero() && now.Before(rt.errNext) {
+			return // backoff still running: the queue must not start it yet
+		}
+		// The backoff expired (or was already cleared while this torrent
+		// waits for the queue to start it): clear the latch now so this
+		// very tick's queue plan includes it.
+		rt.errNext = time.Time{}
+		meta.Error = ""
+		return
+	}
+	// The error (re)appeared after a run (or a start): count this failure.
+	rt.errAttempts++
+	rt.errCounted = true
+	if rt.errAttempts > engineErrorMaxAttempts {
+		meta.Error = statsErr.Error()
+		rt.errNext = time.Time{}
+		rt.errCounted = false
+		d.dirty = true
+		logfError("%s stopped with an error and was tried %d times, so it stays stopped until it is resumed by hand: %s", name, engineErrorMaxAttempts, meta.Error)
+		return
+	}
+	rt.errNext = now.Add(engineErrorBackoff(rt.errAttempts))
+	logfWarn("%s stopped with an error and will be tried again in %s: %s", name, rt.errNext.Sub(now).Round(time.Second), statsErr.Error())
+}
+
 func (d *Daemon) tick(now time.Time) {
 	d.reportEngineNoise(now)
 	// Phase 1: sample the run loops without d.mu.
@@ -1485,10 +1807,16 @@ func (d *Daemon) tick(now time.Time) {
 				}
 			}
 		}
-		if !running && stats.Error != nil && meta.Error == "" && !d.moving[id] {
-			meta.Error = stats.Error.Error()
-			d.dirty = true
-			logfError("%s stopped with an error: %s", stats.Name, meta.Error)
+		if !running && !d.moving[id] {
+			// A transient engine error (a disk unmounted for a moment, a
+			// network hiccup) must not block the torrent for good, and a
+			// fatal one stays permanent: engineErrorStep counts a failure
+			// when the error (re)appears, arms the backoff, and — the part
+			// that makes the retry actually happen — clears the latch in
+			// the tick where the backoff expires, so the queue plan below
+			// starts the torrent in that same tick instead of re-arming
+			// the backoff in front of it forever.
+			d.engineErrorStep(rt, meta, stats.Name, stats.Error, false, false, now)
 		}
 		if meta.StopAtMetadata && stats.Status != torrent.DownloadingMetadata && stats.Bytes.Total > 0 {
 			meta.StopAtMetadata = false
@@ -1521,6 +1849,8 @@ func (d *Daemon) tick(now time.Time) {
 		}
 
 		if running {
+			// Running again proves the error transient: forget its tries.
+			resetEngineErrorRetry(rt)
 			if rt.startedAt.IsZero() {
 				rt.startedAt = now
 			}
@@ -1549,7 +1879,10 @@ func (d *Daemon) tick(now time.Time) {
 		}
 
 		probing := !meta.ProbeUntil.IsZero()
-		blocked := meta.UserPaused || meta.Parked || meta.Error != "" || d.moving[id]
+		// While a transient-error backoff runs out, the queue must not
+		// restart the torrent early: it stays out of the plan below.
+		retryWait := !rt.errNext.IsZero() && now.Before(rt.errNext)
+		blocked := meta.UserPaused || meta.Parked || meta.Error != "" || d.moving[id] || retryWait
 		item := queue.Item{
 			ID:        id,
 			Complete:  complete,
@@ -1565,6 +1898,11 @@ func (d *Daemon) tick(now time.Time) {
 		if d.moving[id] || (meta.UserPaused && stats.Verifying && meta.Error == "") {
 			// The mover or an explicit recheck of a paused torrent owns this
 			// entry: the queue neither starts nor stops it.
+			continue
+		}
+		if retryWait {
+			// The backoff after a transient error has not run out: the
+			// queue neither starts nor stops this torrent yet.
 			continue
 		}
 		// Disk guard: an unfinished download on a folder low on space waits,
@@ -1615,6 +1953,10 @@ func (d *Daemon) tick(now time.Time) {
 		}
 		pendingStarts = append(pendingStarts, t)
 		rt := d.runtimeLocked(id)
+		// The transient-error latch is released in phase 3 only if this
+		// start actually succeeds (noteEngineErrorStartOutcome): releasing
+		// it here, on the plan alone, would recount the same stale error
+		// on the next tick when Start fails and the torrent never ran.
 		rt.startedAt = now
 		rt.lastActive = time.Time{}
 		if meta, ok := d.state.Torrents[id]; ok {
@@ -1668,8 +2010,14 @@ func (d *Daemon) tick(now time.Time) {
 	}
 	for _, t := range pendingStarts {
 		if err := t.Start(); err != nil {
+			// The torrent never ran: keep the errCounted latch set so the
+			// stale error it still reports is not recounted next tick.
 			logfError("cannot start «%s»: %v", t.ID(), err)
+			continue
 		}
+		d.mu.Lock()
+		noteEngineErrorStartOutcome(d.runtimeLocked(t.ID()), true)
+		d.mu.Unlock()
 	}
 	for _, job := range pendingSelectOnly {
 		d.applySelectOnly(job.id, job.wanted)
@@ -2290,6 +2638,10 @@ func (d *Daemon) add(req addRequest) (string, bool, error) {
 			if err := d.session.RemoveTorrent(id, false); err != nil {
 				logfError("cannot drop duplicate %s: %v", id, err)
 			}
+			// The duplicate's link must not stay behind in LinkDir: every
+			// other error path of add removes it, and an orphaned link per
+			// duplicate add would accumulate there.
+			_ = os.Remove(d.linkPath(id))
 			return otherHash, true, nil
 		}
 	}
@@ -2371,6 +2723,14 @@ func (d *Daemon) remove(key string, deleteFiles bool) error {
 	id := t.ID()
 	data := payloadOf(t, meta, t.Stats().Name)
 	savePath := meta.SavePath
+	if deleteFiles {
+		// Refuse a protected target while the torrent is still there to
+		// refuse with, instead of after it has been taken out.
+		if err := data.guardTargets(savePath, d.protectedTarget); err != nil {
+			d.mu.Unlock()
+			return err
+		}
+	}
 	d.tlog.forget(t.InfoHash().String())
 	d.protectLegacyDir(id)
 	err := d.session.RemoveTorrent(id, false)
@@ -2379,6 +2739,18 @@ func (d *Daemon) remove(key string, deleteFiles bool) error {
 	delete(d.runtime, id)
 	d.setSelection(id, nil)
 	_ = os.RemoveAll(filepath.Join(d.opts.PartsDir, id))
+	// Set the payload aside under a unique trash name while still holding
+	// the lock: the deletion below runs after unlocking, and a torrent
+	// re-added for the same content in between recreates its files at the
+	// original paths. Deleting the trash names cannot touch those.
+	var trash []string
+	if deleteFiles && (err == nil || errors.Is(err, os.ErrNotExist)) {
+		var trashErr error
+		trash, trashErr = data.moveToTrash(savePath, d.protectedTarget)
+		if trashErr != nil {
+			logfError("the files of %s could not all be set aside for deletion, so some of them were left in place: %v", id, trashErr)
+		}
+	}
 	d.saveLocked()
 	// A client that deletes and then lists must not see the torrent again: the
 	// list is republished here, not only on the next tick.
@@ -2388,9 +2760,14 @@ func (d *Daemon) remove(key string, deleteFiles bool) error {
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	if deleteFiles {
-		return data.delete(savePath, d.protectedTarget)
+	for _, path := range trash {
+		if err := os.RemoveAll(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
 	}
+	// Loose files leave their folders behind; removing an empty one is
+	// harmless even if a re-added torrent has since filled it again.
+	pruneEmptyDirs(savePath, data.files)
 	return nil
 }
 
@@ -2995,13 +3372,42 @@ func (d *Daemon) move(key, destination string, associate bool) error {
 		d.mu.Unlock()
 		return errors.New("the torrent is already being moved")
 	}
+	// A move interrupted by a crash left its intent behind: settle it first,
+	// so this call either finds the torrent already at the destination or
+	// starts from the place its data really is.
+	if meta.PendingMoveDest != "" {
+		d.reconcilePendingMoveLocked(t, meta)
+	}
 	if filepath.Clean(meta.SavePath) == dest {
 		d.mu.Unlock()
 		return nil
 	}
+	if meta.PendingMoveDest != "" && strings.HasPrefix(meta.Error, stuckRollbackErrorPrefix) {
+		// The reconcile above still could not put every file back: the
+		// payload is split between the source and the interrupted move's
+		// destination. Starting a new move now would overwrite
+		// PendingMoveDest with the new destination and orphan the files
+		// left behind — and moving from an incomplete source would be
+		// wrong too. Refuse with the blocking error itself: once the cause
+		// is fixed, retrying this move re-runs the reconcile first and
+		// proceeds only once the rollback has settled.
+		d.mu.Unlock()
+		return errors.New(meta.Error)
+	}
+	// A destination inside the torrent's own data (or holding the data
+	// inside it) would move the payload into itself: the copy would chase
+	// its own output until the paths stop fitting. Refuse it now, where the
+	// operator still sees the reason.
+	if destOverlapsPayload(dest, meta.SavePath, payloadOf(t, meta, t.Stats().Name)) {
+		d.mu.Unlock()
+		return fmt.Errorf("destination %q is inside the torrent's own data or contains it: choose a folder outside the data being moved", dest)
+	}
 	id := t.ID()
 	stats := t.Stats()
 	wasRunning := isRunning(stats.Status)
+	from := meta.SavePath
+	name := stats.Name
+	data := payloadOf(t, meta, name)
 	// A torrent that is downloading but has no verified piece yet holds only
 	// empty (sparse or preallocated) files: copying them to another disk
 	// writes gigabytes of zeros and makes the engine re-check them all at the
@@ -3009,15 +3415,32 @@ func (d *Daemon) move(key, destination string, associate bool) error {
 	// running download qualifies: its piece table is authoritative, while a
 	// stopped or verifying torrent may sit on data not checked yet.
 	empty := !associate && stats.Status == torrent.Downloading && stats.Pieces.Have == 0 && stats.Bytes.Completed == 0
+	// Refuse here, before stopping the torrent and before persisting the
+	// intent, a destination that already holds (part of) this payload: the
+	// move itself would refuse it half way, and recording the intent first
+	// would let a crash in that window adopt whatever was already there —
+	// even an empty folder — as the completed move, orphaning the source.
+	// An associate move takes the destination's data as it is, and an empty
+	// move drops its files instead of putting them there, so neither has
+	// anything to conflict with.
+	if !associate && !empty {
+		if err := data.destinationConflict(from, dest); err != nil {
+			d.mu.Unlock()
+			return err
+		}
+	}
 	d.moving[id] = true
 	if err := t.Stop(); err != nil {
 		delete(d.moving, id)
 		d.mu.Unlock()
 		return err
 	}
-	from := meta.SavePath
-	name := stats.Name
-	data := payloadOf(t, meta, name)
+	// Persist the intent before any data moves: if the daemon dies between
+	// moving the data and repointing the link, the startup reconciliation
+	// finds the destination here and settles the torrent there instead of
+	// leaving the state pointing at a source that no longer holds the data.
+	meta.PendingMoveDest = dest
+	d.saveLocked()
 	d.mu.Unlock()
 	// Publish the "moving" state promptly: the read snapshot is refreshed by
 	// the tick, which may otherwise be up to Tick seconds away.
@@ -3069,8 +3492,27 @@ func (d *Daemon) finishMove(id string, t *torrent.Torrent, from, dest, name stri
 	default:
 		err = data.move(from, dest)
 	}
+	// The data is at the destination now; the link and the state must
+	// follow. If repointing the link fails, the data goes back where it
+	// came from while that is still possible — otherwise the state adopts
+	// the destination (where the data is) and keeps the pending intent, so
+	// the startup reconciliation retries the link instead of a retry
+	// refusing "destination already contains" forever. An associate move
+	// never moved anything itself and an empty move dropped only empty
+	// files, so for those the destination is adopted directly.
+	adoptDest := err == nil
 	if err == nil {
-		err = d.pointLink(id, dest)
+		if linkErr := d.pointLink(id, dest); linkErr != nil {
+			err = linkErr
+			if associate || empty {
+				// Nothing of ours to put back.
+			} else if rbErr := data.move(dest, from); rbErr == nil {
+				adoptDest = false
+				_ = d.pointLink(id, from)
+			} else {
+				err = fmt.Errorf("%w, and the data could not be put back: %v", linkErr, rbErr)
+			}
+		}
 	}
 
 	d.mu.Lock()
@@ -3081,7 +3523,18 @@ func (d *Daemon) finishMove(id string, t *torrent.Torrent, from, dest, name stri
 		return
 	}
 	hash := t.InfoHash().String()
-	if err != nil {
+	if err != nil && !adoptDest {
+		meta.PendingMoveDest = ""
+		meta.Error = "move failed: " + err.Error()
+		logfError("moving «%s» to %s failed: %v", name, dest, err)
+		d.tlog.add(hash, time.Now(), "Moving the data failed", dest+": "+err.Error(), true)
+	} else if err != nil {
+		// The data is at the destination but the link is not: adopt the
+		// destination in the state and keep the intent, so the startup
+		// reconciliation repoints the link instead of the torrent staying
+		// blocked with its data stranded.
+		meta.SavePath = dest
+		meta.PendingMoveDest = dest
 		meta.Error = "move failed: " + err.Error()
 		logfError("moving «%s» to %s failed: %v", name, dest, err)
 		d.tlog.add(hash, time.Now(), "Moving the data failed", dest+": "+err.Error(), true)
@@ -3090,6 +3543,7 @@ func (d *Daemon) finishMove(id string, t *torrent.Torrent, from, dest, name stri
 		// error must not keep the torrent in the error state (and out of
 		// the queue) with its files in place.
 		meta.Error = ""
+		meta.PendingMoveDest = ""
 		meta.SavePath = dest
 		d.tlog.add(hash, time.Now(), "Data moved", dest, false)
 		if empty {

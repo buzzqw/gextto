@@ -1,9 +1,11 @@
 package gextto
 
 import (
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/buzzqw/gextto/internal/models"
@@ -87,8 +89,8 @@ func repeatHash(character string) string {
 }
 
 // TestTorrentStreamRedirectsToTheDaemon checks that the Gextto stream endpoint
-// refuses other engines and redirects to the daemon for gx-torrent, adding the
-// token server-side.
+// refuses other engines and, for gx-torrent, proxies the daemon's stream
+// server-side with the token in a header — never in a redirect Location.
 func TestTorrentStreamRedirectsToTheDaemon(t *testing.T) {
 	state := newTestAppState(t)
 	api := httptest.NewServer(Router(state))
@@ -97,9 +99,17 @@ func TestTorrentStreamRedirectsToTheDaemon(t *testing.T) {
 		t.Fatalf("embedded stream -> %d, want 409", code)
 	}
 
-	state.cfg.Settings["gxtorrent_url"] = "http://127.0.0.1:8890"
+	var daemonToken, daemonPath atomic.Value
+	daemon := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		daemonToken.Store(r.Header.Get("X-Gx-Token"))
+		daemonPath.Store(r.URL.String())
+		_, _ = w.Write([]byte("stream-bytes"))
+	}))
+	defer daemon.Close()
+
+	state.cfg.Settings["gxtorrent_url"] = daemon.URL
 	state.cfg.Settings["gxtorrent_token"] = "secret"
-	if err := SaveSetting(state.cfg.DataDir, "gxtorrent_url", "http://127.0.0.1:8890"); err != nil {
+	if err := SaveSetting(state.cfg.DataDir, "gxtorrent_url", daemon.URL); err != nil {
 		t.Fatal(err)
 	}
 	if err := SaveSetting(state.cfg.DataDir, "gxtorrent_token", "secret"); err != nil {
@@ -113,13 +123,18 @@ func TestTorrentStreamRedirectsToTheDaemon(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusFound {
-		t.Fatalf("stream -> %d, want 302", resp.StatusCode)
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != http.StatusOK || string(body) != "stream-bytes" {
+		t.Fatalf("stream -> %d %q, want the proxied daemon body", resp.StatusCode, body)
 	}
-	location := resp.Header.Get("Location")
-	if !strings.Contains(location, "127.0.0.1:8890/ui/stream?") ||
-		!strings.Contains(location, "file=0") || !strings.Contains(location, "token=secret") {
-		t.Fatalf("Location = %q", location)
+	if location := resp.Header.Get("Location"); location != "" {
+		t.Fatalf("stream answered a redirect to %q", location)
+	}
+	if got, _ := daemonToken.Load().(string); got != "secret" {
+		t.Fatalf("daemon token header = %q", got)
+	}
+	if got, _ := daemonPath.Load().(string); !strings.Contains(got, "/ui/stream?") || strings.Contains(got, "token=") {
+		t.Fatalf("daemon request path = %q", got)
 	}
 }

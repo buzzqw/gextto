@@ -66,15 +66,18 @@ func manualImportRoots(cfg *Config) []string {
 	return roots
 }
 
-// manualImportAllowed reports whether path is inside one of the allowed roots.
-// pathStartsWith is the CodeQL path validator of this repository.
+// manualImportAllowed reports whether path is inside one of the allowed
+// roots. Symlinks are resolved on the nearest existing ancestor before the
+// containment check, so a pre-existing symlink inside an allowed folder
+// cannot walk the import out of it. pathStartsWith is the CodeQL path
+// validator of this repository.
 func manualImportAllowed(cfg *Config, path string) bool {
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		return false
 	}
 	for _, root := range manualImportRoots(cfg) {
-		if pathStartsWith(abs, root) {
+		if pathWithinResolved(abs, root) {
 			return true
 		}
 	}

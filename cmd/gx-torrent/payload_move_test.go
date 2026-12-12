@@ -175,12 +175,12 @@ func TestRenameIsUndoneWhenItsPathsCannotBeSaved(t *testing.T) {
 	persistRename = func(string, string, []string, string) error { return os.ErrPermission }
 	t.Cleanup(func() { persistRename = previous })
 
-	d := &Daemon{pendingRename: &pendingRename{
+	d := &Daemon{pendingRenames: []*pendingRename{{
 		id:    "x",
 		moves: []absRename{{old: oldPath, new: newPath}},
 		paths: []string{"New Name/file.bin"},
 		name:  "New Name",
-	}}
+	}}}
 	d.applyPendingRename()
 	if body, err := os.ReadFile(oldPath); err != nil || string(body) != "payload" {
 		t.Fatalf("file at the old path = %q, %v: it must be put back", body, err)

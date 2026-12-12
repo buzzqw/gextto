@@ -689,6 +689,9 @@ var settingWritableAPIOnly = map[string]bool{
 	// Developer-only import of an external verified-file report; it has no
 	// row in the settings page.
 	"media_integrity_verified_manifest": true,
+	// Lets web sources reach private addresses (the daemon's
+	// web-sources-allow-private); API/env only, no row in the settings page.
+	"web_sources_allow_private": true,
 }
 
 var settingWritablePrefixes = []string{
@@ -705,6 +708,13 @@ func SaveSettingHandler(w http.ResponseWriter, r *http.Request, s *AppState) {
 	}
 	if !settingKeyAllowed(input.Key) || len(input.Key) > 128 || len(input.Value) > 4096 {
 		jsonError(w, http.StatusBadRequest, "setting is not writable through this endpoint")
+		return
+	}
+	// An empty secret means "keep the saved one" (the v2 settings page does
+	// the same), so a form or API client that re-posts a masked field cannot
+	// wipe a stored key. Non-secret settings still apply empty values.
+	if uiSettingIsSecret(input.Key) && strings.TrimSpace(input.Value) == "" {
+		jsonResponse(w, map[string]any{"ok": true, "restart_required": true})
 		return
 	}
 	value := input.Value

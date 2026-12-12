@@ -1165,8 +1165,8 @@ func mediaIntegrityDecodeArgs(file string, quick bool, frameMode string) []strin
 }
 
 // mediaIntegrityDecode decodes the file with ffmpeg without writing anything,
-// within the given bound. It reports "ok", "damaged", "unreadable", "canceled"
-// or "interrupted". Only a message about the file itself counts as damage: the
+// within the given bound. It reports "ok", "damaged", "unreadable" or
+// "canceled". Only a message about the file itself counts as damage: the
 // complaints about the timestamps of the output are dropped by
 // mediaIntegrityDetail.
 func mediaIntegrityDecode(parent context.Context, file string, timeout time.Duration, quick bool) (string, string) {
@@ -1195,9 +1195,13 @@ func mediaIntegrityDecode(parent context.Context, file string, timeout time.Dura
 	if err != nil {
 		if mediaIntegrityStoppedBySignal(err) {
 			// A decoder stopped by a signal did not finish its work, so the
-			// file was not read: nothing can be said about its health. It is
-			// not recorded and the file is checked again in a later pass.
-			return "interrupted", "the check was stopped before it could finish"
+			// file was not read: nothing can be said about its health. The
+			// parent context is still alive here (a cancelled parent was
+			// handled above), so this is not a shutdown: record the file as
+			// unreadable and let the caller advance, or a decoder that is
+			// killed on every pass would wedge the scan on this one file
+			// forever. The existing later retry for unreadable files applies.
+			return "unreadable", "the check was stopped before it could finish"
 		}
 		if detail == "" {
 			detail = err.Error()
@@ -1449,6 +1453,15 @@ func runMediaIntegrityScan(ctx context.Context, s *AppState, jobID string, limit
 			s.jobs.SetProgress(jobID, float64(state.Checked)/float64(state.Total), target.Label())
 		}
 		status, detail := mediaIntegrityCheckPath(ctx, target.Path, quick4K)
+		if status == "interrupted" && ctx.Err() == nil {
+			// A stopped decoder with a live parent context is not proof of
+			// damage and not a shutdown: treat it as unreadable so the file
+			// is recorded, the cursor advances and the scan is not wedged.
+			status = "unreadable"
+			if detail == "" {
+				detail = "the check was stopped before it could finish"
+			}
+		}
 		if ctx.Err() != nil || status == "canceled" || status == "interrupted" {
 			// Nothing was learned about the file: it keeps its position so the
 			// next pass checks it again, and no outcome is recorded.

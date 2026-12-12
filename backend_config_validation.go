@@ -148,6 +148,12 @@ func validatePathSetting(key, value string, cfg *Config) error {
 	if cleaned == string(filepath.Separator) {
 		return &pathSettingError{Key: key, UIText: "non può essere la radice del filesystem", reason: "cannot be the filesystem root"}
 	}
+	// Symlinks resolved on the nearest existing ancestor: a link that points
+	// at the filesystem root or at the data folder must not slip past the
+	// lexical checks above.
+	if resolved := resolvedPathForContainment(cleaned); resolved == string(filepath.Separator) {
+		return &pathSettingError{Key: key, UIText: "non può essere la radice del filesystem", reason: "cannot be the filesystem root"}
+	}
 	if cfg == nil {
 		return nil
 	}
@@ -155,7 +161,7 @@ func validatePathSetting(key, value string, cfg *Config) error {
 		if strings.TrimSpace(critical) == "" {
 			continue
 		}
-		if pathWithin(critical, cleaned) {
+		if pathWithinResolved(critical, cleaned) {
 			return &pathSettingError{Key: key, UIText: "non può contenere la cartella dati o download di Gextto", reason: "cannot contain the Gextto data/download directory"}
 		}
 	}
@@ -171,6 +177,11 @@ func validateSettingValue(key, value string, cfg *Config) error {
 	}
 	if err := validateNumericSetting(key, value); err != nil {
 		return err
+	}
+	if key == settingAllowedHosts {
+		if err := validateAllowedHosts(value); err != nil {
+			return err
+		}
 	}
 	if key == speedModeSetting {
 		if _, err := speedModeWrites(value); err != nil {
@@ -373,6 +384,11 @@ func safeTrashRoot(cfg *Config, root string) bool {
 	if cleaned == "" || cleaned == string(filepath.Separator) || cleaned == "." {
 		return false
 	}
+	// A symlink to the filesystem root or to an ancestor of the data folder
+	// is as unsafe as the path itself: resolve before comparing.
+	if resolved := resolvedPathForContainment(cleaned); resolved == string(filepath.Separator) {
+		return false
+	}
 	if cfg == nil {
 		return true
 	}
@@ -380,7 +396,7 @@ func safeTrashRoot(cfg *Config, root string) bool {
 		if strings.TrimSpace(critical) == "" {
 			continue
 		}
-		if pathWithin(critical, cleaned) {
+		if pathWithinResolved(critical, cleaned) {
 			return false
 		}
 	}

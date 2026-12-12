@@ -34,12 +34,25 @@ type V2File struct {
 // order matches the tree: keys (path components) are sorted and walked depth
 // first, which is the order used to map files into the piece address space.
 func ParseFileTree(raw []byte) ([]V2File, error) {
+	return parseFileTree(raw, effectiveMaxFiles(0))
+}
+
+// parseFileTree is ParseFileTree under an explicit file ceiling, so the
+// count is refused at the ceiling the caller configured, not only at the
+// parser default.
+func parseFileTree(raw []byte, maxFiles int) ([]V2File, error) {
 	if err := bencodecheck.Validate(raw); err != nil {
 		return nil, err
 	}
 	var out []V2File
-	var walk func(prefix string, raw bencode.RawMessage) error
-	walk = func(prefix string, raw bencode.RawMessage) error {
+	// The walk carries the component slice and joins only at a leaf: joining
+	// the prefix at every level recopied the whole path per level, quadratic
+	// in the tree depth, and a crafted tree could nest without bound.
+	var walk func(parts []string, raw bencode.RawMessage) error
+	walk = func(parts []string, raw bencode.RawMessage) error {
+		if len(parts) > maxPathComponents {
+			return fmt.Errorf("%w: %d components", errPathTooDeep, len(parts))
+		}
 		var entries map[string]bencode.RawMessage
 		if err := bencode.DecodeBytes(raw, &entries); err != nil {
 			return err
@@ -52,25 +65,31 @@ func ParseFileTree(raw []byte) ([]V2File, error) {
 		// The zero-length key holds the properties of this path: a file if it
 		// has a "length".
 		if leaf, ok := entries[""]; ok {
-			f, isFile, err := parseLeaf(prefix, leaf)
+			f, isFile, err := parseLeaf(path.Join(parts...), leaf)
 			if err != nil {
 				return err
 			}
 			if isFile {
+				if len(f.Path) > maxPathLength {
+					return fmt.Errorf("%w: over %d bytes", errPathTooLong, maxPathLength)
+				}
 				out = append(out, f)
+				if len(out) > maxFiles {
+					return fmt.Errorf("%w: over %d files", errTooManyFiles, maxFiles)
+				}
 			}
 		}
 		for _, name := range names {
 			if name == "" {
 				continue
 			}
-			if err := walk(path.Join(prefix, name), entries[name]); err != nil {
+			if err := walk(append(parts, name), entries[name]); err != nil {
 				return err
 			}
 		}
 		return nil
 	}
-	if err := walk("", raw); err != nil {
+	if err := walk(nil, raw); err != nil {
 		return nil, err
 	}
 	return out, nil
@@ -112,10 +131,21 @@ func parseLeaf(prefix string, raw bencode.RawMessage) (V2File, bool, error) {
 // accepted; the v1 fields are filled in too when present. It is the building
 // block for downloading v2 torrents and does not change NewInfo's behaviour.
 func NewV2Info(b []byte) (*Info, error) {
+	return newV2Info(b, Limits{})
+}
+
+// NewV2InfoWithLimits is NewV2Info under the caller's file-count ceiling,
+// the v2 counterpart of NewInfoWithLimits.
+func NewV2InfoWithLimits(b []byte, lim Limits) (*Info, error) {
+	return newV2Info(b, lim)
+}
+
+func newV2Info(b []byte, lim Limits) (*Info, error) {
 	if err := bencodecheck.Validate(b); err != nil {
 		return nil, err
 	}
 	var ib infoType
+	ib.maxFiles = lim.MaxFiles
 	if err := bencode.DecodeBytes(b, &ib); err != nil {
 		return nil, err
 	}
@@ -142,7 +172,7 @@ func NewV2Info(b []byte) (*Info, error) {
 		i.V2Hash = sha256.Sum256(b)
 	}
 	if len(ib.FileTree) > 0 {
-		files, err := ParseFileTree(ib.FileTree)
+		files, err := parseFileTree(ib.FileTree, effectiveMaxFiles(lim.MaxFiles))
 		if err != nil {
 			return nil, err
 		}
@@ -187,7 +217,11 @@ func NewV2Info(b []byte) (*Info, error) {
 	if len(ib.Files) > 0 {
 		i.MultiFile = true
 		for _, f := range ib.Files {
-			i.Files = append(i.Files, File{Path: path.Join(append([]string{ib.Name}, f.Path...)...), Length: f.Length})
+			p := path.Join(append([]string{ib.Name}, f.Path...)...)
+			if err := validateStoragePath(filepath.FromSlash(p)); err != nil {
+				return nil, err
+			}
+			i.Files = append(i.Files, File{Path: p, Length: f.Length})
 		}
 	}
 	return i, nil
@@ -363,6 +397,9 @@ func nextPow2(n int) int {
 // requires this to avoid directory traversal.
 func sanitizeV2Path(p string) (string, error) {
 	parts := strings.Split(p, "/")
+	if len(parts) > maxPathComponents {
+		return "", fmt.Errorf("%w: %d components", errPathTooDeep, len(parts))
+	}
 	out := make([]string, 0, len(parts))
 	for _, part := range parts {
 		if strings.TrimSpace(part) == ".." {
@@ -370,16 +407,30 @@ func sanitizeV2Path(p string) (string, error) {
 		}
 		out = append(out, storageSegment(part))
 	}
-	return filepath.Join(out...), nil
+	joined := filepath.Join(out...)
+	if err := validateStoragePath(joined); err != nil {
+		return "", err
+	}
+	return joined, nil
 }
 
 // ParseInfo parses an info dictionary, accepting a BitTorrent v2-only one when
 // its "piece layers" are provided (the resumer reload path). It is the v2-aware
 // counterpart of NewInfo.
 func ParseInfo(b []byte, useUTF8Keys, hidePaddings bool, layers map[string][]byte) (*Info, error) {
-	i, err := NewInfo(b, useUTF8Keys, hidePaddings)
+	return parseInfo(b, useUTF8Keys, hidePaddings, layers, Limits{})
+}
+
+// ParseInfoWithLimits is ParseInfo under the caller's file-count ceiling,
+// applied on both the v1 and the v2-only path.
+func ParseInfoWithLimits(b []byte, useUTF8Keys, hidePaddings bool, layers map[string][]byte, lim Limits) (*Info, error) {
+	return parseInfo(b, useUTF8Keys, hidePaddings, layers, lim)
+}
+
+func parseInfo(b []byte, useUTF8Keys, hidePaddings bool, layers map[string][]byte, lim Limits) (*Info, error) {
+	i, err := newInfo(b, useUTF8Keys, hidePaddings, lim)
 	if errors.Is(err, ErrV2Only) {
-		v2, verr := NewV2Info(b)
+		v2, verr := newV2Info(b, lim)
 		if verr != nil {
 			return nil, verr
 		}

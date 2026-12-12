@@ -33,6 +33,9 @@ var (
 	errNegativeFileLength = errors.New("torrent file length is negative")
 	errFileLengthOverflow = errors.New("torrent file length sum overflows")
 	errPieceCountOverflow = errors.New("torrent piece count overflows")
+	errTooManyFiles       = errors.New("torrent has too many files")
+	errPathTooDeep        = errors.New("torrent file path has too many components")
+	errPathTooLong        = errors.New("torrent file path is too long")
 	// ErrV2Only marks a v2-only torrent (BEP 52): meta version 2 with a file
 	// tree but no v1 pieces.
 	ErrV2Only = errors.New("torrent is BitTorrent v2 only")
@@ -55,6 +58,37 @@ const (
 	maxInt64      = int64(1<<63 - 1)
 	maxPieceCount = uint64(1<<32 - 1)
 )
+
+// Caps on a crafted info dict. A 10 MiB torrent can declare hundreds of
+// thousands of files and paths with hundreds of thousands of components;
+// without ceilings the parse pays quadratic work per level (ancestor walks,
+// parent concatenation) and the allocator exhausts file descriptors creating
+// them all. No real torrent comes near these: a season pack is thousands of
+// files, a handful of components deep. Every entry point (file, magnet
+// metadata, resume) is under these caps; the file-count cap can be raised or
+// lowered by the caller through Limits (see effectiveMaxFiles).
+const (
+	maxTorrentFiles   = 100000
+	maxPathComponents = 64
+	maxPathLength     = 4096
+)
+
+// Limits carries the caller ceilings a parse must enforce in place of the
+// parser defaults. MaxFiles above zero is the effective file-count ceiling
+// everywhere the parser counts files (v1 list, v2 file tree), above and
+// below the parser default; zero keeps the default (maxTorrentFiles).
+type Limits struct {
+	MaxFiles uint32
+}
+
+// effectiveMaxFiles resolves a configured file ceiling: the caller's value
+// when set, the parser default otherwise.
+func effectiveMaxFiles(configured uint32) int {
+	if configured > 0 {
+		return int(configured)
+	}
+	return maxTorrentFiles
+}
 
 // Info is the decoded info dictionary: piece layout, files, hashes and the
 // v2/BEP 38 extensions.
@@ -109,18 +143,32 @@ type File struct {
 //
 // Every path must stay inside the torrent storage: a list holding an absolute
 // path or ".." (a hand-edited resume, a rename written by an older version) is
-// refused as a whole instead of being applied.
+// refused as a whole instead of being applied. The renamed layout is also
+// re-checked for a file used as another's folder ("a" and "a/b"), the same
+// refusal the parser applies; a colliding rename is refused as a whole and
+// the previous paths stay in place. Duplicate-name resolution is not redone
+// here: callers persist the rename list they passed in (resume FilePaths),
+// so silently suffixing a name inside Info would make the stored list and
+// the in-memory paths diverge on the next load.
 func (i *Info) SetFilePaths(paths []string) bool {
 	if len(paths) != len(i.Files) {
 		return false
 	}
 	for _, p := range paths {
-		if !localStoragePath(p) {
+		if !localStoragePath(p) || validateStoragePath(p) != nil {
 			return false
 		}
 	}
+	previous := make([]string, len(i.Files))
 	for j := range i.Files {
+		previous[j] = i.Files[j].Path
 		i.Files[j].Path = paths[j]
+	}
+	if err := checkFileDirCollisions(i.Files); err != nil {
+		for j := range i.Files {
+			i.Files[j].Path = previous[j]
+		}
+		return false
 	}
 	return true
 }
@@ -160,7 +208,14 @@ type infoType struct {
 	// BEP 38 hints inside the info dict.
 	Collections []string `bencode:"collections"`
 	Similar     []string `bencode:"similar"`
+	// maxFiles is the caller-configured file ceiling (0 = parser default),
+	// set on the value before decoding so UnmarshalBencode validates
+	// against it. Not part of the wire shape.
+	maxFiles uint32
 }
+
+// effectiveMaxFiles resolves this decode's file ceiling.
+func (ib *infoType) effectiveMaxFiles() int { return effectiveMaxFiles(ib.maxFiles) }
 
 // UnmarshalBencode validates the shared info dictionary as it is decoded. Both
 // NewInfo and NewV2Info use this type, so negative lengths, overflowing sums and
@@ -171,6 +226,9 @@ func (ib *infoType) UnmarshalBencode(b []byte) error {
 	if err := bencode.DecodeBytes(b, &decoded); err != nil {
 		return err
 	}
+	// The freshly decoded value carries no ceiling; validate against the
+	// one the caller set on ib before decoding.
+	decoded.maxFiles = ib.maxFiles
 	if err := validateInfoLengths(infoType(decoded)); err != nil {
 		return err
 	}
@@ -185,9 +243,23 @@ func validateInfoLengths(ib infoType) error {
 	if ib.Length < 0 {
 		return fmt.Errorf("%w: single-file length %d", errNegativeFileLength, ib.Length)
 	}
+	if len(ib.Name) > maxPathLength {
+		return fmt.Errorf("%w: torrent name is %d bytes", errPathTooLong, len(ib.Name))
+	}
+	if len(ib.Files) > ib.effectiveMaxFiles() {
+		return fmt.Errorf("%w: %d files", errTooManyFiles, len(ib.Files))
+	}
 	var total int64
 	if len(ib.Files) > 0 {
 		for _, f := range ib.Files {
+			if err := validateV1Path(ib.Name, f.Path); err != nil {
+				return err
+			}
+			if len(f.PathUTF8) > 0 {
+				if err := validateV1Path(ib.Name, f.PathUTF8); err != nil {
+					return err
+				}
+			}
 			if err := addFileLength(&total, f.Length); err != nil {
 				return fmt.Errorf("file %q: %w", filepath.Join(f.Path...), err)
 			}
@@ -212,18 +284,48 @@ func validateInfoLengths(ib infoType) error {
 		}
 	}
 	if len(ib.FileTree) > 0 {
-		files, err := ParseFileTree(ib.FileTree)
+		files, err := parseFileTree(ib.FileTree, ib.effectiveMaxFiles())
 		if err != nil {
 			return err
 		}
-		if err := validateV2FileLengths(files, ib.PieceLength); err != nil {
+		if err := validateV2FileLengths(files, ib.PieceLength, ib.effectiveMaxFiles()); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func validateV2FileLengths(files []V2File, pieceLength uint32) error {
+// validateV1Path caps one v1 file path before any per-level work runs on it:
+// the torrent name counts as the first component of the storage path.
+func validateV1Path(name string, parts []string) error {
+	if len(parts)+1 > maxPathComponents {
+		return fmt.Errorf("%w: %d components", errPathTooDeep, len(parts)+1)
+	}
+	length := len(name) + len(parts) // separators
+	for _, part := range parts {
+		length += len(part)
+		if length > maxPathLength {
+			return fmt.Errorf("%w: over %d bytes", errPathTooLong, maxPathLength)
+		}
+	}
+	return nil
+}
+
+// validateStoragePath caps a joined storage path on the same terms.
+func validateStoragePath(p string) error {
+	if len(p) > maxPathLength {
+		return fmt.Errorf("%w: over %d bytes", errPathTooLong, maxPathLength)
+	}
+	if n := strings.Count(p, string(filepath.Separator)) + 1; n > maxPathComponents {
+		return fmt.Errorf("%w: %d components", errPathTooDeep, n)
+	}
+	return nil
+}
+
+func validateV2FileLengths(files []V2File, pieceLength uint32, maxFiles int) error {
+	if len(files) > maxFiles {
+		return fmt.Errorf("%w: %d files", errTooManyFiles, len(files))
+	}
 	var total int64
 	for _, f := range files {
 		if err := addFileLength(&total, f.Length); err != nil {
@@ -309,10 +411,23 @@ func rawPieces(b, decoded []byte) []byte {
 // NewInfo decodes b into an Info: v1, hybrid or (via ErrV2Only) v2-only.
 // Validation runs meta-version first, then piece data, then file names.
 func NewInfo(b []byte, utf8 bool, pad bool) (*Info, error) {
+	return newInfo(b, utf8, pad, Limits{})
+}
+
+// NewInfoWithLimits is NewInfo under the caller's file-count ceiling: a
+// MaxFiles above zero governs in the parser itself, below and above the
+// parser default, so a session configured past the default is not silently
+// capped there.
+func NewInfoWithLimits(b []byte, utf8 bool, pad bool, lim Limits) (*Info, error) {
+	return newInfo(b, utf8, pad, lim)
+}
+
+func newInfo(b []byte, utf8 bool, pad bool, lim Limits) (*Info, error) {
 	if err := bencodecheck.Validate(b); err != nil {
 		return nil, err
 	}
 	var ib infoType
+	ib.maxFiles = lim.MaxFiles
 	if err := bencode.DecodeBytes(b, &ib); err != nil {
 		return nil, err
 	}
@@ -426,6 +541,9 @@ func (i *Info) buildFiles(entries []file, multiFile, pad bool) error {
 		if !localStoragePath(joinedPath) {
 			return fmt.Errorf("unsafe file name: %q", joinedPath)
 		}
+		if err := validateStoragePath(joinedPath); err != nil {
+			return fmt.Errorf("file %q: %w", joinedPath, err)
+		}
 		i.Files[j] = File{
 			Path:    joinedPath,
 			Length:  f.Length,
@@ -445,13 +563,21 @@ func checkFileDirCollisions(files []File) error {
 			paths[f.Path] = struct{}{}
 		}
 	}
+	// One pass over each path's separators finds every ancestor: repeated
+	// filepath.Dir calls rescanned the whole string per level, so a path with
+	// a hundred thousand components cost quadratic time before path caps.
 	for _, f := range files {
 		if f.Padding {
 			continue
 		}
-		for dir := filepath.Dir(f.Path); dir != "." && dir != string(filepath.Separator); dir = filepath.Dir(dir) {
-			if _, ok := paths[dir]; ok {
-				return fmt.Errorf("file name used as a folder too: %q", dir)
+		for i := 0; i < len(f.Path); i++ {
+			if f.Path[i] != filepath.Separator {
+				continue
+			}
+			if dir := f.Path[:i]; dir != "" {
+				if _, ok := paths[dir]; ok {
+					return fmt.Errorf("file name used as a folder too: %q", dir)
+				}
 			}
 		}
 	}

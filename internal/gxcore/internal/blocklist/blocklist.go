@@ -113,20 +113,24 @@ func (b *Blocklist) SetManual(entries []string) (int, []string) {
 	return len(v4) + len(v6), invalid
 }
 
-// Reload the rules by reading new rules from a io.Reader.
+// Reload the rules by reading new rules from a io.Reader. The parse runs
+// outside the lock, like SetManual: a large list takes seconds to read, and
+// Blocked is on the hot path of the DHT loop and the dial resolver, so
+// holding the write lock through it would freeze every peer decision for the
+// duration. Only the swap of the finished slices takes the lock.
 func (b *Blocklist) Reload(r io.Reader) (int, error) {
-	b.m.Lock()
-	defer b.m.Unlock()
-
 	v4, v6, nv4, nv6, err := load(r, b.logger)
 	if err != nil {
 		return nv4 + nv6, err
 	}
 
+	b.m.Lock()
 	b.v4 = v4
 	b.v6 = v6
 	b.count = nv4 + nv6
-	return b.count, nil
+	count := b.count
+	b.m.Unlock()
+	return count, nil
 }
 
 // Rules is a parsed rule set. Its slices are never modified after a load, so

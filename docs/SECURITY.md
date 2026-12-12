@@ -29,8 +29,8 @@ interface.
 
 - **Optional login** (*Configuration → Access and services*): when enabled, clients outside
   the local network must log in (bcrypt password, signed 30-day session cookie;
-  a new password ends every session) or send the API key (`X-Api-Key` header or
-  `?apikey=`). Five wrong passwords from one address block further attempts for
+  a new password ends every session) or send the API key (`X-Api-Key` header; `?apikey=` only on the
+  read-only calendar feed, whose clients cannot send a header). Five wrong passwords from one address block further attempts for
   a minute and every failure is logged. Access control stays open, with a
   warning, until a password or a key is set; `GEXTTO_AUTH_DISABLE=1` turns it
   off to recover from a lock-out.
@@ -107,11 +107,10 @@ interface.
   and Prowlarr commonly run on the same host or LAN, private/loopback URLs are
   *not* blocked by default: protect the token and the network instead of
   relying on an SSRF filter.
-- **The configuration API returns integration keys in cleartext.** `GET
-  /api/config` includes indexer, TMDB and TVDB keys. Anyone who can call that
-  endpoint can read them; protect the port as described above. The login
-  password is stored only as a bcrypt hash and is never returned; the API key
-  is stored as configured.
+- **The configuration API does not return secret values.** `GET /api/config`
+  reports only whether indexer, TMDB and TVDB keys are set, never their
+  values. The login password is stored only as a bcrypt hash and is never
+  returned; the API key is stored as configured and likewise never returned.
 - **Event hooks and integrations receive your data.** A webhook payload, a
   Telegram message or a hook script contains titles, paths and hashes. Review
   the destinations you configure.

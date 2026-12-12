@@ -388,60 +388,6 @@ func collectWatchlist(value any, out *[][3]string) {
 	}
 }
 
-func applyWatchlistImport(cfg *Config, entries [][3]string) map[string]any {
-	seriesAdded := 0
-	moviesAdded := 0
-	for _, entry := range entries {
-		kind, title, year := entry[0], entry[1], entry[2]
-		if strings.TrimSpace(title) == "" {
-			continue
-		}
-		if kind == "series" {
-			found := false
-			for _, item := range cfg.Series {
-				if strings.EqualFold(item.Name, title) {
-					found = true
-					break
-				}
-			}
-			if found {
-				continue
-			}
-			cfg.Series = append(cfg.Series, SeriesConfig{
-				Name:     title,
-				Seasons:  "1+",
-				Language: "ita",
-				Enabled:  true,
-			})
-			seriesAdded++
-		} else {
-			found := false
-			for _, item := range cfg.Movies {
-				if strings.EqualFold(item.Name, title) {
-					found = true
-					break
-				}
-			}
-			if found {
-				continue
-			}
-			cfg.Movies = append(cfg.Movies, MovieConfig{
-				Name:     title,
-				Year:     year,
-				Language: "ita",
-				Enabled:  true,
-			})
-			moviesAdded++
-		}
-	}
-	return map[string]any{
-		"series_added": seriesAdded,
-		"movies_added": moviesAdded,
-		"series_total": len(cfg.Series),
-		"movies_total": len(cfg.Movies),
-	}
-}
-
 // SimklAuthPoll handles POST /api/simkl/auth/poll.
 func SimklAuthPoll(w http.ResponseWriter, r *http.Request, s *AppState) {
 	var input AuthCode

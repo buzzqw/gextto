@@ -993,9 +993,19 @@ const (
 	maxComicTorrentMetainfoSize = 16 << 20
 )
 
+// maxComicDownloadBytes bounds one direct comic download: without it a server
+// that keeps sending fills the volume until the 1800 s timeout. A variable so
+// tests can shrink it.
+var maxComicDownloadBytes int64 = 2 << 30
+
+// downloadTorrentFileTimeout bounds one .torrent metainfo download. A
+// variable so tests can shorten it.
+var downloadTorrentFileTimeout = 2 * time.Minute
+
 var (
-	errComicDownloadHTML    = errors.New("comic download returned HTML instead of a file")
-	errComicDownloadTorrent = errors.New("comic download returned a torrent file instead of a comic archive")
+	errComicDownloadHTML     = errors.New("comic download returned HTML instead of a file")
+	errComicDownloadTorrent  = errors.New("comic download returned a torrent file instead of a comic archive")
+	errComicDownloadTooLarge = errors.New("comic download exceeded the 2 GiB limit")
 )
 
 // GetComicsClient is the GetComics scraper.
@@ -1007,7 +1017,7 @@ type GetComicsClient struct {
 // NewGetComicsClient is `GetComicsClient::new`.
 func NewGetComicsClient() *GetComicsClient {
 	return &GetComicsClient{
-		client:  &http.Client{Timeout: 15 * time.Second},
+		client:  &http.Client{Timeout: 15 * time.Second, Transport: publicHTTPTransport(), CheckRedirect: safeRedirect},
 		baseURL: "https://getcomics.org",
 	}
 }
@@ -1032,7 +1042,7 @@ func (c *GetComicsClient) do(rawURL string) (*http.Response, error) {
 		return nil, err
 	}
 	request.Header.Set("User-Agent", comicsUserAgent)
-	response, err := c.client.Do(request)
+	response, err := comicsPageClient(c.client).Do(request)
 	if err != nil {
 		return nil, err
 	}
@@ -1251,13 +1261,36 @@ const (
 	comicHTTPCancelled
 )
 
+// comicsPageClient is the download client with the page timeout kept: page
+// fetches (post pages, /dls/ redirects, search/tag pages) follow the same
+// guard as file downloads — public transport when the caller supplied none,
+// a caller-supplied (test) transport untouched, safeRedirect always — and a
+// 15 s timeout unless the caller set its own.
+func comicsPageClient(client *http.Client) *http.Client {
+	guarded := comicsDownloadClient(client)
+	guarded.Timeout = 15 * time.Second
+	if client != nil && client.Timeout > 0 {
+		guarded.Timeout = client.Timeout
+	}
+	return guarded
+}
+
 // comicsDownloadClient strips the requester timeout so the long per-request
 // context of a file download is not cut short by the 15 s page timeout.
+// Redirects go through safeRedirect (no HTTPS downgrade, no credentials to
+// another origin), and a client without its own transport — the production
+// one — dials only public addresses: the download link was chosen by the
+// site that served the post, so it must not reach LAN services. A caller
+// that supplies its own transport (tests) keeps it.
 func comicsDownloadClient(client *http.Client) *http.Client {
-	if client == nil {
-		return &http.Client{}
+	transport := http.RoundTripper(nil)
+	if client != nil {
+		transport = client.Transport
 	}
-	return &http.Client{Transport: client.Transport}
+	if transport == nil {
+		transport = publicHTTPTransport()
+	}
+	return &http.Client{Transport: transport, CheckRedirect: safeRedirect}
 }
 
 // comicDownloadFilename is the `.cbz` name derived from a post title.
@@ -1503,6 +1536,11 @@ func downloadHTTPOnce(client *http.Client, id, rawURL, targetDir, title string, 
 				return comicHTTPCompleted, "", writeErr
 			}
 			downloaded += int64(read)
+			if downloaded > maxComicDownloadBytes {
+				_ = file.Close()
+				_ = os.Remove(temporary)
+				return comicHTTPCompleted, "", errComicDownloadTooLarge
+			}
 			elapsed := time.Since(started).Seconds()
 			if elapsed < 0.001 {
 				elapsed = 0.001
@@ -1603,7 +1641,8 @@ func comicArchiveNamedForItsBytes(path string) string {
 }
 
 func isPermanentComicDownloadError(err error) bool {
-	return errors.Is(err, errComicDownloadHTML) || errors.Is(err, errComicDownloadTorrent)
+	return errors.Is(err, errComicDownloadHTML) || errors.Is(err, errComicDownloadTorrent) ||
+		errors.Is(err, errComicDownloadTooLarge)
 }
 
 // comicFileIsTorrent identifies a completed BitTorrent metainfo file without
@@ -1637,7 +1676,9 @@ func DownloadTorrentFile(client *http.Client, rawURL, targetDir string) (string,
 	if err := os.MkdirAll(targetDir, 0o755); err != nil {
 		return "", err
 	}
-	request, err := http.NewRequest(http.MethodGet, rawURL, nil)
+	ctx, cancel := context.WithTimeout(context.Background(), downloadTorrentFileTimeout)
+	defer cancel()
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
 		return "", err
 	}

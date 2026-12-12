@@ -67,6 +67,11 @@ func TestBatchDownloadAcceptsTorrentOnlyListing(t *testing.T) {
 	if err := CompleteSetup(state.cfg); err != nil {
 		t.Fatalf("complete setup: %v", err)
 	}
+	// The listing's .torrent link is on this loopback test server: opt in to
+	// private web sources, as an operator with a LAN indexer would. (The
+	// fetch path re-reads the configuration from the database, so the
+	// environment opt-in is the reliable switch here.)
+	t.Setenv("GX_TORRENT_WEB_SOURCES_ALLOW_PRIVATE", "1")
 	server := httptest.NewServer(Router(state))
 	defer server.Close()
 

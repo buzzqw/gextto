@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/buzzqw/gextto/internal/gxcore/torrent"
@@ -132,6 +133,7 @@ func (d *Daemon) setFilePriorities(key string, priorities []int) error {
 	d.moving[id] = true
 	if err := t.Stop(); err != nil {
 		delete(d.moving, id)
+		meta.FilePriorities = previous
 		d.mu.Unlock()
 		return err
 	}
@@ -155,16 +157,46 @@ func (d *Daemon) finishSelection(id string, t *torrent.Torrent, paths []string, 
 		d.mu.Lock()
 		defer d.mu.Unlock()
 		delete(d.moving, id)
-		if meta, ok := d.state.Torrents[id]; ok {
+		meta, ok := d.state.Torrents[id]
+		if ok {
 			meta.FilePriorities = previous
-			meta.Error = "file selection failed: " + errStopTimeout.Error()
 		}
-		logf("file selection of %s: %v", id, errStopTimeout)
+		// Nothing was moved, so a torrent that was running can simply be
+		// started again as it was: only a failed restart justifies leaving
+		// the selection failure on the torrent, where it would keep it out
+		// of the queue. Mirrors the success path below.
+		restarted := false
+		var restartErr error
+		if wasRunning {
+			if restartErr = t.Start(); restartErr == nil {
+				restarted = true
+			}
+		}
+		switch {
+		case restarted:
+			logf("file selection of %s: %v, so nothing was changed and the torrent was started again as it was", id, errStopTimeout)
+		case wasRunning:
+			if ok {
+				meta.Error = "file selection failed: " + errStopTimeout.Error()
+			}
+			logfError("the file selection of %s failed because the torrent did not stop in time, and it could not be started again afterwards either: %v", id, restartErr)
+		default:
+			if ok {
+				meta.Error = "file selection failed: " + errStopTimeout.Error()
+			}
+			logf("file selection of %s: %v", id, errStopTimeout)
+		}
 		d.saveLocked()
 		d.poke()
 		return
 	}
 	skipped := func(mask []bool, i int) bool { return i < len(mask) && mask[i] }
+	// Stop at the first failure and put the files already moved back: the
+	// selection is only recorded (in the state and in the engine) once
+	// every file is where the new priorities want it, so a half-moved
+	// selection can never be what the torrent runs with.
+	type relocated struct{ from, to string }
+	var moved []relocated
 	var moveErr error
 	dropped := 0
 	for i, rel := range paths {
@@ -183,24 +215,51 @@ func (d *Daemon) finishSelection(id string, t *torrent.Torrent, paths []string, 
 			// Nothing was downloaded: there is no byte to preserve, so the
 			// file is dropped instead of copied.
 			err = dropEmptyFile(from, to)
-			dropped++
+			if err == nil {
+				dropped++
+			}
 		} else {
 			err = relocateFile(from, to)
 		}
-		if err != nil && moveErr == nil {
+		if err != nil {
 			moveErr = err
+			break
+		}
+		if !empty {
+			moved = append(moved, relocated{from: from, to: to})
 		}
 	}
-	if dropped > 0 {
-		logf("file selection of %s: %d empty files dropped instead of being copied", id, dropped)
+	if moveErr != nil {
+		var notPutBack []string
+		for i := len(moved) - 1; i >= 0; i-- {
+			if err := relocateFile(moved[i].to, moved[i].from); err != nil {
+				notPutBack = append(notPutBack, moved[i].to)
+			}
+		}
+		if len(notPutBack) > 0 {
+			// The previous selection is restored below either way, but the
+			// files that could not be put back are left where the failed
+			// move put them: say so at error level, naming them, instead
+			// of a warning per file that then disappears into the restore.
+			logfError("the file selection of %s failed and these files could not be put back where they were: %s", id, strings.Join(notPutBack, ", "))
+		}
+	} else {
+		if dropped > 0 {
+			logf("file selection of %s: %d empty files dropped instead of being copied", id, dropped)
+		}
+		d.setSelection(id, priorities)
 	}
-	d.setSelection(id, priorities)
 
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	delete(d.moving, id)
 	if meta, ok := d.state.Torrents[id]; ok && moveErr != nil {
+		// The new priorities were saved before the goroutine started:
+		// restore the previous ones, in the state and (below) in the
+		// engine, exactly as the stop-timeout path above does.
+		meta.FilePriorities = previous
 		meta.Error = "file selection failed: " + moveErr.Error()
+		d.setSelection(id, previous)
 		logf("file selection of %s: %v", id, moveErr)
 	}
 	if wasRunning && moveErr == nil {

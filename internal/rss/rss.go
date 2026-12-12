@@ -75,6 +75,15 @@ func (r TitleFilter) Filter(list []Item) []Item {
 	return out
 }
 
+// Bounds on what one feed body may accumulate, so a hostile or broken feed
+// (a body of tens of megabytes can carry ~10^6 entries) cannot exhaust memory
+// in a single parse: at most maxRSSItems entries are kept, and each item's
+// Description is truncated at maxRSSDescriptionBytes.
+const (
+	maxRSSItems            = 10000
+	maxRSSDescriptionBytes = 64 << 10
+)
+
 // Read is one successful read of a feed: how many rows the page carried and how
 // many items were kept from them. A page with rows and no item is a listing
 // whose markup no longer matches the parser, not an empty listing.
@@ -151,6 +160,9 @@ func parseCounted(r io.Reader, source string) ([]Item, int, error) {
 			if name == "item" || name == "entry" {
 				inItem = true
 				rows++
+				if rows > maxRSSItems {
+					return items, rows, nil
+				}
 				item = Item{Source: source}
 				free, known, factor = nil, nil, nil
 				current = ""
@@ -183,7 +195,13 @@ func parseCounted(r io.Reader, source string) ([]Item, int, error) {
 				case "title":
 					item.Title = value
 				case "description", "summary", "content":
-					item.Description += value + " "
+					if len(item.Description) < maxRSSDescriptionBytes {
+						chunk := value + " "
+						if room := maxRSSDescriptionBytes - len(item.Description); len(chunk) > room {
+							chunk = chunk[:room]
+						}
+						item.Description += chunk
+					}
 				case "link":
 					rememberLink(&item, value)
 				case "guid", "id":

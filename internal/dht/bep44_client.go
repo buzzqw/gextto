@@ -125,11 +125,18 @@ func (d *DHT) bep44Lookup(req bep44LookupRequest) (*StoredItem, error) {
 	}
 	result := make(chan bep44Result, 1)
 	req.result = result
+	// The timeout covers the submit too: waiting only on d.stop here left a
+	// caller hanging past its timeout whenever the run loop was busy.
+	submit := time.NewTimer(req.timeout)
 	select {
 	case d.bep44Request <- req:
 	case <-d.stop:
+		submit.Stop()
 		return nil, errors.New("dht: stopped")
+	case <-submit.C:
+		return nil, errors.New("dht: bep44 timeout")
 	}
+	submit.Stop()
 	select {
 	case res := <-result:
 		return res.item, res.err

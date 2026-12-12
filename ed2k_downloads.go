@@ -134,6 +134,32 @@ func ed2kQueued(cfg *Config, hash string) bool {
 	return false
 }
 
+// ed2kQueuedKnown reports whether aMule's queue holds the file and whether
+// the queue could be read at all. An unreachable aMule is not evidence of
+// absence: the second result is false then, and callers that must distinguish
+// "not queued" from "unknown" (interrupted-add recovery) wait instead of
+// acting on a guess.
+func ed2kQueuedKnown(cfg *Config, hash string) (present, known bool) {
+	if cfg == nil || !ed2kEnabled(cfg) {
+		return false, false
+	}
+	downloads, ok := ed2kDownloadQueue(cfg)
+	if !ok {
+		return false, false
+	}
+	hash = strings.ToLower(hash)
+	for _, download := range downloads {
+		if download.Hash == hash {
+			return true, true
+		}
+	}
+	return false, true
+}
+
+// ed2kPresenceKnown is ed2kQueuedKnown behind a variable so tests can stub
+// aMule's reachability without a core.
+var ed2kPresenceKnown = ed2kQueuedKnown
+
 // errEd2kNotQueued reports a remove of a file aMule no longer has in its
 // download queue.
 var errEd2kNotQueued = errors.New("the file is not in aMule's download queue")
@@ -425,6 +451,10 @@ func (s ed2kSession) PollEvents() []models.TorrentEvent {
 	}
 	var events []models.TorrentEvent
 	present := make(map[string]struct{}, len(downloads))
+	pendingSet := make(map[string]struct{}, len(pending))
+	for _, hash := range pending {
+		pendingSet[strings.ToLower(hash)] = struct{}{}
+	}
 	candidates := map[string]struct{}{}
 	incoming := ed2kIncomingDir(s.cfg)
 	for _, download := range downloads {
@@ -445,13 +475,23 @@ func (s ed2kSession) PollEvents() []models.TorrentEvent {
 		if path != "" && ed2kFileReady(hash, path, download.Size) {
 			wasComplete, seen := ed2kLastStatus[hash]
 			ed2kLastStatus[hash] = true
-			if !seen || !wasComplete {
+			// Emit once when the file first completes. If the completion
+			// import then fails transiently, the download stays pending in
+			// the database and completion recovery (which only scans the
+			// torrent engine) never sees it: re-emit after ed2kReportRetry
+			// for as long as it remains pending, mirroring the shared-files
+			// path below. A download no longer pending is never re-emitted.
+			_, stillPending := pendingSet[hash]
+			reportedAt, reported := ed2kReported[hash]
+			retryDue := stillPending && (!reported || time.Since(reportedAt) >= ed2kReportRetry)
+			if !seen || !wasComplete || retryDue {
 				events = append(events, models.TorrentEvent{
 					Kind:     "torrent_finished",
 					Hash:     hash,
 					Name:     name,
 					SavePath: incoming,
 				})
+				ed2kReported[hash] = time.Now()
 			}
 			continue
 		}
@@ -470,10 +510,8 @@ func (s ed2kSession) PollEvents() []models.TorrentEvent {
 			candidates[hash] = struct{}{}
 		}
 	}
-	pendingSet := make(map[string]struct{}, len(pending))
 	for _, hash := range pending {
 		hash = strings.ToLower(hash)
-		pendingSet[hash] = struct{}{}
 		if _, inQueue := present[hash]; inQueue {
 			continue
 		}

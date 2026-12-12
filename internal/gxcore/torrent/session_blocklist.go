@@ -177,12 +177,8 @@ func (s *Session) reloadBlocklist(ctx context.Context) error {
 	resp.Body.Close()
 
 	if resp.Header.Get("content-type") == "application/x-gzip" {
-		gr, err := gzip.NewReader(bytes.NewReader(buf))
+		buf, err = gunzipLimited(buf, s.config.BlocklistMaxResponseSize)
 		if err != nil {
-			return err
-		}
-		defer gr.Close()
-		if buf, err = io.ReadAll(gr); err != nil {
 			return err
 		}
 	}
@@ -195,6 +191,26 @@ func (s *Session) reloadBlocklist(ctx context.Context) error {
 	s.mBlocklist.Unlock()
 
 	return s.storeBlocklistTimestamp(now, buf, resp.Header.Get("ETag"), resp.Header.Get("Last-Modified"))
+}
+
+// gunzipLimited decompresses a gzipped blocklist, refusing anything past max
+// decompressed bytes. The ceiling on the compressed body alone is not enough:
+// a gzip of zeros compresses about a thousand to one, so a few megabytes on
+// the wire could otherwise become gigabytes in memory (and in the session db).
+func gunzipLimited(buf []byte, max int64) ([]byte, error) {
+	gr, err := gzip.NewReader(bytes.NewReader(buf))
+	if err != nil {
+		return nil, err
+	}
+	defer gr.Close()
+	out, err := io.ReadAll(io.LimitReader(gr, max+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(out)) > max {
+		return nil, errors.New("decompressed blocklist too big")
+	}
+	return out, nil
 }
 
 // storeBlocklistTimestamp persists one answer: the list (nil when the server

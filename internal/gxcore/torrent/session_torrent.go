@@ -2,6 +2,7 @@ package torrent
 
 import (
 	"archive/tar"
+	"context"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/buzzqw/gextto/internal/gxcore/internal/bitfield"
 	"github.com/buzzqw/gextto/internal/gxcore/internal/metainfo"
+	"github.com/buzzqw/gextto/internal/gxcore/internal/netx"
 	"github.com/buzzqw/gextto/internal/gxcore/internal/peersource"
 	"github.com/buzzqw/gextto/internal/gxcore/internal/resumer/boltdbresumer"
 	"github.com/buzzqw/gextto/internal/gxcore/internal/tracker"
@@ -565,6 +567,18 @@ func (t *Torrent) Verify() error {
 // Session transfer
 // ---------------------------------------------------------------------------
 
+// moveTimeout bounds one whole transfer. A move ships the torrent's files,
+// so it cannot use a short request timeout; the bound exists so a target
+// that accepts the connection and then says nothing cannot hang the caller
+// (with the torrent already stopped) for ever. A variable for the tests.
+var moveTimeout = time.Hour
+
+// errMoveAborted fails the body pipe when Move leaves by a path that does
+// not already close the reader with the real error (the non-200 exit), so
+// prepareBody and the tar goroutine under it never stay blocked on a reader
+// nobody will drain again.
+var errMoveAborted = errors.New("move aborted before the transfer completed")
+
 // Move pushes the torrent to another session's /move-torrent endpoint
 // (host:port) and drops the local copy keeping its data.
 func (t *Torrent) Move(target string) error {
@@ -574,23 +588,43 @@ func (t *Torrent) Move(target string) error {
 		return err
 	}
 
+	ctx, cancel := context.WithTimeout(context.Background(), moveTimeout)
+	defer cancel()
+
 	pr, pw := io.Pipe()
+	// Guard every exit after the pipe exists: paths that return without
+	// closing pr first (the non-200 response below) still fail the pipe, so
+	// prepareBody cannot strand. The success path sets completed once the
+	// 200 is in, keeping its semantics unchanged.
+	completed := false
+	defer func() {
+		if !completed {
+			_ = pr.CloseWithError(errMoveAborted)
+		}
+	}()
 	mw := multipart.NewWriter(pw)
 	go t.prepareBody(pw, mw, spec)
 
-	req, err := http.NewRequest(http.MethodPost, target+"/move-torrent?id="+t.torrent.id, pr) // nolint: noctx
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target+"/move-torrent?id="+t.torrent.id, pr)
 	if err != nil {
+		// Fail the pipe on every exit path: prepareBody (and the tar
+		// goroutine under it) block on it, and an unclosed reader stranded
+		// both goroutines on every failed attempt.
+		_ = pr.CloseWithError(err)
 		return err
 	}
 	req.Header.Set("Content-Type", mw.FormDataContentType())
-	resp, err := http.DefaultClient.Do(req)
+	client := http.Client{Transport: netx.HTTPTransport()}
+	resp, err := client.Do(req)
 	if err != nil {
+		_ = pr.CloseWithError(err)
 		return err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("http error: %d", resp.StatusCode)
 	}
+	completed = true
 	return t.torrent.session.RemoveTorrent(t.torrent.id, true)
 }
 
@@ -626,9 +660,13 @@ func (t *Torrent) prepareBody(pw *io.PipeWriter, mw *multipart.Writer, spec *bol
 	tpr, tpw := io.Pipe()
 	go t.generateTar(tpw)
 	if _, err = io.Copy(dw, tpr); err != nil {
+		// Close the tar pipe with the error, or generateTar blocks for
+		// ever writing to a reader nobody will drain again.
+		_ = tpr.CloseWithError(err)
 		t.torrent.log.Errorln("error copying pipe:", err)
 		return
 	}
+	_ = tpr.Close()
 	if err = mw.Close(); err != nil {
 		t.torrent.log.Errorln("cannot close multipart writer:", err)
 		return

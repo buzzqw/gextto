@@ -260,6 +260,18 @@ func loopback(listen string) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
+// exposedStandaloneWarning is the startup warning for a standalone daemon
+// reachable from other machines with no password and no token: the full API
+// is then open to anyone who can reach the address. The trusted-LAN model
+// (and its defaults) stays as it is — this only makes the exposure loud in
+// the log. "" when the daemon is not exposed that way.
+func exposedStandaloneWarning(mode Mode, listen, token, password string) string {
+	if mode != ModeStandalone || loopback(listen) || token != "" || strings.TrimSpace(password) != "" {
+		return ""
+	}
+	return fmt.Sprintf("gx-torrent is listening on %s without a password or a token, so anyone who can reach this address has full control of the daemon: set a password in the settings or a token with -token/GX_TORRENT_TOKEN if this machine is reachable from networks you do not trust", listen)
+}
+
 // defaultListen is the page/API address when neither settings.json nor the flag
 // sets one. Standalone is a client meant to be driven from another machine (its
 // web UI, *arr apps, mobile apps), so it listens on every interface and is
@@ -384,6 +396,9 @@ func main() {
 	}
 	if modeValue != ModeStandalone && !loopback(listenValue) && tokenValue == "" && !*insecure {
 		daemonFatal("refusing to listen on %s without a token: set -token/GX_TORRENT_TOKEN or use -insecure", listenValue)
+	}
+	if msg := exposedStandaloneWarning(modeValue, listenValue, tokenValue, optStr(settingsStore, standalonePasswordKey, "")); msg != "" {
+		logfWarn("%s", msg)
 	}
 	portBegin, portEnd, err := resolvePortRange(*ports, settingsStore)
 	if err != nil {

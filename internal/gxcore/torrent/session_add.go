@@ -81,14 +81,19 @@ func (s *Session) AddTorrent(r io.Reader, opt *AddTorrentOptions) (*Torrent, err
 	return t, err
 }
 
-// parseMetaInfo decodes metainfo capped at the configured piece ceiling.
+// parseMetaInfo decodes metainfo capped at the configured piece ceiling;
+// the configured file ceiling goes into the parser itself (Limits), so a
+// MaxFiles above the parser default is the effective ceiling there too.
 func (s *Session) parseMetaInfo(r io.Reader) (*metainfo.MetaInfo, error) {
-	mi, err := metainfo.New(r)
+	mi, err := metainfo.NewWithLimits(r, metainfo.Limits{MaxFiles: s.config.MaxFiles})
 	if err != nil {
 		return nil, err
 	}
 	if mi.Info.NumPieces > s.config.MaxPieces {
 		return nil, fmt.Errorf("too many pieces: %d", mi.Info.NumPieces)
+	}
+	if err := s.checkFileCount(len(mi.Info.Files)); err != nil {
+		return nil, err
 	}
 	return mi, nil
 }
@@ -373,7 +378,7 @@ func (s *Session) addMagnetFromSources(ma *magnet.Magnet, opt *AddTorrentOptions
 			lastErr = err
 			continue
 		}
-		mi, err := metainfo.New(bytes.NewReader(data))
+		mi, err := metainfo.NewWithLimits(bytes.NewReader(data), metainfo.Limits{MaxFiles: s.config.MaxFiles})
 		if err != nil {
 			lastErr = err
 			continue

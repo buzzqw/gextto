@@ -111,6 +111,18 @@ func buildConfigExport(cfg *Config, includeSecrets bool) configExport {
 type configImportPlan struct {
 	settings map[string]string
 	warnings []string
+	// sections names the document sections the import would apply, and
+	// eventHooks spells out every program an event_hooks section would run
+	// (with its arguments), so the preview confirms an executable knowingly
+	// instead of a bare count.
+	sections   []string
+	eventHooks []configImportHookPreview
+}
+
+type configImportHookPreview struct {
+	Name    string `json:"name"`
+	Program string `json:"program"`
+	Args    string `json:"args"`
 }
 
 func parseConfigImport(raw []byte, cfg *Config, current []IndexerConfig) (*configImportPlan, error) {
@@ -147,6 +159,23 @@ func parseConfigImport(raw []byte, cfg *Config, current []IndexerConfig) (*confi
 	}
 	for key, value := range document.Sections {
 		if key == "settings" || key == "series" || key == "movies" || key == "indexers" {
+			continue
+		}
+		// Only the known sections may become settings: an arbitrary section
+		// name in a third-party file must not turn into a key nobody vetted
+		// (a section called auth_enabled would otherwise slip past the
+		// settings loop above). Secrets are refused here too, exactly as in
+		// the settings loop.
+		if !configTransferSections[key] {
+			plan.warnings = append(plan.warnings, "unknown section "+key+" was ignored")
+			continue
+		}
+		if configTransferSecretKeys[key] {
+			plan.warnings = append(plan.warnings, "secret "+key+" was ignored")
+			continue
+		}
+		if !settingKeyAllowed(key) && !configTransferSections[key] {
+			plan.warnings = append(plan.warnings, "unknown setting "+key+" was ignored")
 			continue
 		}
 		if !json.Valid(value) {
@@ -198,6 +227,20 @@ func parseConfigImport(raw []byte, cfg *Config, current []IndexerConfig) (*confi
 		}
 		if raw, err := json.Marshal(indexers); err == nil {
 			plan.settings["indexers"] = string(raw)
+		}
+	}
+	for key := range document.Sections {
+		plan.sections = append(plan.sections, key)
+	}
+	sort.Strings(plan.sections)
+	if raw, ok := plan.settings["event_hooks"]; ok {
+		var hooks []EventHook
+		if json.Unmarshal([]byte(raw), &hooks) == nil {
+			for _, hook := range hooks {
+				plan.eventHooks = append(plan.eventHooks, configImportHookPreview{
+					Name: hook.Name, Program: hook.Program, Args: hook.Args,
+				})
+			}
 		}
 	}
 	sort.Strings(plan.warnings)
@@ -280,7 +323,7 @@ func ConfigImportPreview(w http.ResponseWriter, r *http.Request, s *AppState) {
 		jsonError(w, http.StatusBadRequest, utils.RedactURLSecrets(err.Error()))
 		return
 	}
-	jsonResponse(w, map[string]any{"ok": true, "sections": len(plan.settings), "warnings": plan.warnings})
+	jsonResponse(w, map[string]any{"ok": true, "sections": len(plan.settings), "section_names": plan.sections, "event_hooks": plan.eventHooks, "warnings": plan.warnings})
 }
 
 // ConfigImport implements POST /api/config/import. The same document must first
@@ -305,5 +348,5 @@ func ConfigImport(w http.ResponseWriter, r *http.Request, s *AppState) {
 		jsonError(w, http.StatusInternalServerError, utils.RedactURLSecrets(err.Error()))
 		return
 	}
-	jsonResponse(w, map[string]any{"ok": true, "sections": len(plan.settings), "warnings": plan.warnings})
+	jsonResponse(w, map[string]any{"ok": true, "sections": len(plan.settings), "section_names": plan.sections, "event_hooks": plan.eventHooks, "warnings": plan.warnings})
 }

@@ -380,6 +380,50 @@ func TestNormalizeState(t *testing.T) {
 	}
 }
 
+// TestStateName pins the shared normalized→qBittorrent mapping used by both
+// Gextto's compatibility API and the gx-torrent daemon.
+func TestStateName(t *testing.T) {
+	cases := []struct {
+		state                  string
+		complete, pinned, auto bool
+		want                   string
+	}{
+		{"downloading", false, false, false, "downloading"},
+		{"downloading", false, true, false, "forcedDL"},
+		{"downloading_metadata", false, false, false, "metaDL"},
+		{"downloading_metadata", false, true, false, "forcedMetaDL"},
+		{"seeding", true, false, false, "uploading"},
+		{"seeding", true, true, false, "forcedUP"},
+		{"paused", false, false, false, "pausedDL"},
+		{"paused", true, false, false, "pausedUP"},
+		{"paused", false, false, true, "queuedDL"},
+		{"paused", true, false, true, "queuedUP"},
+		{"queued", false, false, false, "queuedDL"},
+		{"queued", true, false, false, "queuedUP"},
+		{"stalled", false, false, false, "stalledDL"},
+		{"stalled", true, false, false, "stalledUP"},
+		{"checking_files", false, false, false, "checkingDL"},
+		{"checking_files", true, false, false, "checkingUP"},
+		{"moving", false, false, false, "moving"},
+		{"error", false, false, false, "error"},
+		{"weird", false, false, false, "unknown"},
+		{"", false, false, false, "unknown"},
+	}
+	for _, c := range cases {
+		if got := StateName(c.state, c.complete, c.pinned, c.auto); got != c.want {
+			t.Errorf("StateName(%q, %v, %v, %v) = %q, want %q", c.state, c.complete, c.pinned, c.auto, got, c.want)
+		}
+	}
+	// Round trip: every name StateName emits normalizes back to a normalized
+	// state (forcedDL → downloading, queuedUP → queued, and so on).
+	for _, c := range cases {
+		name := StateName(c.state, c.complete, c.pinned, c.auto)
+		if got := NormalizeState(name); got == "unknown" && c.state != "weird" && c.state != "" {
+			t.Errorf("NormalizeState(StateName(%q)) = unknown via %q", c.state, name)
+		}
+	}
+}
+
 func TestMagnetHash(t *testing.T) {
 	if got := magnetHash("magnet:?xt=urn:btih:ABCDEF0123456789ABCDEF0123456789ABCDEF01&dn=x"); got != "abcdef0123456789abcdef0123456789abcdef01" {
 		t.Fatalf("magnetHash = %q", got)

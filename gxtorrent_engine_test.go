@@ -79,6 +79,16 @@ func (f *fakeGxDaemon) seen(prefix string) bool {
 	return false
 }
 
+// listNow forces a fresh sync against the fake daemon: the configured poll
+// interval 0 is floored by effectivePollInterval, so tests reset the
+// throttle clock instead of sleeping.
+func (e *gxTorrentEngine) listNow() []models.TorrentView {
+	e.mu.Lock()
+	e.lastAttempt = time.Time{}
+	e.mu.Unlock()
+	return e.List()
+}
+
 func newTestGxEngine(t *testing.T, token string) (*gxTorrentEngine, *fakeGxDaemon) {
 	t.Helper()
 	fake := &fakeGxDaemon{}
@@ -134,14 +144,14 @@ func TestGxSetGlobalSpeedLimitsAlwaysReasserts(t *testing.T) {
 func TestGxEngineMapsStatesAndEmitsEvents(t *testing.T) {
 	engine, fake := newTestGxEngine(t, "")
 	fake.set(gxTorrentItem{Hash: "AA", Name: "Show", State: "downloading_metadata", SavePath: "/dl", SeedRatio: -1, SeedDays: -1})
-	views := engine.List()
+	views := engine.listNow()
 	if len(views) != 1 || views[0].Hash != "aa" || views[0].State != "downloading_metadata" || views[0].HasMetadata {
 		t.Fatalf("unexpected view %+v", views)
 	}
 
 	fake.set(gxTorrentItem{Hash: "aa", Name: "Show", State: "downloading", SavePath: "/dl", ContentPath: "/dl/Show", Progress: 40,
 		TotalSize: 100, TotalDone: 40, HasMetadata: true, AutoManaged: true})
-	engine.List()
+	engine.listNow()
 	if events := engine.PollEvents(); len(events) != 1 || events[0].Kind != "metadata_received" {
 		t.Fatalf("metadata events = %+v", events)
 	}
@@ -150,7 +160,7 @@ func TestGxEngineMapsStatesAndEmitsEvents(t *testing.T) {
 	// Without CompletedAt this must not start post-processing.
 	fake.set(gxTorrentItem{Hash: "aa", Name: "Show", State: "checking_files", SavePath: "/dl", ContentPath: "/dl/Show", Progress: 100,
 		TotalSize: 100, TotalDone: 100, HasMetadata: true, AutoManaged: true})
-	engine.List()
+	engine.listNow()
 	if events := engine.PollEvents(); len(events) != 0 {
 		t.Fatalf("unverified completion emitted events: %+v", events)
 	}
@@ -158,7 +168,7 @@ func TestGxEngineMapsStatesAndEmitsEvents(t *testing.T) {
 	completedAt := time.Now().Unix()
 	fake.set(gxTorrentItem{Hash: "aa", Name: "Show", State: "seeding", SavePath: "/dl", ContentPath: "/dl/Show", Progress: 100,
 		TotalSize: 100, TotalDone: 100, HasMetadata: true, AutoManaged: true, CompletedAt: completedAt})
-	engine.List()
+	engine.listNow()
 	events := engine.PollEvents()
 	kinds := map[string]bool{}
 	var finished *models.TorrentEvent
@@ -174,7 +184,7 @@ func TestGxEngineMapsStatesAndEmitsEvents(t *testing.T) {
 	if event := *finished; event.SavePath != "/dl" || event.ContentPath != "/dl/Show" || event.Hash != "aa" {
 		t.Fatalf("event without save path/content path/hash: %+v", event)
 	}
-	view := engine.List()[0]
+	view := engine.listNow()[0]
 	if !view.IsSeeding || view.Progress != 100 || view.Diagnosis != "seeding" || view.ContentPath != "/dl/Show" {
 		t.Fatalf("unexpected seeding view %+v", view)
 	}
@@ -184,7 +194,7 @@ func TestGxEngineMapsPinned(t *testing.T) {
 	engine, fake := newTestGxEngine(t, "")
 	fake.set(gxTorrentItem{Hash: "aa", Name: "Show", State: "seeding", SavePath: "/dl",
 		SeedRatio: -1, SeedDays: -1, AutoManaged: false, Pinned: true})
-	views := engine.List()
+	views := engine.listNow()
 	if len(views) != 1 || !views[0].Pinned || views[0].AutoManaged {
 		t.Fatalf("pinned flag not mapped: %+v", views)
 	}
@@ -193,13 +203,13 @@ func TestGxEngineMapsPinned(t *testing.T) {
 func TestGxEngineKeepsStaleCacheDuringOutage(t *testing.T) {
 	engine, fake := newTestGxEngine(t, "")
 	fake.set(gxTorrentItem{Hash: "aa", Name: "Show", State: "downloading"})
-	if len(engine.List()) != 1 || !engine.SessionHealthy() {
+	if len(engine.listNow()) != 1 || !engine.SessionHealthy() {
 		t.Fatal("expected a healthy snapshot")
 	}
 	fake.mu.Lock()
 	fake.down = true
 	fake.mu.Unlock()
-	if len(engine.List()) != 1 {
+	if len(engine.listNow()) != 1 {
 		t.Fatal("an outage must keep the stale snapshot")
 	}
 	if engine.SessionHealthy() {
@@ -210,7 +220,7 @@ func TestGxEngineKeepsStaleCacheDuringOutage(t *testing.T) {
 func TestGxEngineStalledFlowUsesParkAndProbe(t *testing.T) {
 	engine, fake := newTestGxEngine(t, "")
 	fake.set(gxTorrentItem{Hash: "aa", Name: "Show", State: "downloading", Progress: 10, TotalSize: 100})
-	engine.List()
+	engine.listNow()
 	if ok, err := engine.MarkStalled("AA"); err != nil || !ok {
 		t.Fatalf("park: %v %v", ok, err)
 	}
@@ -299,7 +309,7 @@ func TestGxRemoveDropsOnlyTheStateTorrentCopy(t *testing.T) {
 func TestGxEngineOperations(t *testing.T) {
 	engine, fake := newTestGxEngine(t, "s3cret")
 	fake.set(gxTorrentItem{Hash: "aa", Name: "Show", State: "seeding", SavePath: "/dl", Progress: 100, TotalSize: 10, TotalDone: 10, HasMetadata: true})
-	engine.List()
+	engine.listNow()
 
 	if ok, err := engine.Remove("aa", true); err != nil || !ok {
 		t.Fatalf("remove: %v %v", ok, err)
@@ -349,7 +359,7 @@ func TestGxEngineOperations(t *testing.T) {
 func TestGxEngineSetLimitsSendsOnlyTheNamedFields(t *testing.T) {
 	engine, fake := newTestGxEngine(t, "")
 	fake.set(gxTorrentItem{Hash: "aa", Name: "Show", State: "seeding", SavePath: "/dl", Progress: 100})
-	_ = engine.List()
+	_ = engine.listNow()
 
 	if ok, err := engine.SetLimits("aa", nil, nil, nil, int64Ptr(0)); err != nil || !ok {
 		t.Fatalf("seed days only: ok=%v err=%v", ok, err)
@@ -375,15 +385,17 @@ func TestGxEngineSetLimitsSendsOnlyTheNamedFields(t *testing.T) {
 func TestGxEngineMoveEmitsStorageMoved(t *testing.T) {
 	engine, fake := newTestGxEngine(t, "")
 	fake.set(gxTorrentItem{Hash: "aa", Name: "Show", State: "seeding", SavePath: "/dl", ContentPath: "/dl/Show", Progress: 100, TotalSize: 10, TotalDone: 10, HasMetadata: true})
-	engine.List()
+	engine.listNow()
 	if ok, err := engine.MoveStorage("aa", "/library"); err != nil || !ok {
 		t.Fatalf("move: %v %v", ok, err)
 	}
 	fake.set(gxTorrentItem{Hash: "aa", Name: "Show", State: "moving", SavePath: "/dl", ContentPath: "/dl/Show", Progress: 100, TotalSize: 10, TotalDone: 10, HasMetadata: true})
+	engine.listNow()
 	if events := engine.PollEvents(); len(events) != 0 {
 		t.Fatalf("no event while moving: %+v", events)
 	}
 	fake.set(gxTorrentItem{Hash: "aa", Name: "Show", State: "seeding", SavePath: "/library", ContentPath: "/library/Show", Progress: 100, TotalSize: 10, TotalDone: 10, HasMetadata: true})
+	engine.listNow()
 	events := engine.PollEvents()
 	if len(events) != 1 || events[0].Kind != "storage_moved" || events[0].SavePath != "/library" || events[0].ContentPath != "/library/Show" {
 		t.Fatalf("expected storage_moved, got %+v", events)
@@ -402,7 +414,7 @@ func TestGxEngineRamdiskUncommittedCountsIncomingMove(t *testing.T) {
 	ramdisk := t.TempDir()
 	downloads := t.TempDir()
 	fake.set(gxTorrentItem{Hash: "aa", Name: "Show", State: "downloading", SavePath: downloads, ContentPath: filepath.Join(downloads, "Show"), Progress: 0, TotalSize: 1 << 30, TotalDone: 0, HasMetadata: true})
-	engine.List()
+	engine.listNow()
 	if ok, err := engine.MoveStorage("aa", ramdisk); err != nil || !ok {
 		t.Fatalf("move: %v %v", ok, err)
 	}
@@ -1652,10 +1664,23 @@ func TestGxSnapshotDoesNotPollTheDaemon(t *testing.T) {
 	if views[0].Hash != "aa" || views[1].Hash != "bb" {
 		t.Fatalf("Snapshot() order = %q, %q", views[0].Hash, views[1].Hash)
 	}
-	// A caller may modify its copy without touching the cache.
-	views[0].Name = "changed"
-	if got := e.Snapshot()[0].Name; got != "One" {
-		t.Fatalf("the cache was modified through the returned slice: %q", got)
+	// Zero-copy contract (see TorrentSession.List): successive calls return
+	// the same cached slice, never a per-call copy, and the engine never
+	// writes into a published slice — a cache rebuild publishes a fresh one,
+	// so a slice handed out earlier stays stable.
+	again := e.Snapshot()
+	if len(again) != 2 || &again[0] != &views[0] {
+		t.Fatal("Snapshot must return the cached slice directly, not a copy")
+	}
+	e.mu.Lock()
+	e.cache["aa"] = models.TorrentView{Hash: "aa", Name: "Changed"}
+	e.cacheVersion++
+	e.mu.Unlock()
+	if got := e.Snapshot()[0].Name; got != "Changed" {
+		t.Fatalf("after a cache rebuild Snapshot = %q, want Changed", got)
+	}
+	if views[0].Name != "One" {
+		t.Fatalf("the previously returned slice was rewritten in place: %q", views[0].Name)
 	}
 }
 
@@ -1669,7 +1694,7 @@ func TestGxEngineListAndSnapshotRunConcurrently(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			for j := 0; j < 50; j++ {
-				_ = engine.List()
+				_ = engine.listNow()
 			}
 		}()
 		go func() {
@@ -1714,7 +1739,7 @@ func TestGxEngineMapsTheDiskGuardPause(t *testing.T) {
 	engine, fake := newTestGxEngine(t, "")
 	fake.set(gxTorrentItem{Hash: "aa", Name: "Show", State: "paused", SavePath: "/dl",
 		Progress: 40, TotalSize: 100, TotalDone: 40, DiskWait: true})
-	views := engine.List()
+	views := engine.listNow()
 	if len(views) != 1 || !views[0].DiskWait {
 		t.Fatalf("disk guard reason not mapped: %+v", views)
 	}

@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/buzzqw/gextto/internal/gxcore/torrent"
+	"github.com/buzzqw/gextto/internal/qbittorrent"
 )
 
 const (
@@ -738,78 +739,17 @@ func qbitTorrentLimitOut(kib int64) int64 {
 	return -1
 }
 
-// qbitStateFor refines qbitState with the view's progress and flags, so clients
-// see the richer qBittorrent states (metaDL, forcedDL/UP, stalledUP, pausedUP,
-// checkingUP), not just the base ones.
+// qbitStateFor maps the daemon's state to the qBittorrent names the clients
+// understand, refining it with completeness and the queue flags so clients
+// see the richer states (metaDL, forcedDL/UP, queuedDL/UP, stalledUP,
+// pausedUP, checkingUP), not just the base ones. The mapping lives in
+// internal/qbittorrent (StateName), shared with Gextto's compatibility API,
+// so the same torrent reads the same state on both. Note the daemon reports
+// "paused" both for a torrent the queue is holding and for one stopped
+// outside it; `auto_managed` tells them apart (queued* vs paused*).
 func qbitStateFor(v torrentInfo) string {
 	done := v.HasMetadata && v.TotalSize > 0 && v.TotalDone >= v.TotalSize
-	switch v.State {
-	case "downloading":
-		if v.Pinned {
-			return "forcedDL"
-		}
-		return "downloading"
-	case "downloading_metadata":
-		if v.Pinned {
-			return "forcedMetaDL"
-		}
-		return "metaDL"
-	case "seeding":
-		if v.Pinned {
-			return "forcedUP"
-		}
-		return "uploading"
-	case "paused":
-		// The daemon reports "paused" both for a torrent the queue is holding
-		// and for one stopped outside it; `auto_managed` tells them apart.
-		// qBittorrent names the first queuedDL/queuedUP (and its "downloading"
-		// and "seeding" filters include the queued states), the second
-		// pausedDL/pausedUP.
-		if v.AutoManaged {
-			if done {
-				return "queuedUP"
-			}
-			return "queuedDL"
-		}
-		if done {
-			return "pausedUP"
-		}
-		return "pausedDL"
-	case "stalled":
-		if done {
-			return "stalledUP"
-		}
-		return "stalledDL"
-	case "checking_files":
-		if done {
-			return "checkingUP"
-		}
-		return "checkingDL"
-	}
-	return qbitState(v.State)
-}
-
-// qbitState maps the daemon's state to the qBittorrent names the clients
-// understand.
-func qbitState(state string) string {
-	switch state {
-	case "downloading", "downloading_metadata":
-		return "downloading"
-	case "seeding":
-		return "uploading"
-	case "checking_files":
-		return "checkingDL"
-	case "paused":
-		return "pausedDL"
-	case "stalled":
-		return "stalledDL"
-	case "moving":
-		return "moving"
-	case "error":
-		return "error"
-	default:
-		return "unknown"
-	}
+	return qbittorrent.StateName(v.State, done, v.Pinned, v.AutoManaged)
 }
 
 // qbitHashes parses the "hashes" parameter: "all", a pipe/comma separated list,

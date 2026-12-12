@@ -3,6 +3,7 @@ package metainfo
 import (
 	"crypto/sha1"
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -172,6 +173,97 @@ func TestInfoRejectsPieceFileCountMismatch(t *testing.T) {
 				t.Fatalf("parse = (%v, %v), want nil/errInvalidPieceData", info, err)
 			}
 		})
+	}
+}
+
+// TestInfoRejectsDeepAndLongPaths: a crafted info dict with a hundred
+// thousand path components used to pay quadratic work in the collision and
+// dedup passes; the caps refuse it at validation, before any of that runs.
+func TestInfoRejectsDeepAndLongPaths(t *testing.T) {
+	deep := strings.Repeat("a", 1)
+	parts := make([]string, 100)
+	for i := range parts {
+		parts[i] = deep
+	}
+	entries := []any{map[string]any{"length": int64(10), "path": parts}}
+	if _, err := NewInfo(craftedInfo(t, "root", entries), true, true); !errors.Is(err, errPathTooDeep) {
+		t.Fatalf("100-component path: err = %v, want errPathTooDeep", err)
+	}
+
+	longParts := make([]string, 16)
+	long := strings.Repeat("b", 300)
+	for i := range longParts {
+		longParts[i] = long
+	}
+	entries = []any{map[string]any{"length": int64(10), "path": longParts}}
+	if _, err := NewInfo(craftedInfo(t, "root", entries), true, true); !errors.Is(err, errPathTooLong) {
+		t.Fatalf("long path: err = %v, want errPathTooLong", err)
+	}
+}
+
+// TestInfoRejectsTooManyFiles: the file list carries the same kind of ceiling
+// as the piece list, so a small info dict cannot declare hundreds of
+// thousands of files for the allocator to create.
+func TestInfoRejectsTooManyFiles(t *testing.T) {
+	ib := infoType{Name: "pack", Files: make([]file, maxTorrentFiles+1)}
+	if err := validateInfoLengths(ib); !errors.Is(err, errTooManyFiles) {
+		t.Fatalf("validateInfoLengths with %d files = %v, want errTooManyFiles", maxTorrentFiles+1, err)
+	}
+	ib.Files = make([]file, maxTorrentFiles)
+	for i := range ib.Files {
+		ib.Files[i].Path = []string{"a.bin"}
+	}
+	if err := validateInfoLengths(ib); err != nil {
+		t.Fatalf("validateInfoLengths at the ceiling = %v, want nil", err)
+	}
+}
+
+// TestConfiguredMaxFilesGovernsAboveAndBelowTheDefault: a caller ceiling
+// plumbed through Limits is the parser's effective ceiling in both
+// directions — a session configured past the parser default must not be
+// silently capped there, and one below it must be refused by the parser
+// itself. Zero keeps the parser default.
+func TestConfiguredMaxFilesGovernsAboveAndBelowTheDefault(t *testing.T) {
+	ib := infoType{Name: "pack", Files: make([]file, maxTorrentFiles+1)}
+	for i := range ib.Files {
+		ib.Files[i].Path = []string{"a.bin"}
+	}
+	ib.maxFiles = uint32(maxTorrentFiles + 1)
+	if err := validateInfoLengths(ib); err != nil {
+		t.Fatalf("validateInfoLengths above the default with a raised ceiling = %v, want nil", err)
+	}
+
+	entries := []any{
+		map[string]any{"length": int64(10), "path": []string{"a.bin"}},
+		map[string]any{"length": int64(10), "path": []string{"b.bin"}},
+		map[string]any{"length": int64(10), "path": []string{"c.bin"}},
+	}
+	raw := craftedInfo(t, "pack", entries)
+	if _, err := ParseInfoWithLimits(raw, true, true, nil, Limits{MaxFiles: 2}); !errors.Is(err, errTooManyFiles) {
+		t.Fatalf("ParseInfoWithLimits(MaxFiles=2) on 3 files = %v, want errTooManyFiles", err)
+	}
+	if _, err := ParseInfoWithLimits(raw, true, true, nil, Limits{}); err != nil {
+		t.Fatalf("ParseInfoWithLimits(zero) on 3 files = %v, want nil (parser default)", err)
+	}
+	if _, err := ParseInfoWithLimits(raw, true, true, nil, Limits{MaxFiles: 3}); err != nil {
+		t.Fatalf("ParseInfoWithLimits(MaxFiles=3) on 3 files = %v, want nil", err)
+	}
+}
+
+// TestV2InfoRejectsDeepFileTree: the BEP 52 tree nesting is a path too, and
+// the walk refuses it past the component cap instead of joining prefixes
+// level after level.
+func TestV2InfoRejectsDeepFileTree(t *testing.T) {
+	tree := map[string]any{"": map[string]any{"length": int64(10)}}
+	for range 100 {
+		tree = map[string]any{"dir": tree}
+	}
+	raw := mustInfo(t, map[string]any{
+		"name": "pack", "piece length": int64(16384), "meta version": 2,
+		"file tree": map[string]any{"pack": tree},
+	})
+	if _, err := NewV2Info(raw); !errors.Is(err, errPathTooDeep) {
+		t.Fatalf("NewV2Info with a 100-deep tree = %v, want errPathTooDeep", err)
 	}
 }
 

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -17,6 +18,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -247,6 +249,48 @@ func canonicalizePath(path string) (string, error) {
 	return resolved, nil
 }
 
+// resolvedPathForContainment returns path absolute, with symlinks resolved in
+// its nearest existing ancestor and the remainder appended lexically. A
+// containment check on this form cannot be walked out of by a pre-existing
+// symlink inside the allowed folder, while a not-yet-created subfolder under
+// an existing ancestor still checks out.
+func resolvedPathForContainment(path string) string {
+	if strings.TrimSpace(path) == "" {
+		return ""
+	}
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return ""
+	}
+	abs = filepath.Clean(abs)
+	current := abs
+	var suffix []string
+	for {
+		if resolved, err := filepath.EvalSymlinks(current); err == nil {
+			parts := append([]string{resolved}, suffix...)
+			return filepath.Join(parts...)
+		}
+		parent := filepath.Dir(current)
+		if parent == current {
+			return abs
+		}
+		suffix = append([]string{filepath.Base(current)}, suffix...)
+		current = parent
+	}
+}
+
+// pathWithinResolved reports whether path lies at or below root after both
+// sides are resolved through their nearest existing ancestor (see
+// resolvedPathForContainment).
+func pathWithinResolved(path, root string) bool {
+	resolvedPath := resolvedPathForContainment(path)
+	resolvedRoot := resolvedPathForContainment(root)
+	if resolvedPath == "" || resolvedRoot == "" {
+		return false
+	}
+	return pathStartsWith(resolvedPath, resolvedRoot)
+}
+
 // pathStartsWith reports whether path lies at or below prefix, comparing whole
 // path components like `Path::starts_with`.
 func pathStartsWith(path, prefix string) bool {
@@ -383,6 +427,13 @@ var destinationProbeTimeout = 30 * time.Second
 // so tests can substitute a hung mount without a real network filesystem.
 var destinationWritable = probeDestinationWritable
 
+// destinationProbes tracks the destinations with a probe goroutine still in
+// flight, so a hung probe is not duplicated by every later caller.
+var (
+	destinationProbesMu sync.Mutex
+	destinationProbes   = map[string]struct{}{}
+)
+
 // ValidateDestination creates the post-processing destination (implementation of
 // `validate_destination`). It also verifies that the target directory is writable,
 // catching read-only mounts, network timeouts or disconnected NAS shares. A
@@ -398,8 +449,28 @@ func ValidateDestination(destination string) error {
 	// Read the probe once, in the caller's goroutine: tests swap it while they
 	// run, and the goroutine below may outlive a timeout.
 	probe := destinationWritable
+	// Single-flight per destination: a hung NAS probe cannot be cancelled, so
+	// without this every caller (the seed-limit tick runs every 750 ms) would
+	// spawn another goroutine blocked on the same dead mount forever. While
+	// one probe for a destination is in flight, later callers fail fast; the
+	// entry is cleared only when the probe goroutine itself finishes.
+	key := filepath.Clean(destination)
+	destinationProbesMu.Lock()
+	if _, inFlight := destinationProbes[key]; inFlight {
+		destinationProbesMu.Unlock()
+		return fmt.Errorf("post-processing destination check already in progress: %s", destination)
+	}
+	destinationProbes[key] = struct{}{}
+	destinationProbesMu.Unlock()
 	done := make(chan error, 1)
-	go func() { done <- probe(destination) }()
+	go func() {
+		defer func() {
+			destinationProbesMu.Lock()
+			delete(destinationProbes, key)
+			destinationProbesMu.Unlock()
+		}()
+		done <- probe(destination)
+	}()
 	select {
 	case err := <-done:
 		return err
@@ -932,6 +1003,10 @@ func moveAcrossDevices(source, target string) error {
 // temporary `.gextto-part` file (implementation of `stage_pack_file`).
 // destinationFiles is the pre-enumerated content of the destination directory,
 // so the caller can walk it once for the whole pack instead of once per episode.
+// A nil destinationFiles means the caller has no library snapshot and takes
+// the payload as placed at its target name; with a snapshot, a payload that
+// differs from an existing target is staged under a hidden name so the pack
+// gates in ProcessPackFiles decide before anything in the library is replaced.
 func StagePackFile(
 	file *PackSourceFile,
 	source, destination string,
@@ -941,6 +1016,14 @@ func StagePackFile(
 ) (string, bool, error) {
 	name := filepath.Base(file.Path)
 	if name == "" || name == "." || name == ".." {
+		return "", false, nil
+	}
+	// Validate the payload before any target handling: a preallocated but
+	// never written, or truncated, pack file must not reuse, replace or
+	// otherwise touch an existing library file.
+	if err := validateCompletedFile(file.Path); err != nil {
+		logging.Warn("season pack file failed integrity validation; skipping",
+			"file", file.Path, "error", err.Error())
 		return "", false, nil
 	}
 	season := file.Season
@@ -967,15 +1050,30 @@ func StagePackFile(
 		targetName = fmt.Sprintf(".gextto-pack-S%02dE%02d-%s", season, episode, name)
 	}
 	target := filepath.Join(destination, targetName)
-	if _, err := os.Stat(target); err == nil {
-		return target, true, nil
-	}
-	// A preallocated-but-never-written or truncated pack file has the right
-	// size but is not a real video: never import it into the library.
-	if err := validateCompletedFile(file.Path); err != nil {
-		logging.Warn("season pack file failed integrity validation; skipping",
-			"file", file.Path, "error", err.Error())
-		return "", false, nil
+	// publish is where the staged payload lands. Normally that is the
+	// target name; the exceptions below keep an existing library file safe
+	// until ProcessPackFiles has accepted the episode.
+	publish := target
+	if _, statErr := os.Stat(target); statErr == nil {
+		if same, hashErr := sameFileContents(file.Path, target); hashErr == nil && same {
+			// Identical contents (hash-verified, not just same size and
+			// magic): the target already is this payload, reuse it.
+			return target, true, nil
+		}
+		if destinationFiles != nil {
+			// The caller gave a snapshot of the library, so it will run
+			// the pack quality gates (ProcessPackFiles) on the placed
+			// file: stage under a hidden name inside the destination
+			// instead of replacing the existing target now. The gates
+			// compare against the library as it stands, and only an
+			// accepted episode is promoted over the old copy.
+			extension := filepath.Ext(targetName)
+			stem := strings.TrimSuffix(targetName, extension)
+			publish = filepath.Join(destination, fmt.Sprintf(".%s.gextto-staging-%s%s", stem, randomToken(), extension))
+		}
+		// Without a library snapshot (direct callers) the validated
+		// payload replaces a different-content namesake atomically,
+		// as it always has.
 	}
 	if err := ValidateDestinationFrom(source, destination); err != nil {
 		return "", false, err
@@ -983,15 +1081,17 @@ func StagePackFile(
 	if hardlinksEnabled(cfg) {
 		// The pack keeps seeding from its download folder: a hardlink puts the
 		// episode in the library without using the space a second time.
-		if err := hardlinkAtomically(file.Path, target); err == nil {
-			return target, true, nil
+		if err := hardlinkAtomically(file.Path, publish); err == nil {
+			return publish, true, nil
 		} else {
-			noteHardlinkFallback(file.Path, target, err)
+			noteHardlinkFallback(file.Path, publish, err)
 		}
 	}
-	temporary := filepath.Join(destination, name+".gextto-part")
+	// A random temporary name (like copyFileAtomically): a deterministic one
+	// let two concurrent imports of the same episode overwrite each other's
+	// staging file.
+	temporary := filepath.Join(destination, fmt.Sprintf(".%s.gextto-part-%s", name, randomToken()))
 	defer beginFileOperation(file.Path)()
-	_ = os.Remove(temporary)
 	input, err := os.Open(file.Path)
 	if err != nil {
 		return "", false, err
@@ -1036,11 +1136,97 @@ func StagePackFile(
 			temporaryInfo.Size(),
 		)
 	}
-	if err := os.Rename(temporary, target); err != nil {
+	if err := os.Rename(temporary, publish); err != nil {
 		_ = os.Remove(temporary)
 		return "", false, err
 	}
-	return target, true, nil
+	return publish, true, nil
+}
+
+// sha256File returns the hex SHA-256 of a file's contents.
+func sha256File(path string) (string, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer file.Close()
+	hash := sha256.New()
+	if _, err := io.Copy(hash, file); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(hash.Sum(nil)), nil
+}
+
+// sameFileContents reports whether two files hold identical bytes: same size
+// and same SHA-256.
+func sameFileContents(first, second string) (bool, error) {
+	firstInfo, err := os.Stat(first)
+	if err != nil {
+		return false, err
+	}
+	secondInfo, err := os.Stat(second)
+	if err != nil {
+		return false, err
+	}
+	if firstInfo.Size() != secondInfo.Size() {
+		return false, nil
+	}
+	firstHash, err := sha256File(first)
+	if err != nil {
+		return false, err
+	}
+	secondHash, err := sha256File(second)
+	if err != nil {
+		return false, err
+	}
+	return firstHash == secondHash, nil
+}
+
+// packStagingTarget returns the library name a hidden staging file staged by
+// StagePackFile belongs to, and whether path is such a staging file.
+func packStagingTarget(path string) (string, bool) {
+	base := filepath.Base(path)
+	if !strings.HasPrefix(base, ".") {
+		return "", false
+	}
+	index := strings.Index(base, ".gextto-staging-")
+	if index <= 0 {
+		return "", false
+	}
+	stem := base[1:index]
+	return filepath.Join(filepath.Dir(path), stem+filepath.Ext(base)), true
+}
+
+// promoteStagedPackFile moves an accepted staging file over its library
+// target. The pack gates have already accepted the episode, so replacing the
+// old copy here is the decision they made; without cleanup_upgrades an
+// existing target is still refused, like ResolveExistingTarget does.
+func promoteStagedPackFile(staged, target string, cfg *Config) (string, error) {
+	if SamePath(staged, target) {
+		return staged, nil
+	}
+	if _, err := os.Stat(target); err == nil {
+		if same, hashErr := sameFileContents(staged, target); hashErr == nil && same {
+			_ = os.Remove(staged)
+			return target, nil
+		}
+		if cfg == nil || !cfg.CleanupUpgrades {
+			_ = os.Remove(staged)
+			return "", fmt.Errorf("refusing to overwrite existing file without cleanup_upgrades: %s", target)
+		}
+	}
+	if err := moveAcrossDevices(staged, target); err != nil {
+		return "", err
+	}
+	return target, nil
+}
+
+// removeStagedPackFile deletes a staging file that is being abandoned, so a
+// failed pack import never leaves a hidden copy in the library.
+func removeStagedPackFile(path string) {
+	if _, isStaging := packStagingTarget(path); isStaging {
+		_ = os.Remove(path)
+	}
 }
 
 // PackInput pairs a staged file path with its pack identity, mirroring the
@@ -1093,6 +1279,7 @@ func ProcessPackFiles(
 			})
 			continue
 		} else if err != nil {
+			removeStagedPackFile(actual)
 			return nil, err
 		}
 		finalPath := actual
@@ -1119,9 +1306,21 @@ func ProcessPackFiles(
 			&episodeRelease.Quality,
 		)
 		if err != nil {
+			removeStagedPackFile(finalPath)
 			return nil, err
 		}
 		if !discarded {
+			if stagingTarget, isStaging := packStagingTarget(finalPath); isStaging {
+				// The gates accepted this episode: only now may it
+				// replace the existing library copy it was staged
+				// beside. A discarded episode never reaches this
+				// point, so its old copy is still untouched.
+				promoted, promoteErr := promoteStagedPackFile(finalPath, stagingTarget, cfg)
+				if promoteErr != nil {
+					return nil, promoteErr
+				}
+				finalPath = promoted
+			}
 			removed, err := CleanupOldEpisodeWithQuality(
 				cfg,
 				series,

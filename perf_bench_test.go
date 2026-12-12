@@ -382,7 +382,9 @@ func BenchmarkArchiveMovieQualityPerCall(b *testing.B) {
 
 // BenchmarkEngineSnapshotTwelveCalls measures the read side of one worker tick:
 // the monitors ask for the torrent list several times in the same tick, and each
-// call used to copy and sort the whole table.
+// call used to copy and sort the whole table. Snapshot now returns the cached
+// sorted slice directly (the read-only contract on TorrentSession.List), so
+// this guards the zero-copy path: no per-call allocation may creep back.
 func BenchmarkEngineSnapshotTwelveCalls(b *testing.B) {
 	const torrents = 2000
 	e := &gxTorrentEngine{cache: make(map[string]models.TorrentView, torrents)}

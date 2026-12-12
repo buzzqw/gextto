@@ -42,30 +42,38 @@ func (i *Info) resolveDuplicatePaths() error {
 			continue
 		}
 		parts := strings.Split(f.Path, string(filepath.Separator))
-		parent := ""
+		// The parent path grows one final element at a time and is used
+		// directly as the map key: each element is appended once per
+		// component, so the work per file is linear in the path length plus
+		// its components, with no re-joined prefix per level. A Builder's
+		// String shares its buffer, and later writes only append past the
+		// length a key captured (or reallocate, leaving the old array
+		// untouched), so keys already stored stay valid.
+		var parent strings.Builder
+		parent.Grow(len(f.Path))
 		for pos, part := range parts {
+			key := parent.String()
 			var final string
 			if pos == len(parts)-1 {
 				// A file leaf is always its own entry: two files with the same
 				// name are two files, and the second one gets the suffix.
-				final = uniqueElement(taken, parent, part)
+				final = uniqueElement(taken, key, part)
 			} else {
 				// A directory is shared by every path that names it, so the
 				// first rename must be remembered.
-				key := elementKey{parent: parent, element: part}
-				final = renamed[key]
+				ek := elementKey{parent: key, element: part}
+				final = renamed[ek]
 				if final == "" {
-					final = uniqueElement(taken, parent, part)
-					renamed[key] = final
+					final = uniqueElement(taken, key, part)
+					renamed[ek] = final
 				}
 			}
-			if parent == "" {
-				parent = final
-			} else {
-				parent += string(filepath.Separator) + final
+			if pos > 0 {
+				parent.WriteByte(filepath.Separator)
 			}
+			parent.WriteString(final)
 		}
-		f.Path = parent
+		f.Path = parent.String()
 	}
 	return nil
 }

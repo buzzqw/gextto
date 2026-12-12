@@ -435,8 +435,8 @@ func TestQbitStateMapping(t *testing.T) {
 		"weird":          "unknown",
 	}
 	for in, want := range cases {
-		if got := qbitState(in); got != want {
-			t.Errorf("qbitState(%q) = %q, want %q", in, got, want)
+		if got := qbitStateFor(torrentInfo{State: in}); got != want {
+			t.Errorf("qbitStateFor(%q) = %q, want %q", in, got, want)
 		}
 	}
 }

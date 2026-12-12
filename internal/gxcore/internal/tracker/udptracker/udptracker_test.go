@@ -82,6 +82,79 @@ func TestUDPScrape(t *testing.T) {
 	}
 }
 
+// TestUDPScrapeIgnoresReplyFromAnotherSource: the transaction id travels in
+// cleartext, so a forged scrape answer from a different address (carrying
+// the right id, won race) must be dropped and the tracker's own answer used.
+func TestUDPScrapeIgnoresReplyFromAnotherSource(t *testing.T) {
+	pc, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pc.Close()
+	spoof, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer spoof.Close()
+	go serveScrapeTrackerSpoofing(pc, spoof)
+
+	transport := NewTransport(blocklist.New(), time.Second)
+	go transport.Run()
+	defer transport.Close()
+
+	raw := "udp://" + pc.LocalAddr().String()
+	u, _ := url.Parse(raw)
+	tr := New(raw, u, transport)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	resp, err := tr.Scrape(ctx, tracker.ScrapeRequest{Torrent: tracker.Torrent{InfoHash: [20]byte{9}}})
+	if err != nil {
+		t.Fatalf("Scrape: %s", err)
+	}
+	if resp.Seeders != 5 {
+		t.Fatalf("got seeders=%d, want 5 from the tracker itself, not the forged 999", resp.Seeders)
+	}
+}
+
+// serveScrapeTrackerSpoofing answers like serveScrapeTracker, but precedes
+// its scrape answer with a forged one (seeders 999) sent from spoof.
+func serveScrapeTrackerSpoofing(pc, spoof *net.UDPConn) {
+	buf := make([]byte, 2048)
+	for {
+		n, addr, err := pc.ReadFromUDP(buf)
+		if err != nil {
+			return
+		}
+		if n < 16 {
+			continue
+		}
+		action := action(binary.BigEndian.Uint32(buf[8:12]))
+		transactionID := int32(binary.BigEndian.Uint32(buf[12:16]))
+
+		resp := new(bytes.Buffer)
+		switch action {
+		case actionConnect:
+			_ = binary.Write(resp, binary.BigEndian, connectResponse{
+				udpMessageHeader: udpMessageHeader{Action: actionConnect, TransactionID: transactionID},
+				ConnectionID:     0x0102030405060708,
+			})
+			_, _ = pc.WriteToUDP(resp.Bytes(), addr)
+		case actionScrape:
+			forged := new(bytes.Buffer)
+			_ = binary.Write(forged, binary.BigEndian, udpMessageHeader{Action: actionScrape, TransactionID: transactionID})
+			_ = binary.Write(forged, binary.BigEndian, udpScrapeResponse{Seeders: 999})
+			_, _ = spoof.WriteToUDP(forged.Bytes(), addr)
+			time.Sleep(50 * time.Millisecond)
+			_ = binary.Write(resp, binary.BigEndian, udpMessageHeader{Action: actionScrape, TransactionID: transactionID})
+			_ = binary.Write(resp, binary.BigEndian, udpScrapeResponse{Seeders: 5, Completed: 11, Leechers: 2})
+			_, _ = pc.WriteToUDP(resp.Bytes(), addr)
+		default:
+			continue
+		}
+	}
+}
+
 // serveScrapeTracker answers the connect and scrape transactions of the UDP
 // protocol, enough for a scrape round-trip.
 func serveScrapeTracker(pc *net.UDPConn) {

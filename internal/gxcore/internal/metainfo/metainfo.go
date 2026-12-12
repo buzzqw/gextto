@@ -35,6 +35,16 @@ type MetaInfo struct {
 
 // New decodes a .torrent stream, accepting v1, hybrid and v2-only payloads.
 func New(r io.Reader) (*MetaInfo, error) {
+	return newWithLimits(r, Limits{})
+}
+
+// NewWithLimits is New under the caller's file-count ceiling, applied to
+// the v1 file list and the v2 file tree alike.
+func NewWithLimits(r io.Reader, lim Limits) (*MetaInfo, error) {
+	return newWithLimits(r, lim)
+}
+
+func newWithLimits(r io.Reader, lim Limits) (*MetaInfo, error) {
 	data, err := io.ReadAll(io.LimitReader(r, maxMetaInfoBytes+1))
 	if err != nil {
 		return nil, err
@@ -64,10 +74,10 @@ func New(r io.Reader) (*MetaInfo, error) {
 	if len(t.Info) == 0 {
 		return nil, errors.New("no info dict in torrent file")
 	}
-	info, err := NewInfo(t.Info, true, true)
+	info, err := newInfo(t.Info, true, true, lim)
 	switch {
 	case errors.Is(err, ErrV2Only):
-		info, err = buildV2(t.Info, t.PieceLayers)
+		info, err = buildV2(t.Info, t.PieceLayers, lim)
 		if err != nil {
 			return nil, err
 		}
@@ -91,8 +101,8 @@ func New(r io.Reader) (*MetaInfo, error) {
 }
 
 // buildV2 assembles a v2-only info from its dict plus the top-level layers.
-func buildV2(infoDict, layersRaw bencode.RawMessage) (*Info, error) {
-	v2, err := NewV2Info(infoDict)
+func buildV2(infoDict, layersRaw bencode.RawMessage, lim Limits) (*Info, error) {
+	v2, err := newV2Info(infoDict, lim)
 	if err != nil {
 		return nil, err
 	}

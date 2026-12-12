@@ -477,14 +477,6 @@ func startsMagnetParam(rest string) bool {
 	return letters >= 2 && letters < len(rest) && rest[letters] == '='
 }
 
-func parsedMagnetKind(magnet string) (int, string, bool) {
-	parsed, err := url.Parse(magnet)
-	if err != nil {
-		return 0, "", false
-	}
-	return magnetKindFromQuery(parsed.Query())
-}
-
 // magnetKindFromQuery applies the xt rules to an already decoded query.
 func magnetKindFromQuery(query url.Values) (int, string, bool) {
 	var v2 string

@@ -184,7 +184,7 @@ func TestRecoverInterruptedAdds(t *testing.T) {
 			if tc.state.inEngine {
 				live[intentTestHash] = struct{}{}
 			}
-			if _, err := recoverInterruptedAdds(db, engine, live, tc.state.absenceKnown, time.Now().Add(time.Second)); err != nil {
+			if _, err := recoverInterruptedAdds(db, engine, live, tc.state.absenceKnown, time.Now().Add(time.Second), nil); err != nil {
 				t.Fatal(err)
 			}
 			if got := hasMetaRow(t, db); got != tc.wantMeta {
@@ -215,7 +215,7 @@ func TestRecoverInterruptedAddsSkipsAddsInFlight(t *testing.T) {
 	if err := db.BeginTorrentAdd(&release, 0); err != nil {
 		t.Fatal(err)
 	}
-	if n, err := recoverInterruptedAdds(db, engine, map[string]struct{}{intentTestHash: {}}, true, startedAt); err != nil || n != 0 {
+	if n, err := recoverInterruptedAdds(db, engine, map[string]struct{}{intentTestHash: {}}, true, startedAt, nil); err != nil || n != 0 {
 		t.Fatalf("resolved %d in-flight adds (err %v)", n, err)
 	}
 	if intentCount(t, db) != 1 || len(engine.removed) != 0 {

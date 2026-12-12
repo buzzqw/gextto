@@ -65,8 +65,9 @@ func watchedJSON(ctx context.Context, address string, headers map[string]string)
 }
 
 // loadWatchedKeys asks each configured media server for its played items.
-// Plex exposes viewCount on library items; Jellyfin exposes IsPlayed.
-func loadWatchedKeys(ctx context.Context, cfg *Config) (map[string]bool, error) {
+// Plex exposes viewCount on library items; Jellyfin exposes IsPlayed. It is a
+// variable so tests can count how often a pass asks the media servers.
+var loadWatchedKeys = func(ctx context.Context, cfg *Config) (map[string]bool, error) {
 	keys := map[string]bool{}
 	if cfg == nil {
 		return keys, nil

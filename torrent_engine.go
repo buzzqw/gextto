@@ -29,6 +29,12 @@ import (
 // TorrentSession is the narrow, engine-agnostic surface the automation layer
 // (queue, stalled/retry, storage moves, seed policy) needs. It is intentionally
 // small so a backend only has to implement what Gextto actually automates.
+//
+// The slice List (and Snapshot, below) returns is read-only: backends hand
+// out their cached sorted slice directly instead of copying it on every call
+// (the 750 ms tick asks for the list many times), so callers must never
+// sort it in place, assign elements, append into it or keep element pointers
+// expecting them to stay valid. Copy first if a caller needs to mutate.
 type TorrentSession interface {
 	List() []models.TorrentView
 	PollEvents() []models.TorrentEvent

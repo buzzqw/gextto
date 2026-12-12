@@ -2726,6 +2726,82 @@ type bgWatchedFailure struct {
 	signature bgWatchedSignature
 }
 
+// watchedRecordAddOutcome records the outcome of adding one watched file:
+// a failure schedules its bounded backoff, an already-in-session result and
+// a successful add both mark the file processed (so it is not re-added on
+// every poll) and consume it, with the log line saying which happened.
+func watchedRecordAddOutcome(folder WatchedFolder, path, pathKey string, key bgWatchedKey, signature bgWatchedSignature, result bool, addErr error, now time.Time, processed map[bgWatchedKey]struct{}, failures map[string]bgWatchedFailure) {
+	if addErr != nil {
+		attempts := 0
+		if failure, ok := failures[pathKey]; ok {
+			attempts = failure.attempts
+		}
+		attempts++
+		shift := attempts - 1
+		if shift > 7 {
+			shift = 7
+		}
+		if shift < 0 {
+			shift = 0
+		}
+		backoff := time.Duration(uint64(15)*(uint64(1)<<uint(shift))) * time.Second
+		if backoff > 30*time.Minute {
+			backoff = 30 * time.Minute
+		}
+		failures[pathKey] = bgWatchedFailure{
+			attempts:  attempts,
+			nextRetry: now.Add(backoff),
+			signature: signature,
+		}
+		logging.Warn("watched folder: could not add torrent; retry scheduled",
+			"file", path, "error", addErr, "attempts", attempts, "retry_in_secs", uint64(backoff/time.Second))
+		return
+	}
+	if !result {
+		// A nil error with a false result means the torrent is
+		// already in the session (a refused session reports an
+		// error instead, and dry-run never reaches this loop):
+		// mark the file processed so it is not re-added every
+		// poll, and consume it like an imported one.
+		delete(failures, pathKey)
+		processed[key] = struct{}{}
+		if folder.DeleteAfter {
+			if err := os.Remove(path); err != nil {
+				logging.Warn("watched folder: could not remove imported file", "file", path, "error", err)
+			}
+		} else if err := Consume(path, false); err != nil {
+			logging.Warn("watched folder: could not mark imported file", "file", path, "error", err)
+		}
+		logging.Info("📥 watched folder: torrent already in the session", "file", path, "folder", folder.Path)
+		return
+	}
+	delete(failures, pathKey)
+	processed[key] = struct{}{}
+	if folder.DeleteAfter {
+		if err := os.Remove(path); err != nil {
+			logging.Warn("watched folder: could not remove imported file", "file", path, "error", err)
+		}
+	} else if err := Consume(path, false); err != nil {
+		logging.Warn("watched folder: could not mark imported file", "file", path, "error", err)
+	}
+	logging.Info("📥 watched folder: torrent added", "file", path, "folder", folder.Path)
+}
+
+// trimWatchedMap evicts entries one at a time until the map is within the
+// limit, keeping the remaining entries (and their processed state) instead of
+// forgetting everything at once.
+func trimWatchedMap[K comparable, V any](entries map[K]V, limit int) {
+	if limit < 0 {
+		return
+	}
+	for len(entries) > limit {
+		for key := range entries {
+			delete(entries, key)
+			break
+		}
+	}
+}
+
 // watchedFoldersWorker polls the configured watched folders and adds dropped
 // `.torrent`/`.magnet` files, mirroring qBittorrent's "watched folders". Files
 // that cannot be added are retried indefinitely with a bounded exponential
@@ -2801,57 +2877,16 @@ func watchedFoldersWorker(state *AppState) {
 				} else {
 					result, addErr = state.activeEngine().AddFileWithPath(path, cfg, nil)
 				}
-				if addErr != nil {
-					attempts := 0
-					if failure, ok := failures[pathKey]; ok {
-						attempts = failure.attempts
-					}
-					attempts++
-					shift := attempts - 1
-					if shift > 7 {
-						shift = 7
-					}
-					if shift < 0 {
-						shift = 0
-					}
-					backoff := time.Duration(uint64(15)*(uint64(1)<<uint(shift))) * time.Second
-					if backoff > 30*time.Minute {
-						backoff = 30 * time.Minute
-					}
-					failures[pathKey] = bgWatchedFailure{
-						attempts:  attempts,
-						nextRetry: now.Add(backoff),
-						signature: signature,
-					}
-					logging.Warn("watched folder: could not add torrent; retry scheduled",
-						"file", path, "error", addErr, "attempts", attempts, "retry_in_secs", uint64(backoff/time.Second))
-					continue
-				}
-				if !result {
-					// Session disabled or dry-run: keep the file for later.
-					continue
-				}
-				delete(failures, pathKey)
-				processed[key] = struct{}{}
-				if folder.DeleteAfter {
-					if err := os.Remove(path); err != nil {
-						logging.Warn("watched folder: could not remove imported file", "file", path, "error", err)
-					}
-				} else if err := Consume(path, false); err != nil {
-					logging.Warn("watched folder: could not mark imported file", "file", path, "error", err)
-				}
-				logging.Info("📥 watched folder: torrent added", "file", path, "folder", folder.Path)
+				watchedRecordAddOutcome(folder, path, pathKey, key, signature, result, addErr, now, processed, failures)
 			}
 		}
-		if len(processed) > 4096 {
-			processed = map[bgWatchedKey]struct{}{}
-		}
-		if len(failures) > 4096 {
-			failures = map[string]bgWatchedFailure{}
-		}
-		if len(observed) > 4096 {
-			observed = map[string]bgWatchedSignature{}
-		}
+		// Evict one entry at a time instead of clearing a whole map: a
+		// wholesale clear forgot every processed file at once and re-added
+		// them all in a burst on the next poll.
+		trimWatchedMap(processed, 4096)
+		trimWatchedMap(failures, 4096)
+		trimWatchedMap(observed, 4096)
+		trimWatchedMap(oversizedWatched, 4096)
 	}
 }
 

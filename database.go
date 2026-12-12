@@ -411,6 +411,29 @@ func nowSQLite() string {
 	return time.Now().UTC().Format("2006-01-02 15:04:05")
 }
 
+// normalizeSQLiteTimestamp rewrites a stored timestamp in the canonical
+// SQLite format every in-code writer uses. Backup payloads restored verbatim
+// can carry other shapes (an RFC3339 'T' separator from a hand-made or older
+// backup); the lexicographic window queries on downloaded_at (see
+// ConsumptionStats) read those a day wide, so a restored value is normalised
+// on the way back in. Unrecognised shapes are returned unchanged, and a nil
+// backup value stays nil (SQL NULL) for the driver to bind.
+func normalizeSQLiteTimestamp(value *string) any {
+	if value == nil {
+		return nil
+	}
+	trimmed := strings.TrimSpace(*value)
+	if trimmed == "" {
+		return *value
+	}
+	for _, layout := range []string{"2006-01-02 15:04:05", time.RFC3339, "2006-01-02T15:04:05", "2006-01-02"} {
+		if parsed, err := time.Parse(layout, trimmed); err == nil {
+			return parsed.UTC().Format("2006-01-02 15:04:05")
+		}
+	}
+	return *value
+}
+
 func sqliteTimestamp(value time.Time) string {
 	return value.UTC().Format("2006-01-02 15:04:05")
 }
@@ -888,6 +911,19 @@ type Database struct {
 	originsFor uint64
 	originsMap map[string]seedOrigin
 
+	// gapsCache caches ArchiveGaps plus the air-date map it already computed:
+	// the dashboard and every cycle paid several full scans (episodes,
+	// series_metadata, series_status, episode_metadata) per request, and
+	// libraryGaps then re-read the air dates a second time. gapsGen is bumped
+	// by the writes that feed the calculation; the TTL is only a safety net.
+	gapsMu       sync.Mutex
+	gapsGen      atomic.Uint64
+	gapsAt       time.Time
+	gapsFor      uint64
+	gapsChanges  int64
+	gapsCache    []SeriesGap
+	gapsAirDates map[airDateKey]string
+
 	seenCountsMu sync.Mutex
 	seenCountsAt time.Time
 	seenMovies   int64
@@ -1169,6 +1205,19 @@ func (d *Database) migrate() error {
 	if _, err := d.db.Exec("CREATE INDEX IF NOT EXISTS idx_torrent_meta_updated ON torrent_meta(updated_at DESC);"); err != nil {
 		logging.Warn("The database could not create the index that orders torrents by their last update", "error", err)
 	}
+	// ConsumptionStats reads both window sums per dashboard load: episodes had
+	// idx_episodes_downloaded, movies had no index on downloaded_at. The
+	// partial index matches the query (live movies only) exactly.
+	if _, err := d.db.Exec("CREATE INDEX IF NOT EXISTS idx_movies_downloaded ON movies(downloaded_at) WHERE removed_at IS NULL;"); err != nil {
+		logging.Warn("The database could not create the index that speeds up the consumption statistics", "error", err)
+	}
+	// idx_torrent_meta_history serves CompletedTorrents: the history page
+	// filters removed torrents older than the retention window and orders
+	// them by the COALESCE history key, which had no index, so every page
+	// scanned the table and sorted it in a temporary B-tree.
+	if _, err := d.db.Exec("CREATE INDEX IF NOT EXISTS idx_torrent_meta_history ON torrent_meta(COALESCE(NULLIF(removed_at,''), NULLIF(completed_at,''), updated_at) DESC);"); err != nil {
+		logging.Warn("The database could not create the index that orders the download history", "error", err)
+	}
 	return nil
 }
 
@@ -1191,6 +1240,7 @@ func (d *Database) CheckSeriesManualScored(release *models.Release, score, minSc
 }
 
 func (d *Database) checkSeriesScoredInner(release *models.Release, score, minScoreDiff int64, context *models.ApprovalContext, manual bool) (bool, string, error) {
+	defer d.gapsChanged()
 	hash, err := releaseIdentityHash(release)
 	if err != nil {
 		return false, "", err
@@ -2197,6 +2247,7 @@ func (d *Database) RegisterTorrent(release *models.Release) error {
 // that still says "completed" is cleared first: see beginNewDownloadAttempt.
 func (d *Database) RegisterTorrentScored(release *models.Release, qualityScore int64) error {
 	defer d.originsChanged()
+	defer d.gapsChanged()
 	hash, err := releaseIdentityHash(release)
 	if err != nil {
 		return err
@@ -2327,6 +2378,7 @@ func uniqueSortedInt64(values []int64) []int64 {
 // row when missing).
 func (d *Database) SetTorrentNoRename(hash string, value bool) error {
 	defer d.originsChanged()
+	defer d.gapsChanged()
 	_, err := d.db.Exec(
 		"INSERT INTO torrent_meta(hash,no_rename,status,created_at,updated_at) VALUES (?1,?2,'queued',datetime('now'),datetime('now')) ON CONFLICT(hash) DO UPDATE SET no_rename=excluded.no_rename, updated_at=excluded.updated_at",
 		strings.ToLower(hash), boolToInt(value),
@@ -3516,6 +3568,7 @@ func episodeZeroRowIsSpecial(title, originalTitle string) bool {
 // is already archived" rule, so an episode removed from the library can be
 // fetched again. It is cleared as soon as the episode is present again.
 func (d *Database) AddForcedGap(series string, season, episode int64) error {
+	defer d.gapsChanged()
 	_, err := d.db.Exec(
 		"INSERT INTO forced_gaps(series_name,season,episode,requested_at) VALUES (?1,?2,?3,datetime('now')) "+
 			"ON CONFLICT(series_name,season,episode) DO UPDATE SET requested_at=excluded.requested_at",
@@ -3526,6 +3579,7 @@ func (d *Database) AddForcedGap(series string, season, episode int64) error {
 // ClearForcedGap drops a forced-gap request (the episode is back in the library
 // or a download for it is active again).
 func (d *Database) ClearForcedGap(series string, season, episode int64) error {
+	defer d.gapsChanged()
 	_, err := d.db.Exec("DELETE FROM forced_gaps WHERE lower(series_name)=lower(?1) AND season=?2 AND episode=?3", series, season, episode)
 	return err
 }
@@ -3599,8 +3653,67 @@ func airDateInFuture(airDate string) bool {
 	return parsed.After(time.Now())
 }
 
+// archiveGapsTTL bounds how long a cached gap list is trusted without a
+// write that would have invalidated it.
+const archiveGapsTTL = 30 * time.Second
+
+// gapsChanged invalidates the cached ArchiveGaps result.
+func (d *Database) gapsChanged() { d.gapsGen.Add(1) }
+
 // ArchiveGaps computes the missing episodes for every series/season.
 func (d *Database) ArchiveGaps() ([]SeriesGap, error) {
+	gaps, _, err := d.ArchiveGapsWithAirDates()
+	return gaps, err
+}
+
+// ArchiveGapsWithAirDates is ArchiveGaps plus the episode air-date map the
+// calculation already read, so callers that display air dates (libraryGaps)
+// do not scan episode_metadata a second time in the same request. The map is
+// shared between callers and must be treated as read-only; the gap slice is a
+// copy the caller may keep or mutate.
+func (d *Database) ArchiveGapsWithAirDates() ([]SeriesGap, map[airDateKey]string, error) {
+	gen := d.gapsGen.Load()
+	changes, changesErr := d.dbChangeCounter()
+	d.gapsMu.Lock()
+	defer d.gapsMu.Unlock()
+	if d.gapsCache != nil && d.gapsFor == gen && d.gapsChanges == changes && changesErr == nil && time.Since(d.gapsAt) < archiveGapsTTL {
+		out := make([]SeriesGap, len(d.gapsCache))
+		copy(out, d.gapsCache)
+		return out, d.gapsAirDates, nil
+	}
+	// Capture the generation and the change counter right before computing:
+	// a write landing mid-calculation (after its table was scanned, before
+	// the post-read) must not be absorbed into the cached state with stale
+	// data. Only a calculation during which nothing changed is stored; a
+	// pass that itself cleared a forced gap bumps both, skips the cache for
+	// this call, and the next call stores a stable one.
+	genBefore := d.gapsGen.Load()
+	changesBefore, _ := d.dbChangeCounter()
+	gaps, airDates, err := d.computeArchiveGaps()
+	if err != nil {
+		return nil, nil, err
+	}
+	if after, err := d.dbChangeCounter(); err == nil && after == changesBefore && d.gapsGen.Load() == genBefore {
+		d.gapsCache, d.gapsAirDates, d.gapsFor, d.gapsAt, d.gapsChanges = gaps, airDates, genBefore, time.Now(), after
+	}
+	out := make([]SeriesGap, len(gaps))
+	copy(out, gaps)
+	return out, airDates, nil
+}
+
+// dbChangeCounter returns SQLite's total_changes() for this connection: every
+// INSERT, UPDATE or DELETE through it increments the counter, including raw
+// SQL that bypasses the Database methods (and their gapsChanged calls). It
+// costs one cheap query and keeps the gaps cache honest.
+func (d *Database) dbChangeCounter() (int64, error) {
+	var changes int64
+	err := d.db.QueryRow("SELECT total_changes()").Scan(&changes)
+	return changes, err
+}
+
+// computeArchiveGaps runs the full gap calculation and also returns every
+// episode air date it read.
+func (d *Database) computeArchiveGaps() ([]SeriesGap, map[airDateKey]string, error) {
 	type seasonTargetKey struct {
 		Series string
 		Season int64
@@ -3612,14 +3725,14 @@ func (d *Database) ArchiveGaps() ([]SeriesGap, error) {
 	present := make(map[seasonTargetKey]map[int64]struct{})
 	rows, err := d.db.Query("SELECT s.name,e.season,e.episode FROM episodes e JOIN series s ON s.id=e.series_id")
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	for rows.Next() {
 		var name string
 		var season, episode int64
 		if err := rows.Scan(&name, &season, &episode); err != nil {
 			rows.Close()
-			return nil, err
+			return nil, nil, err
 		}
 		key := seasonTargetKey{Series: name, Season: season}
 		if existing, ok := seasonTargets[key]; !ok || episode > existing {
@@ -3634,19 +3747,19 @@ func (d *Database) ArchiveGaps() ([]SeriesGap, error) {
 	}
 	if err := rows.Err(); err != nil {
 		rows.Close()
-		return nil, err
+		return nil, nil, err
 	}
 	rows.Close()
 	metaRows, err := d.db.Query("SELECT series_name,season,episode_count FROM series_metadata")
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	for metaRows.Next() {
 		var name string
 		var season, count int64
 		if err := metaRows.Scan(&name, &season, &count); err != nil {
 			metaRows.Close()
-			return nil, err
+			return nil, nil, err
 		}
 		key := seasonTargetKey{Series: name, Season: season}
 		if existing, ok := seasonTargets[key]; !ok || count > existing {
@@ -3655,7 +3768,7 @@ func (d *Database) ArchiveGaps() ([]SeriesGap, error) {
 	}
 	if err := metaRows.Err(); err != nil {
 		metaRows.Close()
-		return nil, err
+		return nil, nil, err
 	}
 	metaRows.Close()
 	// A series still in production has no gaps: the planned episode count is not
@@ -3663,13 +3776,13 @@ func (d *Database) ArchiveGaps() ([]SeriesGap, error) {
 	neverAired := make(map[string]bool)
 	statusRows, err := d.db.Query("SELECT series_name,status,last_air_date FROM series_status")
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	for statusRows.Next() {
 		var name, status, lastAirDate string
 		if err := statusRows.Scan(&name, &status, &lastAirDate); err != nil {
 			statusRows.Close()
-			return nil, err
+			return nil, nil, err
 		}
 		if seriesNeverAired(status, lastAirDate) {
 			neverAired[name] = true
@@ -3677,13 +3790,16 @@ func (d *Database) ArchiveGaps() ([]SeriesGap, error) {
 	}
 	if err := statusRows.Err(); err != nil {
 		statusRows.Close()
-		return nil, err
+		return nil, nil, err
 	}
 	statusRows.Close()
 	// An episode whose air date is still ahead is not missing yet, even when the
-	// season count already includes it.
+	// season count already includes it. The full map travels with the result
+	// (see ArchiveGapsWithAirDates).
 	future := make(map[airDateKey]bool)
+	allAirDates := make(map[airDateKey]string)
 	if airDates, err := d.EpisodeAirDates(); err == nil {
+		allAirDates = airDates
 		for key, date := range airDates {
 			if airDateInFuture(date) {
 				future[key] = true
@@ -3694,14 +3810,14 @@ func (d *Database) ArchiveGaps() ([]SeriesGap, error) {
 	completePacks := make(map[seasonTargetKey]struct{})
 	packRows, err := d.db.Query("SELECT s.name,e.season,COALESCE(e.title,''),COALESCE(e.original_title,'') FROM episodes e JOIN series s ON s.id=e.series_id WHERE e.episode=0 AND (e.downloaded_at IS NOT NULL OR EXISTS(SELECT 1 FROM torrent_meta t WHERE t.hash=e.magnet_hash AND t.status NOT IN ('error','removed')))")
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	for packRows.Next() {
 		var name, title, originalTitle string
 		var season int64
 		if err := packRows.Scan(&name, &season, &title, &originalTitle); err != nil {
 			packRows.Close()
-			return nil, err
+			return nil, nil, err
 		}
 		if episodeZeroRowIsSpecial(title, originalTitle) {
 			continue
@@ -3710,20 +3826,20 @@ func (d *Database) ArchiveGaps() ([]SeriesGap, error) {
 	}
 	if err := packRows.Err(); err != nil {
 		packRows.Close()
-		return nil, err
+		return nil, nil, err
 	}
 	packRows.Close()
 	ignored := make(map[seasonTargetKey]map[int64]struct{})
 	ignoredRows, err := d.db.Query("SELECT series_name,season,episode FROM ignored_episodes")
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	for ignoredRows.Next() {
 		var name string
 		var season, episode int64
 		if err := ignoredRows.Scan(&name, &season, &episode); err != nil {
 			ignoredRows.Close()
-			return nil, err
+			return nil, nil, err
 		}
 		key := seasonTargetKey{Series: name, Season: season}
 		if ignored[key] == nil {
@@ -3733,12 +3849,12 @@ func (d *Database) ArchiveGaps() ([]SeriesGap, error) {
 	}
 	if err := ignoredRows.Err(); err != nil {
 		ignoredRows.Close()
-		return nil, err
+		return nil, nil, err
 	}
 	ignoredRows.Close()
 	downloading, err := d.activeDownloadEpisodes()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	keys := make([]seasonTargetKey, 0, len(seasonTargets))
 	for key := range seasonTargets {
@@ -3746,7 +3862,7 @@ func (d *Database) ArchiveGaps() ([]SeriesGap, error) {
 	}
 	forced, err := d.loadForcedGaps()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	// A forced-gap season may have no episodes row left at all: keep it in the
 	// target set so the request is not lost.
@@ -3818,7 +3934,7 @@ func (d *Database) ArchiveGaps() ([]SeriesGap, error) {
 			gaps = append(gaps, SeriesGap{Series: key.Series, Season: key.Season, Episode: episode})
 		}
 	}
-	return gaps, nil
+	return gaps, allAirDates, nil
 }
 
 // activeDownloads are the episodes and whole seasons a torrent is still
@@ -4488,21 +4604,31 @@ func (d *Database) DownloadedMovies(limit int) ([]MovieHistory, error) {
 	return movies, rows.Err()
 }
 
-// ConsumptionStats returns the aggregate download consumption.
+// ConsumptionStats returns the aggregate download consumption. downloaded_at
+// is stored in the canonical nowSQLite format ("2006-01-02 15:04:05", UTC),
+// which compares lexicographically, so the window cutoffs are bound as ISO
+// strings and the downloaded_at indexes stay usable (a datetime() call on the
+// column could not use them). One pass per table reads the total and both
+// windows with SUM(CASE WHEN ...).
 func (d *Database) ConsumptionStats() (ConsumptionStats, error) {
-	var total int64
-	if err := d.db.QueryRow("SELECT COALESCE((SELECT SUM(size_bytes) FROM episodes WHERE downloaded_at IS NOT NULL),0) + COALESCE((SELECT SUM(size_bytes) FROM movies WHERE downloaded_at IS NOT NULL AND removed_at IS NULL),0)").Scan(&total); err != nil {
+	now := time.Now().UTC()
+	cutoff30 := sqliteTimestamp(now.AddDate(0, 0, -30))
+	cutoff7 := sqliteTimestamp(now.AddDate(0, 0, -7))
+	window := `COALESCE(SUM(size_bytes),0),
+		COALESCE(SUM(CASE WHEN downloaded_at >= ?1 THEN size_bytes ELSE 0 END),0),
+		COALESCE(SUM(CASE WHEN downloaded_at >= ?2 THEN size_bytes ELSE 0 END),0)`
+	var epTotal, ep30, ep7 int64
+	if err := d.db.QueryRow("SELECT "+window+" FROM episodes WHERE downloaded_at IS NOT NULL", cutoff30, cutoff7).Scan(&epTotal, &ep30, &ep7); err != nil {
 		return ConsumptionStats{}, err
 	}
-	var last30 int64
-	if err := d.db.QueryRow("SELECT COALESCE((SELECT SUM(size_bytes) FROM episodes WHERE datetime(downloaded_at) >= datetime('now','-30 days')),0) + COALESCE((SELECT SUM(size_bytes) FROM movies WHERE datetime(downloaded_at) >= datetime('now','-30 days') AND removed_at IS NULL),0)").Scan(&last30); err != nil {
+	var movieTotal, movie30, movie7 int64
+	if err := d.db.QueryRow("SELECT "+window+" FROM movies WHERE downloaded_at IS NOT NULL AND removed_at IS NULL", cutoff30, cutoff7).Scan(&movieTotal, &movie30, &movie7); err != nil {
 		return ConsumptionStats{}, err
 	}
-	var last7 int64
-	if err := d.db.QueryRow("SELECT COALESCE((SELECT SUM(size_bytes) FROM episodes WHERE datetime(downloaded_at) >= datetime('now','-7 days')),0) + COALESCE((SELECT SUM(size_bytes) FROM movies WHERE datetime(downloaded_at) >= datetime('now','-7 days') AND removed_at IS NULL),0)").Scan(&last7); err != nil {
-		return ConsumptionStats{}, err
-	}
-	rows, err := d.db.Query("SELECT date, SUM(bytes) FROM (SELECT substr(downloaded_at,1,10) AS date, COALESCE(size_bytes,0) AS bytes FROM episodes WHERE datetime(downloaded_at) >= datetime('now','-7 days') UNION ALL SELECT substr(downloaded_at,1,10), COALESCE(size_bytes,0) FROM movies WHERE datetime(downloaded_at) >= datetime('now','-7 days') AND removed_at IS NULL) WHERE date IS NOT NULL GROUP BY date ORDER BY date")
+	total := epTotal + movieTotal
+	last30 := ep30 + movie30
+	last7 := ep7 + movie7
+	rows, err := d.db.Query("SELECT date, SUM(bytes) FROM (SELECT substr(downloaded_at,1,10) AS date, COALESCE(size_bytes,0) AS bytes FROM episodes WHERE downloaded_at >= ?1 UNION ALL SELECT substr(downloaded_at,1,10), COALESCE(size_bytes,0) FROM movies WHERE downloaded_at >= ?1 AND removed_at IS NULL) WHERE date IS NOT NULL GROUP BY date ORDER BY date", cutoff7)
 	if err != nil {
 		return ConsumptionStats{}, err
 	}
@@ -4552,6 +4678,7 @@ func (d *Database) RecentDownloads(limit int) ([]RecentDownload, error) {
 
 // SetEpisodeIgnored marks (or unmarks) an episode as ignored.
 func (d *Database) SetEpisodeIgnored(seriesName string, season, episode int64, ignored bool, reason string) error {
+	defer d.gapsChanged()
 	if ignored {
 		_, err := d.db.Exec("INSERT INTO ignored_episodes(series_name,season,episode,reason) VALUES (?1,?2,?3,?4) ON CONFLICT(series_name,season,episode) DO UPDATE SET reason=excluded.reason", seriesName, season, episode, reason)
 		return err
@@ -4573,6 +4700,7 @@ func (d *Database) ArchivedEpisodePath(series string, season, episode int64) (st
 }
 
 func (d *Database) ResetEpisode(seriesName string, season, episode int64, removeHistory bool) error {
+	defer d.gapsChanged()
 	tx, err := d.db.Begin()
 	if err != nil {
 		return err
@@ -4621,6 +4749,7 @@ func (d *Database) SeriesMetadataStale(seriesName string, maxAgeHours int64) (bo
 
 // SaveSeriesMetadata upserts the TMDB season episode counts of a series.
 func (d *Database) SaveSeriesMetadata(seriesName string, counts [][2]int64) error {
+	defer d.gapsChanged()
 	tx, err := d.db.Begin()
 	if err != nil {
 		return err
@@ -4650,6 +4779,7 @@ func (d *Database) SaveSeriesMetadata(seriesName string, counts [][2]int64) erro
 
 // SaveSeriesStatus stores the TMDB status of a series.
 func (d *Database) SaveSeriesStatus(seriesName, status, lastAirDate string) error {
+	defer d.gapsChanged()
 	_, err := d.db.Exec("INSERT INTO series_status(series_name,status,last_air_date,updated_at) VALUES (?1,?2,?3,?4) ON CONFLICT(series_name) DO UPDATE SET status=excluded.status,last_air_date=excluded.last_air_date,updated_at=excluded.updated_at", seriesName, status, lastAirDate, nowSQLite())
 	return err
 }
@@ -4701,6 +4831,7 @@ func (d *Database) SeriesStatuses() (map[string]string, error) {
 
 // SaveEpisodeAirDates caches the TMDB air dates of a series.
 func (d *Database) SaveEpisodeAirDates(seriesName string, episodes []EpisodeAirDate) error {
+	defer d.gapsChanged()
 	tx, err := d.db.Begin()
 	if err != nil {
 		return err
@@ -4761,6 +4892,7 @@ func (d *Database) SyncArchiveFileScored(seriesName string, season, episode int6
 // transaction. A library scan used to commit once per file, so every file cost
 // an fsync: on this machine 1.7 ms per file against 0.14 ms on a RAM disk.
 func (d *Database) SyncArchiveFilesScored(seriesName string, records []ArchiveFileRecord) (int, error) {
+	defer d.gapsChanged()
 	if len(records) == 0 {
 		return 0, nil
 	}
@@ -4867,6 +4999,7 @@ func (d *Database) archivedPathsPresent(seriesName string, records []ArchiveFile
 // SetEpisodeArchivePath updates the stored archive path of an episode,
 // together with the real size and (monotonic) quality score of the file.
 func (d *Database) SetEpisodeArchivePath(cfg *Config, seriesName string, season, episode int64, path string) error {
+	defer d.gapsChanged()
 	sizeBytes, qualityScore := fileStats(cfg, path, "series", seriesName)
 	_, err := d.db.Exec("UPDATE episodes SET archive_path=?1, downloaded_at=COALESCE(downloaded_at, datetime('now')), size_bytes=CASE WHEN ?2>0 THEN ?2 ELSE size_bytes END, quality_score=CASE WHEN ?3>quality_score THEN ?3 ELSE quality_score END WHERE series_id=(SELECT id FROM series WHERE name=?4) AND season=?5 AND episode=?6", path, sizeBytes, qualityScore, seriesName, season, episode)
 	return err
@@ -4941,6 +5074,7 @@ func (d *Database) SetTorrentProcessedPath(hash, path string) error {
 // RefreshEpisodeFileStats re-aligns size and quality score of an episode to the
 // file it currently points to, without touching its title.
 func (d *Database) RefreshEpisodeFileStats(cfg *Config, seriesName string, season, episode int64, path string) error {
+	defer d.gapsChanged()
 	sizeBytes, qualityScore := fileStats(cfg, path, "series", seriesName)
 	_, err := d.db.Exec("UPDATE episodes SET size_bytes=CASE WHEN ?1>0 THEN ?1 ELSE size_bytes END, quality_score=CASE WHEN ?2>quality_score THEN ?2 ELSE quality_score END, downloaded_at=COALESCE(downloaded_at, datetime('now')) WHERE series_id=(SELECT id FROM series WHERE name=?3) AND season=?4 AND episode=?5", sizeBytes, qualityScore, seriesName, season, episode)
 	return err
@@ -5027,6 +5161,7 @@ func (d *Database) ClearGapSearched(seriesName string, season, episode int64) er
 // manually added torrent.
 func (d *Database) SetTorrentTag(hash, tag string) error {
 	defer d.originsChanged()
+	defer d.gapsChanged()
 	result, err := d.db.Exec("UPDATE torrent_meta SET tag=?1, updated_at=datetime('now') WHERE lower(hash)=lower(?2)", tag, hash)
 	if err != nil {
 		return err
@@ -5544,6 +5679,7 @@ func (d *Database) PendingEd2kHashes() ([]string, error) {
 // when an indexer advertised a different season.
 func (d *Database) ReconcilePackRelease(hash string, release *models.Release, cfg *Config) error {
 	defer d.originsChanged()
+	defer d.gapsChanged()
 	score := cfg.ReleaseScore(release)
 	normalized := strings.ToLower(hash)
 	old, err := d.TorrentMeta(normalized)
@@ -5670,6 +5806,7 @@ func (d *Database) ReconcilePackRelease(hash string, release *models.Release, cf
 // staging that follows files each episode on its own.
 func (d *Database) PromoteEpisodeRange(hash string, release *models.Release, cfg *Config) error {
 	defer d.originsChanged()
+	defer d.gapsChanged()
 	if release == nil || release.Kind != "series" || !release.IsPack {
 		return nil
 	}
@@ -5959,11 +6096,16 @@ func (d *Database) CompletedTorrents(offset, limit int, query string) ([]StoredT
 	for range terms {
 		whereClause += " AND lower(COALESCE(name,'') || ' ' || COALESCE(title,'') || ' ' || COALESCE(series_name,'') || ' ' || COALESCE(tag,'') || ' ' || COALESCE(kind,'') || ' ' || COALESCE(status,'') || ' ' || COALESCE(processed_path,'')) LIKE '%' || lower(?) || '%'"
 	}
+	// The count runs as its own query: COUNT(*) OVER() on the page query
+	// forces a scan plus a temporary sort (the planner will not walk the
+	// expression index for ORDER BY once a window function is present,
+	// verified with EXPLAIN QUERY PLAN), while the plain SELECT below walks
+	// idx_torrent_meta_history in order and stops at the limit.
+	var total int64
 	totalArgs := make([]any, len(terms))
 	for index, term := range terms {
 		totalArgs[index] = term
 	}
-	var total int64
 	if err := d.db.QueryRow("SELECT COUNT(*) "+whereClause, totalArgs...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
@@ -6001,6 +6143,7 @@ func (d *Database) CompletedTorrents(offset, limit int, query string) ([]StoredT
 
 // MarkTorrentCompleted marks a torrent and its files as completed.
 func (d *Database) MarkTorrentCompleted(hash, path string, sizeBytes int64) error {
+	defer d.gapsChanged()
 	now := nowSQLite()
 	tx, err := d.db.Begin()
 	if err != nil {
@@ -6035,6 +6178,7 @@ func (d *Database) MarkTorrentCompleted(hash, path string, sizeBytes int64) erro
 // is false for duplicate completion events, allowing callers to notify once.
 func (d *Database) MarkTorrentCompletedUnarchived(hash, name string) (bool, error) {
 	defer d.originsChanged()
+	defer d.gapsChanged()
 	now := nowSQLite()
 	result, err := d.db.Exec(
 		`INSERT INTO torrent_meta(hash,name,status,completed_at,created_at,updated_at)
@@ -6227,6 +6371,7 @@ func recordEpisodeRelease(tx *sql.Tx, seriesID, season, episode int64, release *
 
 // MarkPackCompleted marks a season pack as completed for each archived episode.
 func (d *Database) MarkPackCompleted(release *models.Release, episodes []PackEpisode, path string, sizeBytes int64) error {
+	defer d.gapsChanged()
 	tx, err := d.db.Begin()
 	if err != nil {
 		return err
@@ -6314,6 +6459,7 @@ func (d *Database) clearPlaceholders(exec sqlExecer, release *models.Release) er
 
 // MarkTorrentError marks a torrent as failed and clears its placeholders.
 func (d *Database) MarkTorrentError(hash, failureError string) error {
+	defer d.gapsChanged()
 	var release *models.Release
 	if meta, err := d.TorrentMeta(hash); err == nil && meta != nil {
 		release = &meta.Release
@@ -6405,10 +6551,10 @@ func validUpgradeBackups(backups []upgradeBackup) []upgradeBackup {
 
 func restoreUpgradeBackupTx(tx *sql.Tx, backup upgradeBackup) error {
 	if backup.Kind == "series" {
-		_, err := tx.Exec("UPDATE episodes SET quality_score=?1,magnet_hash=?2,magnet_link=?3,downloaded_at=?4,archive_path=?5,size_bytes=?6,title=?7 WHERE id=?8", backup.QualityScore, backup.MagnetHash, backup.MagnetLink, backup.DownloadedAt, backup.ArchivePath, backup.SizeBytes, backup.Title, backup.RowID)
+		_, err := tx.Exec("UPDATE episodes SET quality_score=?1,magnet_hash=?2,magnet_link=?3,downloaded_at=?4,archive_path=?5,size_bytes=?6,title=?7 WHERE id=?8", backup.QualityScore, backup.MagnetHash, backup.MagnetLink, normalizeSQLiteTimestamp(backup.DownloadedAt), backup.ArchivePath, backup.SizeBytes, backup.Title, backup.RowID)
 		return err
 	}
-	_, err := tx.Exec("UPDATE movies SET name=?1,year=?2,title=?3,quality_score=?4,magnet_hash=?5,magnet_link=?6,downloaded_at=?7,size_bytes=?8,removed_at=NULL WHERE id=?9", backup.Name, backup.Year, backup.Title, backup.QualityScore, backup.MagnetHash, backup.MagnetLink, backup.DownloadedAt, backup.SizeBytes, backup.RowID)
+	_, err := tx.Exec("UPDATE movies SET name=?1,year=?2,title=?3,quality_score=?4,magnet_hash=?5,magnet_link=?6,downloaded_at=?7,size_bytes=?8,removed_at=NULL WHERE id=?9", backup.Name, backup.Year, backup.Title, backup.QualityScore, backup.MagnetHash, backup.MagnetLink, normalizeSQLiteTimestamp(backup.DownloadedAt), backup.SizeBytes, backup.RowID)
 	return err
 }
 

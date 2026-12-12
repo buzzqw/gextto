@@ -6,22 +6,70 @@ extensions:
       extensible: barrierGuardModel
     data:
       # pathStartsWith(path, prefix): filepath.Rel-based containment check;
-      # true means path is prefix or lies below it.
+      # true means path is prefix or lies below it. The check itself is
+      # lexical: callers that accept outside input resolve symlinks first
+      # (resolvedPathForContainment / pathWithinResolved), as the S7
+      # validators below do.
       - ["github.com/buzzqw/gextto", "", False, "pathStartsWith", "", "", "Argument[0]", "true", "path-injection", "manual"]
       # folderRenameWithin(root, path): same containment check for the folder rename.
       - ["github.com/buzzqw/gextto", "", False, "folderRenameWithin", "", "", "Argument[1]", "true", "path-injection", "manual"]
       # manualImportAllowed(cfg, path): the manual import only reads files inside
-      # the configured download and archive roots.
+      # the configured download and archive roots. Both sides are resolved
+      # through their nearest existing ancestor (pathWithinResolved) before
+      # the Rel check, so a symlink planted inside an allowed root cannot
+      # walk the path out of it. The guarantee covers symlinks existing at
+      # check time; it is not a TOCTOU lock against a concurrent rename.
       - ["github.com/buzzqw/gextto", "", False, "manualImportAllowed", "", "", "Argument[1]", "true", "path-injection", "manual"]
-      # anyPathStartsWith(path, prefixes): the same check over the comics folders
-      # the operator configured; it is true only when one of them contains path.
+      # anyPathStartsWith(path, prefixes): the same resolved containment check
+      # over the comics folders the operator configured; it is true only when
+      # one of them contains path after nearest-ancestor symlink resolution.
       - ["github.com/buzzqw/gextto", "", False, "anyPathStartsWith", "", "", "Argument[0]", "true", "path-injection", "manual"]
+      # pathWithin(path, root): lexical component-wise containment (true means
+      # path is root or below it). Lexical only — no symlink resolution; the
+      # resolved variant is pathWithinResolved.
+      - ["github.com/buzzqw/gextto", "", False, "pathWithin", "", "", "Argument[0]", "true", "path-injection", "manual"]
+      # safeTrashRoot(cfg, root): false for the filesystem root or a folder
+      # containing the data/state directory, after nearest-ancestor symlink
+      # resolution of both sides (a link to "/" or above the data folder is
+      # refused exactly like the path itself).
+      - ["github.com/buzzqw/gextto", "", False, "safeTrashRoot", "", "", "Argument[1]", "true", "path-injection", "manual"]
+      # isLocalURL(next): true only for a same-host path (single leading "/",
+      # no scheme, no host) — the guard behind authSafeNext post-login redirects.
+      - ["github.com/buzzqw/gextto", "", False, "isLocalURL", "", "", "Argument[0]", "true", "url-redirection", "manual"]
+      # hostAllowedBasic(host) — security_origin.go, root package: true only
+      # for an IP literal (IPv4/IPv6) or localhost, after stripping any port
+      # and brackets. It is the branch hostAllowlistGuard (the outermost
+      # guard in web_serve.go's stack) takes before calling next.ServeHTTP,
+      # so on that branch the Host used to build URLs by downstream handlers
+      # cannot be an attacker-chosen DNS name. Modelled only for that
+      # boolean branch and the url-redirection kind: it does not model the
+      # separate allowed_hosts loop in hostAllowlistGuard, and CodeQL does
+      # not infer from this entry that a Host reaching a handler behind
+      # next.ServeHTTP was sanitized — the middleware does that at runtime.
+      - ["github.com/buzzqw/gextto", "", False, "hostAllowedBasic", "", "", "Argument[0]", "true", "url-redirection", "manual"]
+      # No entry for the daemon's host guard: the check standaloneGuard
+      # (cmd/gx-torrent/security.go) actually calls is the method
+      # (*Daemon).hostAllowed in package main, not a package-level function
+      # in the root package; the previous root-package "hostAllowed" row
+      # therefore matched nothing. This pack contains no verified
+      # method-receiver entry (type/receiver-argument form) for a
+      # package-main method, so no daemon row is modelled here rather than
+      # leaving a dead one.
+      # No entry for safeRedirect either: it is an error-returning
+      # CheckRedirect callback (func(req, via) error), not a boolean guard
+      # in a user-code flow — it blocks HTTPS downgrades and >10 redirects
+      # and strips sensitive headers cross-origin, but it still allows
+      # cross-origin HTTPS redirects to any host. A barrierGuard row with
+      # guard "true" on Argument[0] would claim CodeQL infers a Do() request
+      # sanitized by the policy, which it does not: net/http invokes the
+      # callback internally, so its protection is runtime-only here.
       # isConfiguredArchive(cfg, db, hash, destination): the manual storage move
       # goes to a folder Gextto itself would use (series archive or the
       # destination configured for the release).
       - ["github.com/buzzqw/gextto", "", False, "isConfiguredArchive", "", "", "Argument[3]", "true", "path-injection", "manual"]
       # comicSavePathAllowed(cfg, monitored, target): a comic is saved only in
-      # the data, download or comics folder, or where a monitored comic lives.
+      # the data, download or comics folder, or where a monitored comic lives,
+      # after nearest-ancestor symlink resolution of both sides.
       - ["github.com/buzzqw/gextto", "", False, "comicSavePathAllowed", "", "", "Argument[2]", "true", "path-injection", "manual"]
       # moveDestinationAllowed(cfg, db, hash, destination): a manual torrent
       # storage move only goes to a folder Gextto itself writes.
@@ -39,3 +87,11 @@ extensions:
       # v2SearchRedirectTarget(value, fallback) returns one of a fixed set of
       # view paths or the fallback: the request value never reaches the redirect.
       - ["github.com/buzzqw/gextto", "", False, "v2SearchRedirectTarget", "", "", "ReturnValue", "url-redirection", "manual"]
+      # authSafeNext(next) returns next only when isLocalURL accepts it (a
+      # same-host path), else "/": the post-login redirect target never
+      # leaves the application.
+      - ["github.com/buzzqw/gextto", "", False, "authSafeNext", "", "", "ReturnValue", "url-redirection", "manual"]
+      # uiMagnetURL(value) returns the value as a template URL only for the
+      # magnet scheme: anything else becomes an empty URL, so an archive
+      # match link cannot smuggle a script/data scheme into an href.
+      - ["github.com/buzzqw/gextto", "", False, "uiMagnetURL", "", "", "ReturnValue", "url-redirection", "manual"]

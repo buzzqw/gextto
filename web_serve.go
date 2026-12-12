@@ -647,7 +647,7 @@ func Serve(state *AppState) error {
 	// before it can reach the (often login-free from the LAN) API. Compression
 	// sits above everything: the interface is often used over a weak link.
 	handlers := newHTTPHandlerTracker()
-	app := handlers.wrap(compressResponses(crossOriginGuard(AuthMiddleware(state, Router(state)))))
+	app := handlers.wrap(compressResponses(hostAllowlistGuard(state, crossOriginGuard(AuthMiddleware(state, Router(state))))))
 	// Timeouts defend against slowloris and idle-connection exhaustion. Write is
 	// intentionally unlimited: the log/notification SSE streams and long
 	// downloads must be able to stay open.

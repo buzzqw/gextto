@@ -36,6 +36,14 @@ type candidatePass struct {
 	stallScoreDrop    int64
 	minFreeBytes      *uint64
 
+	// watchedOnce loads the media server's played items at most once per
+	// pass, however many candidates the pass evaluates. It lives here, not
+	// on the per-candidate run: a per-candidate Once re-asked Plex/Jellyfin
+	// on every candidate, sequentially.
+	watchedOnce sync.Once
+	watched     map[string]bool
+	watchedErr  error
+
 	emptyArchiveIndex *models.ArchiveQualityIndex
 	archiveIndexCache map[string]*models.ArchiveQualityIndex
 	movieArchiveCache map[string]*models.ArchiveQuality
@@ -76,11 +84,6 @@ type candidateRun struct {
 	movieArchive  *models.ArchiveQuality
 	forbidUpgrade bool
 
-	// watchedOnce loads the media server's played items at most once per pass.
-	watchedOnce sync.Once
-	watched     map[string]bool
-	watchedErr  error
-
 	// packAnnounced and packNameIsAuthoritative remember that a pack's season
 	// came from the torrent name instead of the announcement. The explanation
 	// belongs to the download line, not to every candidate that is then
@@ -110,14 +113,14 @@ func (r *candidateRun) alreadyWatched(release *models.Release) bool {
 	if !watchedSuppressionEnabled(r.p.cfg) {
 		return false
 	}
-	r.watchedOnce.Do(func() {
-		r.watched, r.watchedErr = loadWatchedKeys(r.ctx, r.p.cfg)
+	r.p.watchedOnce.Do(func() {
+		r.p.watched, r.p.watchedErr = loadWatchedKeys(r.ctx, r.p.cfg)
 	})
-	if r.watchedErr != nil || r.watched == nil {
+	if r.p.watchedErr != nil || r.p.watched == nil {
 		return false
 	}
 	key := watchedReleaseKey(release)
-	if key == "" || !r.watched[key] {
+	if key == "" || !r.p.watched[key] {
 		return false
 	}
 	logging.Info(fmt.Sprintf("⏭️ %s is already marked as watched on the media server; Gextto did not start it", logTarget(release)))

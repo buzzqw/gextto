@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/buzzqw/gextto/internal/logging"
@@ -193,7 +194,7 @@ func startApprovedRelease(db *Database, torrents TorrentEngine, release *models.
 //     library; the torrent is taken out of the session (its data is kept, so a
 //     later add of the same release resumes it) and the release is retried;
 //   - torrent not in the engine: any placeholder or upgrade change is undone.
-func recoverInterruptedAdds(db *Database, torrents TorrentEngine, live map[string]struct{}, absenceKnown bool, startedAt time.Time) (int, error) {
+func recoverInterruptedAdds(db *Database, torrents TorrentEngine, live map[string]struct{}, absenceKnown bool, startedAt time.Time, cfg *Config) (int, error) {
 	intents, err := db.TorrentAddIntentsBefore(startedAt)
 	if err != nil {
 		return 0, err
@@ -201,13 +202,48 @@ func recoverInterruptedAdds(db *Database, torrents TorrentEngine, live map[strin
 	resolved := 0
 	for _, intent := range intents {
 		release := intent.Release
-		if release.Magnet != "" {
+		if release.Magnet == "" && strings.TrimSpace(release.Ed2kLink) != "" {
+			// An eD2k add has no magnet: its presence is decided by aMule's
+			// queue, not by the torrent engine's snapshot. An intent is
+			// resolved only when the queue could actually be read (or the
+			// add already registered): an unreachable aMule is not absence,
+			// and deleting the intent anyway would strand the file in aMule
+			// without its torrent_meta row.
+			present, known := ed2kPresenceKnown(cfg, intent.Hash)
+			if !known {
+				registered, regErr := db.hasTorrentMetaRow(intent.Hash)
+				if regErr != nil || !registered {
+					continue
+				}
+			}
+			withdraw := func(string, *models.Release) error {
+				// Like withdrawAddedTorrent: the file stays in aMule and,
+				// without its database rows, is treated as added by hand.
+				return nil
+			}
+			if err := resolveInterruptedAdd(db, withdraw, present, intent); err != nil {
+				logging.Warn("could not resolve an interrupted torrent add; it will be retried", "hash", intent.Hash, "error", err)
+				continue
+			}
+		} else if release.Magnet != "" {
 			_, inEngine := live[intent.Hash]
 			if !inEngine && !absenceKnown {
 				continue
 			}
-			if err := resolveInterruptedAdd(db, torrents, inEngine, intent); err != nil {
+			withdraw := func(hash string, _ *models.Release) error {
+				_, err := torrents.Remove(hash, false)
+				return err
+			}
+			if err := resolveInterruptedAdd(db, withdraw, inEngine, intent); err != nil {
 				logging.Warn("could not resolve an interrupted torrent add; it will be retried", "hash", intent.Hash, "error", err)
+				continue
+			}
+		} else {
+			// Neither a magnet nor an eD2k link: no engine can report on
+			// this identity, so the intent cannot be resolved by presence.
+			// Only a completed registration lets it be cleared.
+			registered, regErr := db.hasTorrentMetaRow(intent.Hash)
+			if regErr != nil || !registered {
 				continue
 			}
 		}
@@ -219,7 +255,11 @@ func recoverInterruptedAdds(db *Database, torrents TorrentEngine, live map[strin
 	return resolved, nil
 }
 
-func resolveInterruptedAdd(db *Database, torrents TorrentEngine, inEngine bool, intent torrentAddIntent) error {
+// resolveInterruptedAdd finishes or undoes one interrupted add. inEngine is
+// whether the payload is present in its engine (the torrent session, or
+// aMule's queue for an eD2k file); withdraw takes a present-but-uncommitted
+// payload back out of that engine.
+func resolveInterruptedAdd(db *Database, withdraw func(hash string, release *models.Release) error, inEngine bool, intent torrentAddIntent) error {
 	release := intent.Release
 	registered, err := db.hasTorrentMetaRow(intent.Hash)
 	if err != nil || registered {
@@ -236,7 +276,7 @@ func resolveInterruptedAdd(db *Database, torrents TorrentEngine, inEngine bool, 
 		}
 		logging.Info(fmt.Sprintf("🔁 %s: interrupted add completed after the restart", logTarget(&release)), "hash", intent.Hash)
 	case inEngine:
-		if _, err := torrents.Remove(intent.Hash, false); err != nil {
+		if err := withdraw(intent.Hash, &release); err != nil {
 			return err
 		}
 		if err := db.RollbackRelease(&release); err != nil {

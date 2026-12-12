@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/buzzqw/gextto/internal/ical"
 	"github.com/buzzqw/gextto/internal/tvmaze"
 )
 
@@ -242,29 +243,15 @@ func wantedICS(episodes []wantedUpcomingEpisode, now time.Time) string {
 	return b.String()
 }
 
-// icsEscape escapes a TEXT value (RFC 5545 3.3.11).
+// icsEscape escapes a TEXT value (RFC 5545 3.3.11). The implementation is
+// shared with Gextto's calendar feed in internal/ical; a lone CR now becomes
+// a \n escape there instead of being dropped here.
 func icsEscape(s string) string {
-	return strings.NewReplacer(`\`, `\\`, ";", `\;`, ",", `\,`, "\r\n", `\n`, "\n", `\n`, "\r", "").Replace(s)
+	return ical.Escape(s)
 }
 
 // icsFold folds a content line at 75 octets without splitting a UTF-8
-// character (RFC 5545 3.1).
+// character (RFC 5545 3.1); the caller terminates the line with CRLF.
 func icsFold(s string) string {
-	if len(s) <= 75 {
-		return s
-	}
-	var b strings.Builder
-	limit := 75
-	for len(s) > limit {
-		cut := limit
-		for cut > 0 && s[cut]&0xC0 == 0x80 {
-			cut--
-		}
-		b.WriteString(s[:cut])
-		b.WriteString("\r\n ")
-		s = s[cut:]
-		limit = 74 // the leading space of the continuation counts
-	}
-	b.WriteString(s)
-	return b.String()
+	return ical.Fold(s)
 }

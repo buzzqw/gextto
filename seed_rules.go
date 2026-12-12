@@ -22,6 +22,7 @@ package gextto
 // restart can only make a seed last longer, never shorter).
 
 import (
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -344,11 +345,22 @@ type seedPolicy struct {
 // newSeedPolicy prepares the resolution for one pass over the session. The
 // first one also reads back the seeds stopped for inactivity before a restart.
 func newSeedPolicy(cfg *Config, db *Database) *seedPolicy {
+	return newSeedPolicyFor(cfg, db, nil)
+}
+
+// newSeedPolicyFor is newSeedPolicy for a pass that already holds the session
+// list: when hashes is not nil, the origins come from TorrentOriginsFor
+// (only those hashes, indexed) instead of the cached full-history scan.
+func newSeedPolicyFor(cfg *Config, db *Database, hashes []string) *seedPolicy {
 	policy := &seedPolicy{cfg: cfg, db: db, rules: seedRulesFrom(cfg)}
 	if db != nil {
 		seedIdle.restoreOnce(db)
 		if len(policy.rules) > 0 {
-			policy.origins, _ = db.TorrentOrigins()
+			if hashes == nil {
+				policy.origins, _ = db.TorrentOrigins()
+			} else {
+				policy.origins, _ = db.TorrentOriginsFor(hashes)
+			}
 		}
 	}
 	return policy
@@ -398,6 +410,58 @@ func (d *Database) loadTorrentOrigins() (map[string]seedOrigin, error) {
 		return nil, err
 	}
 	defer rows.Close()
+	return scanSeedOrigins(rows)
+}
+
+// TorrentOriginsFor returns the origins of the given hashes only, keyed by
+// lowercase hash. The seed policy is rebuilt on every queue tick and knows
+// the session hashes already, so it must not pay for a scan of the whole
+// torrent_meta history (removed rows included) twice a tick; the lower(hash)
+// index serves the IN lookup. Hashes are matched case-insensitively and
+// de-duplicated; unknown hashes are simply absent, like in TorrentOrigins.
+func (d *Database) TorrentOriginsFor(hashes []string) (map[string]seedOrigin, error) {
+	origins := map[string]seedOrigin{}
+	seen := make(map[string]struct{}, len(hashes))
+	wanted := make([]string, 0, len(hashes))
+	for _, hash := range hashes {
+		key := strings.ToLower(strings.TrimSpace(hash))
+		if key == "" {
+			continue
+		}
+		if _, dup := seen[key]; dup {
+			continue
+		}
+		seen[key] = struct{}{}
+		wanted = append(wanted, key)
+	}
+	// Chunk the IN list under SQLite's variable limit.
+	const chunkSize = 500
+	for start := 0; start < len(wanted); start += chunkSize {
+		end := min(start+chunkSize, len(wanted))
+		batch := wanted[start:end]
+		placeholders := make([]string, len(batch))
+		args := make([]any, len(batch))
+		for i, hash := range batch {
+			placeholders[i] = "?"
+			args[i] = hash
+		}
+		rows, err := d.db.Query("SELECT lower(hash), COALESCE(source,''), COALESCE(kind,''), COALESCE(tag,'') FROM torrent_meta WHERE lower(hash) IN ("+strings.Join(placeholders, ",")+")", args...)
+		if err != nil {
+			return nil, err
+		}
+		batchOrigins, scanErr := scanSeedOrigins(rows)
+		rows.Close()
+		if scanErr != nil {
+			return nil, scanErr
+		}
+		for hash, origin := range batchOrigins {
+			origins[hash] = origin
+		}
+	}
+	return origins, nil
+}
+
+func scanSeedOrigins(rows *sql.Rows) (map[string]seedOrigin, error) {
 	origins := map[string]seedOrigin{}
 	for rows.Next() {
 		var hash, source, kind, tag string

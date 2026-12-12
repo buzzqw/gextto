@@ -42,6 +42,23 @@ import (
 	"github.com/buzzqw/gextto/internal/utils"
 )
 
+// minPollInterval floors the sync throttle of both backend adapters. A
+// configured poll_interval of 0 means "refresh eagerly", not "never
+// throttle": without a floor every List() becomes a full HTTP fetch (the
+// 750 ms tick alone would issue well over one request per second per
+// monitor). Validation still accepts 0; the effective throttle never drops
+// below this floor.
+const minPollInterval = 250 * time.Millisecond
+
+// effectivePollInterval returns the throttle a sync path must honour for the
+// configured poll interval.
+func effectivePollInterval(configured time.Duration) time.Duration {
+	if configured < minPollInterval {
+		return minPollInterval
+	}
+	return configured
+}
+
 // gxTorrentSettings is the resolved adapter configuration.
 type gxTorrentSettings struct {
 	BaseURL      string
@@ -851,7 +868,7 @@ func (e *gxTorrentEngine) sync() error {
 
 	now := time.Now()
 	e.mu.Lock()
-	if e.settings.PollInterval > 0 && !e.lastAttempt.IsZero() && now.Sub(e.lastAttempt) < e.settings.PollInterval {
+	if !e.lastAttempt.IsZero() && now.Sub(e.lastAttempt) < effectivePollInterval(e.settings.PollInterval) {
 		e.mu.Unlock()
 		return nil
 	}
@@ -1127,7 +1144,8 @@ func sameFileContent(a, b string) bool {
 func (e *gxTorrentEngine) List() []models.TorrentView {
 	_ = e.sync()
 	// sync returns with e.mu released; the snapshot reads the cache and
-	// rebuilds the sorted copy, so it needs the lock like Snapshot does.
+	// rebuilds the sorted slice when it changed, so it needs the lock like
+	// Snapshot does.
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	return e.snapshotLocked()
@@ -1142,9 +1160,12 @@ func (e *gxTorrentEngine) Snapshot() []models.TorrentView {
 	return e.snapshotLocked()
 }
 
-// snapshotLocked copies the cached snapshot, already sorted by hash. The order
-// is kept in `sorted` and rebuilt only when the cache changes, so a reader pays
-// the sort once per poll instead of once per call.
+// snapshotLocked returns the cached snapshot, already sorted by hash. The
+// order is kept in `sorted` and rebuilt only when the cache changes; a
+// rebuild publishes a fresh slice and never writes into a published one, so
+// it is returned directly (the read-only contract on TorrentSession.List).
+// Copying it per call made every 750 ms tick allocate the whole table
+// several times over.
 func (e *gxTorrentEngine) snapshotLocked() []models.TorrentView {
 	if e.sorted == nil || e.sortedFor != e.cacheVersion {
 		sorted := make([]models.TorrentView, 0, len(e.cache))
@@ -1155,9 +1176,7 @@ func (e *gxTorrentEngine) snapshotLocked() []models.TorrentView {
 		e.sorted = sorted
 		e.sortedFor = e.cacheVersion
 	}
-	result := make([]models.TorrentView, len(e.sorted))
-	copy(result, e.sorted)
-	return result
+	return e.sorted
 }
 
 // PollEvents drains the lifecycle events accumulated by the diffs.

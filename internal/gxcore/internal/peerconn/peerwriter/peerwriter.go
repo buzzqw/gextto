@@ -21,6 +21,15 @@ import (
 // keepAlivePeriod spaces the keepalive probes; the ticker runs at half that.
 const keepAlivePeriod = 2 * time.Minute
 
+// writeTimeout bounds one socket write. Without it a peer that sends only
+// keepalives keeps the reader alive while this writer blocks for ever on a
+// zero TCP window, holding the upload slot. It matches the reader's idle
+// window, and like there it is re-armed per write rather than per message:
+// writes are batched, so this is a handful of deadline calls, and the arming
+// cost on uTP is paid once per batch instead of per datagram. A variable so
+// tests can shrink it.
+var writeTimeout = 2 * time.Minute
+
 // maxBatch caps the small messages handed to the writer in one go (the
 // in-flight request cap is 250 by default, so one refill fits).
 const maxBatch = 256
@@ -491,10 +500,34 @@ func (p *PeerWriter) sendBatch(batch []peerprotocol.Message) bool {
 	return p.write(buf.Bytes(), batch[len(batch)-1])
 }
 
+// writeConn sends b under a fresh write deadline and clears it afterwards,
+// so no write can block past writeTimeout on a peer that stopped reading,
+// and no deadline lingers into the next batch. Clearing costs a second
+// SetWriteDeadline call per write; batches keep that rare, and it buys back
+// the bounded stall the reader side already has.
+//
+// Clearing after Write returns is also sound for uTP, whose Write queues
+// packets for acknowledgement instead of handing bytes to a kernel buffer:
+// the uTP Conn.Write flushes its batch to the socket before it returns, and
+// its write deadline is only consulted inside Write, while waiting for send
+// window. Data already queued is bounded by the transport itself — its
+// resend timer destroys the connection when a send stays unacknowledged
+// past the uTP write timeout (15s by default in internal/utp/transport) —
+// so clearing this deadline neither strands queued data nor extends that
+// bound; writeConn re-arms before every write regardless.
+func (p *PeerWriter) writeConn(b []byte) (int, error) {
+	if err := p.conn.SetWriteDeadline(time.Now().Add(writeTimeout)); err != nil {
+		return 0, err
+	}
+	n, err := p.conn.Write(b)
+	_ = p.conn.SetWriteDeadline(time.Time{})
+	return n, err
+}
+
 // write sends b, logging a failure under msg's id. False means the writer
 // loop must exit.
 func (p *PeerWriter) write(b []byte, msg peerprotocol.Message) bool {
-	_, err := p.conn.Write(b)
+	_, err := p.writeConn(b)
 	return p.writeOK(err, msg)
 }
 
@@ -559,7 +592,7 @@ func (p *PeerWriter) flushPieces(buf *bytes.Buffer, blocks, payload int, msg pee
 	if blocks > 0 && !p.waitBucket(int64(buf.Len())) {
 		return false
 	}
-	n, err := p.conn.Write(buf.Bytes())
+	n, err := p.writeConn(buf.Bytes())
 	buf.Reset()
 	if err != nil {
 		payload = min(payload, n-13*blocks)
@@ -628,7 +661,7 @@ func (p *PeerWriter) sendFramed(msg peerprotocol.Message) bool {
 	if isPiece && !p.waitBucket(int64(buf.Len())) {
 		return false
 	}
-	n, err := p.conn.Write(buf.Bytes())
+	n, err := p.writeConn(buf.Bytes())
 	if isPiece {
 		p.countUploadBytes(n - 13) // message + piece header
 	}
@@ -637,7 +670,7 @@ func (p *PeerWriter) sendFramed(msg peerprotocol.Message) bool {
 
 // sendKeepAlive probes the connection. False means the loop must exit.
 func (p *PeerWriter) sendKeepAlive() bool {
-	_, err := p.conn.Write([]byte{0, 0, 0, 0})
+	_, err := p.writeConn([]byte{0, 0, 0, 0})
 	if err == nil {
 		return true
 	}
