@@ -510,28 +510,40 @@ func TestMoveRefusesDestinationOverlappingPayload(t *testing.T) {
 	}
 	waitListed(t, d, hash)
 	for _, dest := range []string{
-		filepath.Join(src, "Season", "sub"), // inside the payload folder
+		filepath.Join(src, "Season", "sub"), // the new payload would land inside the current one
 		filepath.Join(src, "Season"),        // the payload folder itself
-		filepath.Dir(src),                   // holds the payload inside it
 	} {
 		if err := d.move(hash, dest, false); err == nil || !strings.Contains(err.Error(), "inside the torrent's own data") {
 			t.Errorf("move to %s = %v, want an immediate overlap refusal", dest, err)
 		}
 	}
+	// A destination that merely holds the source is fine: dest/Season lands
+	// next to the current payload instead of inside it.
+	if err := d.move(hash, filepath.Dir(src), false); err != nil {
+		t.Fatalf("move from a nested folder to its parent = %v, want it accepted", err)
+	}
+	id := torrentID(d, hash)
+	waitFor(t, "move to the parent folder", func() bool {
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		meta := d.state.Torrents[id]
+		return meta.SavePath == filepath.Dir(src) && !d.moving[id]
+	})
 
 	p := payload{root: "show"}
 	for _, tc := range []struct {
-		dest string
-		want bool
+		dest, savePath string
+		want           bool
 	}{
-		{"/data/incoming/show/sub", true},
-		{"/data/incoming/show", true},
-		{"/data/incoming", true},
-		{"/library", false},
-		{"/data/incoming/other", false},
+		{"/data/incoming/show/sub", "/data/incoming", true},
+		{"/data/incoming/show", "/data/incoming", true},
+		{"/data/incoming", "/data/incoming", true},
+		{"/library", "/data/incoming", false},
+		{"/data/incoming/other", "/data/incoming", false},
+		{"/data", "/data/incoming/transmission-temp", false}, // nested temp folder to its parent
 	} {
-		if got := destOverlapsPayload(tc.dest, "/data/incoming", p); got != tc.want {
-			t.Errorf("destOverlapsPayload(%q) = %v, want %v", tc.dest, got, tc.want)
+		if got := destOverlapsPayload(tc.dest, tc.savePath, p); got != tc.want {
+			t.Errorf("destOverlapsPayload(%q, %q) = %v, want %v", tc.dest, tc.savePath, got, tc.want)
 		}
 	}
 }

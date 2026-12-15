@@ -307,28 +307,60 @@ func sweepTrashDirs(dirs []string, guard func(string) error) (removed []string) 
 	return removed
 }
 
-// destOverlapsPayload reports whether dest is inside the torrent's payload or
-// the payload is inside dest: moving there would put the data inside itself
-// (or the destination folder inside the source), and a copy across
-// filesystems would chase its own output until the paths stop fitting.
+// destOverlapsPayload reports whether the payload's new location under dest
+// would overlap its current location: the new path inside the old one (or the
+// old one inside the new) would make the data move into itself, and a copy
+// across filesystems would chase its own output until the paths stop fitting.
+// Only the payload's own paths count: a destination folder that merely holds
+// the source (for instance a temp folder nested inside the final folder) is
+// fine when dest/root lands next to the source payload.
 func destOverlapsPayload(dest, savePath string, p payload) bool {
-	canonDest := canonicalMust(dest)
-	var targets []string
 	if p.files == nil {
-		if p.root != "" {
-			targets = append(targets, filepath.Join(savePath, p.root))
+		if p.root == "" {
+			return false
 		}
-	} else {
-		for _, rel := range p.files {
-			if target, err := payloadFilePath(savePath, rel); err == nil {
-				targets = append(targets, target)
-			}
-		}
-	}
-	for _, target := range targets {
-		canon := canonicalMust(target)
-		if pathWithin(canonDest, canon) || pathWithin(canon, canonDest) {
+		source, err := payloadPath(savePath, p.root)
+		if err != nil {
 			return true
+		}
+		target, err := payloadPath(dest, p.root)
+		if err != nil {
+			return true
+		}
+		canonSource, canonTarget := canonicalMust(source), canonicalMust(target)
+		return pathWithin(canonTarget, canonSource) || pathWithin(canonSource, canonTarget)
+	}
+	sources := make([]string, 0, len(p.files))
+	for _, rel := range p.files {
+		source, err := payloadFilePath(savePath, rel)
+		if err != nil {
+			return true
+		}
+		sources = append(sources, canonicalMust(source))
+	}
+	sort.Strings(sources)
+	for _, rel := range p.files {
+		target, err := payloadFilePath(dest, rel)
+		if err != nil {
+			return true
+		}
+		canonTarget := canonicalMust(target)
+		// A target inside a source, or a source inside a target:
+		// pathWithin(inner, outer) is true when outer is an ancestor.
+		if i := sort.SearchStrings(sources, canonTarget); i < len(sources) && sources[i] == canonTarget {
+			return true
+		}
+		prefix := canonTarget + string(os.PathSeparator)
+		if i := sort.SearchStrings(sources, prefix); i < len(sources) && strings.HasPrefix(sources[i], prefix) {
+			return true
+		}
+		for dir := filepath.Dir(canonTarget); ; dir = filepath.Dir(dir) {
+			if i := sort.SearchStrings(sources, dir); i < len(sources) && sources[i] == dir {
+				return true
+			}
+			if parent := filepath.Dir(dir); parent == dir {
+				break
+			}
 		}
 	}
 	return false

@@ -24,6 +24,7 @@ not change Gextto's interface, where those pages do not exist. Engine fixes, on
 the other hand, apply to both.
 
 ## 15 December 2026
+- **Weekly comics and other torrents whose temporary folder sits inside the destination folder no longer stay stuck after seeding.** When the downloaded files were in a temporary subfolder of the final folder (for example `trasferimento/transmission-temp` inside `trasferimento`), Gextto refused to move them to the parent folder and retried forever. The move is now accepted and the files reach the destination. **What you have to do:** nothing; the comic already downloaded moves by itself on the next attempt.
 - **gx-torrent no longer shuts down when the computer runs out of memory.** When the computer exhausted its RAM (for example during a heavy build of another program), everything slowed to a halt, and gx-torrent's internal check mistook that wait for a stuck download: it closed the engine, Gextto restarted it while memory was still short, and the downloads were interrupted several times in a row. Now gx-torrent recognises that the whole system has stalled, writes a single warning in the log and waits for the machine to answer again; it shuts down only when a download is really stuck while everything else runs normally. The report it saves on a crash now also takes only the memory it needs. This applies to Gextto and to standalone gx-torrent. **What you have to do:** nothing.
 
 ## 12 December 2026

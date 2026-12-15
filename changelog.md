@@ -25,6 +25,7 @@ non cambiano l'interfaccia di Gextto, dove quelle pagine non esistono. Le
 correzioni al motore valgono invece per entrambi.
 
 ## 15 dicembre 2026
+- **I fumetti settimanali e gli altri torrent con la cartella temporanea dentro la cartella di destinazione non restano più fermi dopo la condivisione.** Quando i file scaricati stavano in una sottocartella temporanea della cartella finale (per esempio `trasferimento/transmission-temp` dentro `trasferimento`), Gextto rifiutava di spostarli nella cartella padre e riprovava all'infinito. Ora lo spostamento viene accettato e i file raggiungono la destinazione. **Cosa devi fare:** niente; il fumetto già scaricato si sposta da solo al prossimo tentativo.
 - **gx-torrent non si chiude più quando il computer resta senza memoria.** Se il computer esauriva la RAM (per esempio durante una compilazione pesante di un altro programma), tutto rallentava fino a fermarsi, e il controllo interno di gx-torrent scambiava questa attesa per un download bloccato: chiudeva il motore, Gextto lo riavviava in un momento in cui la memoria mancava ancora e i download si interrompevano più volte di seguito. Ora gx-torrent riconosce che a essersi fermato è l'intero sistema, scrive nel log un solo avviso e aspetta che la macchina torni a rispondere; si chiude solo se un download resta davvero bloccato mentre il resto funziona normalmente. Anche il rapporto che salva in caso di crash occupa ora solo la memoria che gli serve. Vale per Gextto e per gx-torrent standalone. **Cosa devi fare:** niente.
 
 ## 12 dicembre 2026
