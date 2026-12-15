@@ -65,47 +65,91 @@ func answeredWithin(at int64, now time.Time, window time.Duration) bool {
 // answers, so it does not count as a change (see Torrent.Changes).
 func (t *torrent) livenessProbe() { t.quietCommand = true }
 
+// hostStallTick is how often waitRunLoop reads the clock while it waits, and
+// hostStallGap the gap between two readings that means the whole process was
+// frozen — memory exhausted and thrashing, the host overloaded or suspended —
+// rather than one loop stuck. healthNow is the clock, replaced in tests.
+var (
+	hostStallTick = time.Second
+	hostStallGap  = 5 * time.Second
+	healthNow     = time.Now
+)
+
 // waitRunLoop posts the liveness probe and reports false when the torrent or
 // the session closes first. A loop still inside a data flush is slow, not
 // stuck — on a network share one fdatasync can outlast the timeout — so the
 // wait goes on while the flush lasts, with one warning instead of a crash.
+//
+// A frozen process is not a stuck loop either: when the host runs out of
+// memory every goroutine waits for the CPU, the loop with them, and crashing
+// then only adds a restart to a machine that is already starved. While it
+// waits the watchdog reads the clock every hostStallTick; a window in which
+// two readings were more than hostStallGap apart is not held against the loop,
+// and a new full window starts. The daemon crashes only after a whole timeout
+// in which the process ran normally and the loop still did not answer.
 func (s *Session) waitRunLoop(t *torrent) bool {
-	warned := false
+	flushWarned, stallWarned := false, false
+	tick := time.NewTicker(hostStallTick)
+	defer tick.Stop()
 	for {
 		timeout := time.NewTimer(s.config.HealthCheckTimeout)
-		select {
-		case t.commandC <- t.livenessProbe:
-			timeout.Stop()
-			if warned {
-				t.log.Infof("The disk answered again: %q is running normally", t.Name())
-			}
-			return true
-		case <-t.closeC:
-			timeout.Stop()
-			return false
-		case <-s.closeC:
-			timeout.Stop()
-			return false
-		case <-timeout.C:
-			since := t.syncingSince.Load()
-			if since == 0 {
-				// The probe and the timer can become ready in the same
-				// instant: the loop may have woken up to take the command just
-				// as the timer fired. One non-blocking attempt before
-				// declaring it dead, so the select's coin flip can never crash
-				// a loop that was answering.
-				select {
-				case t.commandC <- t.livenessProbe:
-					return true
-				default:
+		last := healthNow()
+		stalled := false
+	wait:
+		for {
+			select {
+			case t.commandC <- t.livenessProbe:
+				timeout.Stop()
+				if flushWarned {
+					t.log.Infof("The disk answered again: %q is running normally", t.Name())
+				} else if stallWarned {
+					t.log.Infof("The system is responsive again: %q is running normally", t.Name())
 				}
-				crash(t.id, "Torrent (id="+t.id+") does not respond.")
+				return true
+			case <-t.closeC:
+				timeout.Stop()
+				return false
+			case <-s.closeC:
+				timeout.Stop()
+				return false
+			case <-tick.C:
+				now := healthNow()
+				if now.Sub(last) > hostStallGap {
+					stalled = true
+				}
+				last = now
+			case <-timeout.C:
+				break wait
 			}
-			if !warned {
+		}
+		if healthNow().Sub(last) > hostStallGap {
+			stalled = true
+		}
+		since := t.syncingSince.Load()
+		switch {
+		case since != 0:
+			if !flushWarned {
 				t.log.Warningf("Writing %q to disk has taken %s: the storage is slow to answer (a busy network share?), waiting for it",
 					t.Name(), time.Since(time.Unix(0, since)).Round(time.Second))
-				warned = true
+				flushWarned = true
 			}
+		case stalled:
+			if !stallWarned {
+				t.log.Warningf("The whole system froze for a while (out of memory or overloaded?) and %q could not answer in time: waiting for it instead of restarting", t.Name())
+				stallWarned = true
+			}
+		default:
+			// The probe and the timer can become ready in the same instant:
+			// the loop may have woken up to take the command just as the
+			// timer fired. One non-blocking attempt before declaring it dead,
+			// so the select's coin flip can never crash a loop that was
+			// answering.
+			select {
+			case t.commandC <- t.livenessProbe:
+				return true
+			default:
+			}
+			crash(t.id, "Torrent (id="+t.id+") does not respond.")
 		}
 	}
 }
@@ -118,12 +162,23 @@ func crash(torrentID string, msg string) {
 	f, err := os.CreateTemp("", "gx-core-crash-dump-"+torrentID+"-*")
 	if err == nil {
 		msg += " Saving goroutine stacks to: " + f.Name()
-		b := make([]byte, 100<<20)
-		b = b[:runtime.Stack(b, true)]
-		_, _ = f.Write(b)
+		_, _ = f.Write(allStacks())
 		_ = f.Close()
 	}
 	panic(safego.Invariant{Reason: msg})
+}
+
+// allStacks returns every goroutine's stack, growing the buffer from 1 MB up
+// to 100 MB only as far as the dump needs: a crash often comes when memory is
+// short, and one fixed 100 MB allocation would make it worse.
+func allStacks() []byte {
+	for size := 1 << 20; ; size *= 2 {
+		b := make([]byte, size)
+		n := runtime.Stack(b, true)
+		if n < size || size >= 100<<20 {
+			return b[:n]
+		}
+	}
 }
 
 func (t *torrent) crash(msg string) {

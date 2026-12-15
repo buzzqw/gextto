@@ -24,6 +24,9 @@ creazione, app sul telefono — valgono **soltanto per la versione standalone** 
 non cambiano l'interfaccia di Gextto, dove quelle pagine non esistono. Le
 correzioni al motore valgono invece per entrambi.
 
+## 15 dicembre 2026
+- **gx-torrent non si chiude più quando il computer resta senza memoria.** Se il computer esauriva la RAM (per esempio durante una compilazione pesante di un altro programma), tutto rallentava fino a fermarsi, e il controllo interno di gx-torrent scambiava questa attesa per un download bloccato: chiudeva il motore, Gextto lo riavviava in un momento in cui la memoria mancava ancora e i download si interrompevano più volte di seguito. Ora gx-torrent riconosce che a essersi fermato è l'intero sistema, scrive nel log un solo avviso e aspetta che la macchina torni a rispondere; si chiude solo se un download resta davvero bloccato mentre il resto funziona normalmente. Anche il rapporto che salva in caso di crash occupa ora solo la memoria che gli serve. Vale per Gextto e per gx-torrent standalone. **Cosa devi fare:** niente.
+
 ## 12 dicembre 2026
 - **Un download che non entra nel RAM disk non si ferma più.** Due download avviati insieme potevano entrambi essere ammessi sul RAM disk anche se insieme superavano la sua capacità: lo spazio del primo, ancora in spostamento, non era contato, il secondo falliva per spazio esaurito e restava fermo in errore, perché la promessa «verrà ritentato» nel log non aveva nessun ritentativo dietro. Ora lo spazio in arrivo sul RAM disk è riservato come occupato, e se lo spostamento fallisce comunque il download riprende dov'è, su disco: il RAM disk è un'ottimizzazione e non deve fermare niente. Lo stesso recupero vale dopo un riavvio di Gextto, e un move riuscito ripulisce l'errore di un tentativo precedente. Vale per Gextto e per gx-torrent standalone. **Cosa devi fare:** niente.
 

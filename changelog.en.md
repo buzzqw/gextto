@@ -23,6 +23,9 @@ create, the app on the phone — apply **only to the standalone version** and do
 not change Gextto's interface, where those pages do not exist. Engine fixes, on
 the other hand, apply to both.
 
+## 15 December 2026
+- **gx-torrent no longer shuts down when the computer runs out of memory.** When the computer exhausted its RAM (for example during a heavy build of another program), everything slowed to a halt, and gx-torrent's internal check mistook that wait for a stuck download: it closed the engine, Gextto restarted it while memory was still short, and the downloads were interrupted several times in a row. Now gx-torrent recognises that the whole system has stalled, writes a single warning in the log and waits for the machine to answer again; it shuts down only when a download is really stuck while everything else runs normally. The report it saves on a crash now also takes only the memory it needs. This applies to Gextto and to standalone gx-torrent. **What you have to do:** nothing.
+
 ## 12 December 2026
 - **A download that does not fit on the RAM disk no longer stops.** Two downloads started together could both be admitted to the RAM disk even though together they exceeded its capacity: the first one's space, still being moved, was not counted, the second failed with no space left and stayed stopped in its error state, because the log's promise that it "will be retried" had no retry behind it. The space of a payload on its way to the RAM disk now counts as taken, and if the move fails anyway the download resumes where it is, on disk: the RAM disk is an optimisation and must never stop anything. The same recovery applies after a Gextto restart, and a successful move clears the error of a previous attempt. It applies to Gextto and to standalone gx-torrent. **What you have to do:** nothing.
 

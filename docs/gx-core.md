@@ -183,6 +183,15 @@ behind the `safego` guard (`internal/gxcore/internal/safego`), which logs the fa
 the cleanup (the socket is closed, the peer dropped) and lets the session go on. The one
 thing the guard never swallows is a deliberate **health-check panic** (`safego.Invariant`):
 when the session finds state it can no longer trust, the dump and the exit are the point.
+The liveness probe that raises it (a no-op command each run loop must take within
+60 s) tells a stuck loop from a frozen process: while it waits it reads the clock every
+second, and a window in which two readings were more than 5 s apart — memory exhausted
+and thrashing, the host overloaded or suspended — is not held against the loop. It warns
+once and starts a new window, so the daemon exits only after a whole timeout in which
+the process ran normally and the loop still did not answer. A loop inside a slow data
+flush is waited for in the same way. The stack dump grows its buffer only as far as it
+needs, since a crash often comes when memory is short
+(`torrent/session_healthcheck.go`).
 Other engines published several remote-crash advisories in 2026 for exactly this shape —
 a peer message that reached a panicking assumption on a goroutine with no recover — and
 the tests here pin both halves: a fault is contained, an invariant still stops the
