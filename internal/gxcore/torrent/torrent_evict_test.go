@@ -119,3 +119,48 @@ func TestTurnoverVictims(t *testing.T) {
 		t.Fatalf("a fresh connection was picked: %v", got)
 	}
 }
+
+// TestIdlePeerForIncoming: at the per-torrent connection cap an incoming peer
+// may take the slot of the oldest idle connection, never of a peer that is
+// interested, downloading, still in its grace period or of unknown
+// availability.
+func TestIdlePeerForIncoming(t *testing.T) {
+	const n = 8
+	old := time.Now().Add(-time.Hour)
+	tr := &torrent{
+		pieces:    make([]piece.Piece, n),
+		bitfield:  bitfield.New(n),
+		completed: true,
+		peers:     map[*peer.Peer]struct{}{},
+	}
+	older := &peer.Peer{Bitfield: bitfield.New(n), ConnectedAt: old.Add(-time.Hour)}
+	older.ID = [20]byte{2}
+	idle := &peer.Peer{Bitfield: bitfield.New(n), ConnectedAt: old}
+	idle.ID = [20]byte{1}
+	interested := &peer.Peer{Bitfield: bitfield.New(n), ConnectedAt: old, PeerInterested: true}
+	downloading := &peer.Peer{Bitfield: bitfield.New(n), ConnectedAt: old, Downloading: true}
+	fresh := &peer.Peer{Bitfield: bitfield.New(n), ConnectedAt: time.Now()}
+	unknown := &peer.Peer{ConnectedAt: old}
+	for _, pe := range []*peer.Peer{older, idle, interested, downloading, fresh, unknown} {
+		tr.peers[pe] = struct{}{}
+	}
+	if got := tr.idlePeerForIncoming(); got != older {
+		t.Fatalf("idle peer = %v, want the oldest idle connection", got)
+	}
+	delete(tr.peers, older)
+	if got := tr.idlePeerForIncoming(); got != idle {
+		t.Fatalf("idle peer = %v, want the remaining idle connection", got)
+	}
+	delete(tr.peers, idle)
+	if got := tr.idlePeerForIncoming(); got != nil {
+		t.Fatalf("idle peer = %v, want none while every connection is protected", got)
+	}
+	// A downloading torrent keeps a peer that holds a piece we lack.
+	tr.completed = false
+	useful := &peer.Peer{Bitfield: bitfield.New(n), ConnectedAt: old}
+	useful.Bitfield.Set(3)
+	tr.peers = map[*peer.Peer]struct{}{useful: {}}
+	if got := tr.idlePeerForIncoming(); got != nil {
+		t.Fatalf("idle peer = %v, want none while the peer has wanted pieces", got)
+	}
+}

@@ -31,6 +31,12 @@ func (t *torrent) handleIncomingHandshakeDone(ih *incominghandshaker.IncomingHan
 		_ = ih.Conn.Close()
 		return
 	}
+	if !t.admitIncomingAtCap(ih.Conn.RemoteAddr().String()) {
+		t.log.Debugln("peer limit reached, rejecting peer", ih.Conn.RemoteAddr().String())
+		delete(t.connectedPeerIPs, ih.Conn.RemoteAddr().(*net.TCPAddr).IP.String())
+		_ = ih.Conn.Close()
+		return
+	}
 	t.startPeer(ih.Conn, peersource.Incoming, t.incomingPeers, ih.PeerID, ih.Extensions, ih.Cipher)
 }
 

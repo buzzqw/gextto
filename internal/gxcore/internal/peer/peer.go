@@ -23,6 +23,12 @@ import (
 	"github.com/rcrowley/go-metrics"
 )
 
+// MaxAllowedFastPieces bounds the BEP 6 fast set a peer may grant us. BEP 6
+// suggests an allowed-fast set of 10 pieces; past this ceiling further grants
+// are ignored, so a peer cannot grow the set to every piece of a large
+// torrent (libtorrent caps it at 100 the same way).
+const MaxAllowedFastPieces = 100
+
 // Peer wraps one handshaked connection with its choke/interest state,
 // speeds, PEX exchange and snub detection.
 type Peer struct {

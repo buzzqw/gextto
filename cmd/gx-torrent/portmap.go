@@ -7,12 +7,15 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
+	"net/http"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/huin/goupnp"
 	"github.com/huin/goupnp/dcps/internetgateway2"
 	natpmp "github.com/jackpal/go-nat-pmp"
 )
@@ -27,6 +30,10 @@ const (
 	// closed the port until the next refresh and made the router announce a
 	// removal and an addition every hour.
 	portRenewBefore = uint32(portRefresh / time.Second)
+	// portRetry is how soon a failed refresh is tried again: one lost UPnP
+	// reply (or a router briefly busy) must not wait the full refresh period,
+	// which could let a mapping expire.
+	portRetry = 2 * time.Minute
 	// upnpGenericScanMax bounds the scan of the router's port-mapping table
 	// when the specific lookup cannot answer. The table holds a handful of
 	// entries on a home router; the bound keeps one silent router from turning
@@ -89,12 +96,15 @@ func (m *portMapper) start() {
 	go func() {
 		defer close(m.done)
 		for {
-			m.refresh()
+			wait := portRefresh
+			if err := m.refresh(); err != nil {
+				wait = portRetry
+			}
 			select {
 			case <-m.stop:
 				m.unmap()
 				return
-			case <-time.After(portRefresh):
+			case <-time.After(wait):
 			}
 		}
 	}()
@@ -138,25 +148,28 @@ func (m *portMapper) status() portMapStatus {
 	return out
 }
 
-func (m *portMapper) refresh() {
+// refresh tries the enabled mapping methods in order, returning the success
+// error (nil when one method mapped the port). A failure schedules a shorter
+// retry instead of waiting the full refresh period.
+func (m *portMapper) refresh() error {
 	var errs []string
 	if m.upnp {
 		if err := m.mapUPnP(); err == nil {
-			return
+			return nil
 		} else {
 			errs = append(errs, oneLine("UPnP: "+err.Error()))
 		}
 	}
 	if m.pcp {
 		if err := m.mapPCP(); err == nil {
-			return
+			return nil
 		} else {
 			errs = append(errs, oneLine("PCP: "+err.Error()))
 		}
 	}
 	if m.natpmp {
 		if err := m.mapNATPMP(); err == nil {
-			return
+			return nil
 		} else {
 			errs = append(errs, oneLine("NAT-PMP: "+err.Error()))
 		}
@@ -170,6 +183,10 @@ func (m *portMapper) refresh() {
 	if changed {
 		logfWarn("router port %d not opened automatically (%s): forward it by hand for incoming peers", m.port, message)
 	}
+	if message == "" {
+		return fmt.Errorf("no port mapping method enabled")
+	}
+	return errors.New(message)
 }
 
 // oneLine collapses runs of whitespace (including the newlines of a SOAP fault)
@@ -194,6 +211,11 @@ func (m *portMapper) mapUPnP() error {
 	if local == nil {
 		return fmt.Errorf("cannot determine the local address towards the router")
 	}
+	// Each protocol has its own mapping: one lost reply (or a router refusing
+	// one of the two) must not leave the other half of the port unopened.
+	// The next retry skips the mapping that is already fresh, so only the
+	// failed one is attempted again.
+	var addErrs []string
 	for _, proto := range []string{"TCP", "UDP"} {
 		// A mapping that is already there still has a lease: renew it before
 		// the router drops it, instead of waiting for it to expire.
@@ -202,11 +224,14 @@ func (m *portMapper) mapUPnP() error {
 		}
 		if err := client.AddPortMappingCtx(ctx, "", uint16(m.port), proto, uint16(m.port), local.String(), true,
 			"gx-torrent", uint32(portLease.Seconds())); err != nil {
-			m.mu.Lock()
-			m.upnpClient = nil
-			m.mu.Unlock()
-			return err
+			addErrs = append(addErrs, fmt.Sprintf("%s: %v", proto, err))
 		}
+	}
+	if len(addErrs) > 0 {
+		m.mu.Lock()
+		m.upnpClient = nil
+		m.mu.Unlock()
+		return errors.New(strings.Join(addErrs, "; "))
 	}
 	external, _ := client.GetExternalIPAddressCtx(ctx)
 	m.recordSuccess("upnp", external, client, nil)
@@ -437,14 +462,78 @@ func (m *portMapper) checkPort(port int) portCheck {
 	return out
 }
 
+// upnpUnsafeAddress reports whether an SSDP responder must not be able to
+// point the UPnP client at ip. The Location URL and the control URL in the
+// router's XML come from whatever answered the SSDP search: loopback, link-local
+// (where the cloud metadata service lives), multicast and unspecified addresses
+// are refused, while the gateway's private LAN address stays allowed, the same
+// set libtorrent rejects.
+func upnpUnsafeAddress(ip net.IP) bool {
+	if ip == nil {
+		return true
+	}
+	if v4 := ip.To4(); v4 != nil {
+		if v4[0] >= 240 { // 240.0.0.0/4: reserved and broadcast
+			return true
+		}
+		ip = v4
+	}
+	return ip.IsLoopback() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() ||
+		ip.IsMulticast() || ip.IsUnspecified()
+}
+
+// newUPnPHTTPClient returns the client goupnp uses to fetch the device XML and
+// to send its SOAP calls. Both destinations come from the SSDP answer and from
+// the XML itself, so the host is resolved and validated here, and the connection
+// goes to the checked address (a DNS answer cannot switch to a local one
+// afterwards). Redirects are validated the same way, since every hop is a new
+// dial.
+func newUPnPHTTPClient() *http.Client {
+	return &http.Client{
+		Transport: &http.Transport{
+			DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+				host, port, err := net.SplitHostPort(addr)
+				if err != nil {
+					return nil, err
+				}
+				ips, err := net.DefaultResolver.LookupIP(ctx, "ip", host)
+				if err != nil {
+					return nil, err
+				}
+				var refused error
+				for _, ip := range ips {
+					if upnpUnsafeAddress(ip) {
+						refused = fmt.Errorf("refusing UPnP destination %s: local address", net.JoinHostPort(ip.String(), port))
+						continue
+					}
+					var d net.Dialer
+					return d.DialContext(ctx, network, net.JoinHostPort(ip.String(), port))
+				}
+				if refused != nil {
+					return nil, refused
+				}
+				return nil, fmt.Errorf("UPnP destination %s has no usable address", host)
+			},
+		},
+	}
+}
+
+var upnpHTTPClient = newUPnPHTTPClient()
+
 func discoverIGD(ctx context.Context) (upnpClient, error) {
+	// goupnp defaults to the standard HTTP client for the device XML; the
+	// guard has to cover that fetch too, not only the SOAP calls.
+	goupnp.HTTPClientDefault = upnpHTTPClient
 	if clients, _, err := internetgateway2.NewWANIPConnection2ClientsCtx(ctx); err == nil && len(clients) > 0 {
+		clients[0].SOAPClient.HTTPClient = *upnpHTTPClient
 		return clients[0], nil
 	}
 	if clients, _, err := internetgateway2.NewWANIPConnection1ClientsCtx(ctx); err == nil && len(clients) > 0 {
+		clients[0].SOAPClient.HTTPClient = *upnpHTTPClient
 		return clients[0], nil
 	}
 	if clients, _, err := internetgateway2.NewWANPPPConnection1ClientsCtx(ctx); err == nil && len(clients) > 0 {
+		clients[0].SOAPClient.HTTPClient = *upnpHTTPClient
 		return clients[0], nil
 	}
 	return nil, fmt.Errorf("no UPnP internet gateway found")

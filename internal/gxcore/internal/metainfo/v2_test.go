@@ -5,6 +5,7 @@ import (
 	"crypto/sha1"
 	"crypto/sha256"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/buzzqw/gextto/internal/gxcore/internal/merkle"
@@ -405,5 +406,67 @@ func TestV2ExportRoundTrip(t *testing.T) {
 	}
 	if len(mi2.PieceLayers) != 1 {
 		t.Fatalf("piece layers lost on export: %d", len(mi2.PieceLayers))
+	}
+}
+
+// v2 file tree with two files sharing a pieces root; the caller chooses their
+// sizes (identical sizes are the legitimate duplicated-file case).
+func v2SharedRootInfo(t *testing.T, lenA, lenB int64, hybrid bool) []byte {
+	t.Helper()
+	root := string(bytes.Repeat([]byte{0xab}, 32))
+	tree := map[string]any{
+		"shared": map[string]any{
+			"a": map[string]any{"": map[string]any{"length": lenA, "pieces root": root}},
+			"b": map[string]any{"": map[string]any{"length": lenB, "pieces root": root}},
+		},
+	}
+	info := map[string]any{
+		"name":         "shared",
+		"piece length": 16384,
+		"meta version": 2,
+		"file tree":    tree,
+	}
+	if hybrid {
+		info["pieces"] = make([]byte, sha1.Size)
+		info["files"] = []map[string]any{
+			{"length": lenA, "path": []string{"a"}},
+			{"length": lenB, "path": []string{"b"}},
+		}
+	}
+	b, err := bencode.EncodeBytes(info)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+// A pieces root is the root of a file's merkle tree and depends on the file
+// length: two files of different sizes cannot share one. libtorrent refuses
+// such torrents and so do we, in v2-only and hybrid alike.
+func TestV2SharedPiecesRootDifferentLengthRejected(t *testing.T) {
+	for _, hybrid := range []bool{false, true} {
+		b := v2SharedRootInfo(t, 100, 200, hybrid)
+		var err error
+		if hybrid {
+			_, err = NewInfo(b, true, true)
+		} else {
+			_, err = NewV2Info(b)
+		}
+		if err == nil || !strings.Contains(err.Error(), "share a pieces root") {
+			t.Errorf("hybrid=%v: err = %v, want shared pieces root refusal", hybrid, err)
+		}
+	}
+}
+
+// Two files of the same size may share a pieces root: they are identical
+// copies, which v2 torrents legitimately carry.
+func TestV2SharedPiecesRootSameLengthAllowed(t *testing.T) {
+	b := v2SharedRootInfo(t, 100, 100, false)
+	info, err := NewV2Info(b)
+	if err != nil {
+		t.Fatalf("NewV2Info: %v", err)
+	}
+	if len(info.V2Files) != 2 {
+		t.Fatalf("V2Files = %d, want 2", len(info.V2Files))
 	}
 }

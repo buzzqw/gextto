@@ -18,19 +18,22 @@ here.
 The four sections are the triage: **Now** (clear value, low cost), **Measure**
 (clear value, but a number or a refactor comes first), **Plan** (medium value: a
 product decision or a UX improvement), **Later** (foundations and large
-features). 0 + 2 + 5 + 3 = 10 items.
+features). 1 + 4 + 6 + 3 = 14 items.
 
 ## Now
 
-Nothing open: the last items landed.
+- **Storage — the FAT32 4 GB limit before downloading**: a torrent with a file over 4 GiB on a FAT32 save path currently fails only at 4 GiB, with the data already downloaded; refuse it up front (or flag it in the pre-download check) with the reason. Gate: a filesystem-type helper shared by Linux and Windows and the daemon's pre-download check.
 
 ## Measure
 
+- **Engine and daemon — session connection budget with many torrents**: the automatic cap raises the shared budget to the 15-connection floor for every torrent, so 233 seeding torrents are allowed about 3,500 connections against a 300 budget (the stall report behind Rookparcel #30 came from idle connections saturating a session limit). Gate: a measurement of CPU and peer count with many seeded torrents, then a decision on sharing below the floor and on freeing idle connections across torrents.
+- **Engine — disk write pacing**: the write ring lets the network run ahead of a slow disk; on a memory card or USB stick a batched write paced to the measured disk rate (and fetching in order while the disk is the limit) would keep the transfer from stalling and dropping peers. Gate: a before/after measurement on a slow disk and a decision on whether the sequential switch belongs with it.
 - **Benchmark — refresh the whole client table**: the other clients' images, the kernel and Docker have moved on since the published full round, so a round of gx-torrent alone can no longer replace its rows in `docs/measurements.md`. Gate: a quiet night with the media server's library scan out of the small hours, a full round of every client, and every table replaced.
 - **Persistence — transactions**: replace the remaining whole-library read-modify-write paths with patch transactions or revisions. Gate: concurrent save tests beyond the series/movie endpoints.
 
 ## Plan
 
+- **Engine, Gextto and gx-torrent — transfer cap** *(decision)*: stop transfers once a data allowance over the last 1-31 days or each month from a billing day is used up; uploads, downloads or both, a warning at 90 %, resume anyway, metered links/adapters and a daily history. Gate: decide whether Gextto needs it and that the cap lives in the engine so both share the accounting (headers included), then settings, UI and history.
 - **Gextto UI — the other pages in the new frame**: the frame and the Dashboard moved to the new layout, the other pages still use the old panels (Scarico, Serie TV and Film, Configurazione, Salute, Log). Gate: one page at a time, starting from Scarico, with the same tiles, rows with a poster thumbnail and summary figures at the top.
 - **Gextto UI — status colours and progress bars**: `--ok` still equals `--accent` in all four themes and three different progress bar grammars remain between Gextto and the daemon. Gate: an accessibility check of the new hues in every theme before separating the success colour from the selection colour.
 - **Gextto UI — navigation that loses the place**: row actions and the Guided/Expert switch reload the whole page, and the settings search only changes the hash, so a refresh returns to the old section. Gate: decide how many routes to convert to in-place swaps, keeping the in-app unsaved-changes message.

@@ -24,6 +24,7 @@ REPOS=(
 	anacrolix/torrent
 	GopeedLab/gopeed
 	YouROK/TorrServer
+	Balls0fSteel/Rookparcel
 	arvidn/libtorrent
 	qbittorrent/qBittorrent
 	transmission/transmission

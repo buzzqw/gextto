@@ -4,7 +4,10 @@ import (
 	"context"
 	"errors"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -76,6 +79,7 @@ type fakeIGD struct {
 	lease          uint32
 	added          []string
 	addFailed      bool
+	failProto      map[string]bool
 	specificBroken bool
 }
 
@@ -102,7 +106,7 @@ func (f *fakeIGD) GetGenericPortMappingEntryCtx(_ context.Context, index uint16)
 }
 
 func (f *fakeIGD) AddPortMappingCtx(_ context.Context, _ string, _ uint16, protocol string, _ uint16, _ string, _ bool, _ string, _ uint32) error {
-	if f.addFailed {
+	if f.addFailed || f.failProto[protocol] {
 		return errNoMapping
 	}
 	f.added = append(f.added, protocol)
@@ -180,4 +184,60 @@ func TestPortMapperLifecycle(t *testing.T) {
 	m2.start()
 	m2.start() // idempotent
 	m2.close()
+}
+
+func TestUPnPUnsafeAddress(t *testing.T) {
+	refused := []string{"127.0.0.1", "127.1.2.3", "::1", "169.254.169.254", "fe80::1",
+		"224.0.0.1", "0.0.0.0", "::", "ff02::1", "255.255.255.255"}
+	for _, s := range refused {
+		if !upnpUnsafeAddress(net.ParseIP(s)) {
+			t.Errorf("%s should be refused", s)
+		}
+	}
+	allowed := []string{"192.168.1.1", "10.0.0.1", "172.16.0.1", "8.8.8.8", "2001:4860:4860::8888"}
+	for _, s := range allowed {
+		if upnpUnsafeAddress(net.ParseIP(s)) {
+			t.Errorf("%s should be allowed", s)
+		}
+	}
+	if !upnpUnsafeAddress(nil) {
+		t.Error("nil address should be refused")
+	}
+}
+
+// The Location URL of an SSDP answer is attacker-controlled: the UPnP HTTP
+// client must refuse to fetch our own host or a local service.
+func TestUPnPHTTPClientRefusesLocalDestination(t *testing.T) {
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+	client := newUPnPHTTPClient()
+	client.Timeout = 2 * time.Second
+	if resp, err := client.Get(srv.URL); err == nil {
+		resp.Body.Close()
+		t.Fatalf("request to %s succeeded, want refusal", srv.URL)
+	}
+	if got := hits.Load(); got != 0 {
+		t.Fatalf("local server received %d requests, want 0", got)
+	}
+}
+
+// One protocol failing must not stop the other mapping from being opened; the
+// next refresh skips the mapping that is already there.
+func TestPortMapperUPnPAddsTheOtherProtocolAfterOneFailure(t *testing.T) {
+	router := &fakeIGD{
+		local:     net.ParseIP("192.168.1.161"),
+		failProto: map[string]bool{"TCP": true},
+	}
+	mapper := newPortMapper(6881, true, false)
+	mapper.upnpClient = router
+	if err := mapper.mapUPnP(); err == nil {
+		t.Fatal("mapUPnP succeeded although TCP was refused")
+	}
+	if len(router.added) != 1 || router.added[0] != "UDP" {
+		t.Fatalf("added = %v, want UDP even though TCP failed", router.added)
+	}
 }

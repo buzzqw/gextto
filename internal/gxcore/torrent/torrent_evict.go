@@ -125,6 +125,45 @@ func (t *torrent) peerPriority(pe *peer.Peer) peerpriority.Priority {
 	return peerpriority.Calculate(&net.TCPAddr{IP: t.externalIP, Port: t.getPort()}, addr)
 }
 
+// idlePeerForIncoming returns the connection an incoming peer may take when
+// the per-torrent cap is full: the oldest peer that brings nothing
+// (peerUseful false: finished transferring, not interested, past the new-peer
+// grace). A peer transferring, interested, downloading or still being judged
+// is never chosen, so an incoming leecher cannot push out a working
+// connection. It runs in the torrent goroutine.
+func (t *torrent) idlePeerForIncoming() *peer.Peer {
+	var idle *peer.Peer
+	for pe := range t.peers {
+		if pe.Closed || t.peerUseful(pe) {
+			continue
+		}
+		if idle == nil || pe.ConnectedAt.Before(idle.ConnectedAt) ||
+			(pe.ConnectedAt.Equal(idle.ConnectedAt) && string(pe.ID[:]) < string(idle.ID[:])) {
+			idle = pe
+		}
+	}
+	return idle
+}
+
+// admitIncomingAtCap decides whether an established incoming peer may join
+// when the per-torrent connection cap is full: it closes the oldest idle
+// connection to free its slot and refuses only when every connection is
+// useful. It is called after the handshake, so a stranger cannot make us
+// drop connections by opening sockets and abandoning them. It runs in the
+// torrent goroutine.
+func (t *torrent) admitIncomingAtCap(remote string) bool {
+	if t.maxConnections <= 0 || len(t.peers) < t.maxConnections {
+		return true
+	}
+	idle := t.idlePeerForIncoming()
+	if idle == nil {
+		return false
+	}
+	t.log.Debugf("connection limit reached: closing idle peer %s to accept %s", idle.Addr().String(), remote)
+	t.closePeer(idle)
+	return true
+}
+
 // worstPeer returns the peer that should be dropped first, or nil if there is
 // none. It runs in the torrent goroutine.
 func (t *torrent) worstPeer() *peer.Peer {

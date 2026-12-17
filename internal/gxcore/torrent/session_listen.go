@@ -283,8 +283,7 @@ func (t *torrent) handleRoutedConnection(h *incominghandshaker.IncomingHandshake
 		conn.Close()
 		return
 	}
-	if len(t.incomingHandshakers)+len(t.incomingPeers) >= t.session.config.MaxPeerAccept ||
-		(t.maxConnections > 0 && len(t.peers) >= t.maxConnections) {
+	if len(t.incomingHandshakers)+len(t.incomingPeers) >= t.session.config.MaxPeerAccept {
 		conn.Close()
 		return
 	}
@@ -299,6 +298,11 @@ func (t *torrent) handleRoutedConnection(h *incominghandshaker.IncomingHandshake
 		return
 	}
 	if t.ipBanned(ipstr) {
+		conn.Close()
+		return
+	}
+	if !t.admitIncomingAtCap(conn.RemoteAddr().String()) {
+		t.log.Debugln("peer limit reached, rejecting peer", conn.RemoteAddr().String())
 		conn.Close()
 		return
 	}

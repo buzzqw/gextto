@@ -1710,6 +1710,13 @@ RPC server is disabled.
     it to every UPnP subscriber — which fills the log of the other clients on the
     network (aMule prints a five-line event block per change). The same check
     backs **Test porte**, so the page reports the mapping that is really there.
+  - The SSDP `Location` and the device XML's control URLs are fetched through a
+    guarded HTTP client: loopback, link-local (where the cloud metadata service
+    lives), multicast and unspecified addresses are refused, while the gateway's
+    private LAN address stays allowed. Each protocol mapping is added and
+    renewed on its own: one failed reply does not skip the other protocol, and
+    a failed refresh retries after two minutes (the already fresh mapping is
+    skipped).
   - Outcome and external address are in `GET /api/v1/stats` (`port_mapping`).
   - If none of the three works, the log says to open the port by hand.
 - **Listening interface**: `-listen-interface` accepts an IP or an interface
@@ -2210,7 +2217,10 @@ layers`** (BEP 52). Pieces are built **file by file**: a file's tail piece is
 shorter than `piece length` and does **not** contain padding; each piece is
 verified with a **SHA-256 Merkle node** over the 16 KiB blocks (missing leaves
 = zero hash). The torrent identity is the SHA-256 truncated to 20 bytes, so
-handshake, DHT and trackers remain identical to v1.
+handshake, DHT and trackers remain identical to v1. Two files of different
+sizes that share a `pieces root` are refused at load (a root depends on the
+file's length, and the hash exchange and local merging key a file by its root),
+the same rule libtorrent applies.
 
 **v2-only** torrents without `piece layers` (the v2 **magnets**, `urn:btmh:`)
 are also supported: the info dict arrives via BEP 9 and the per-file **`piece
@@ -3032,7 +3042,11 @@ has *Peers per torrent*, and the qBittorrent-compatible API maps it to
 torrents and is reapplied after a session reload; clearing a torrent's own cap
 returns it to the default. The connection limit applies
 to the connections established; if it is lowered below the current number,
-the excess ones are closed immediately. The upload slots change the
+the excess ones are closed immediately. When the limit is full, an incoming
+peer may take the slot of the oldest idle connection (a peer that brings
+nothing, past its new-peer grace period): a peer transferring, interested,
+downloading or still being judged is never closed, so a seeding torrent does
+not refuse new leechers while idle connections hold its slots. The upload slots change the
 number of peers the unchoker keeps unblocked.
 
 **Automatic per-torrent cap** (`conn_auto` in the queue policy, on by default;

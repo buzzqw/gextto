@@ -174,6 +174,9 @@ stay narrow and the tables remain readable.
 - **`pieces root`**: root of a branch-2 Merkle tree over a file's **16 KiB
   blocks**; the last block may be shorter (hash of the actual bytes) and the
   leaves past the end of the file are **32-byte zero hashes**.
+- **One root per size**: two files of different sizes cannot share a `pieces
+  root` (the root depends on the file length); a torrent carrying such a pair
+  is refused at load.
 - **`piece layers`** (top level, outside `info`): for each `pieces root`, the
   hash of a layer chosen so that one hash covers `piece length` bytes; hashes
   past the end of the file are omitted.

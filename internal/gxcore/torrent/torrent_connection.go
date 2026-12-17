@@ -18,9 +18,8 @@ func (t *torrent) handleNewConnection(conn net.Conn) {
 	// socket and leaves the session untouched.
 	defer safego.RecoverWith(t.log, "incoming connection handler", func() { conn.Close() })
 	remote := conn.RemoteAddr().String()
-	if len(t.incomingHandshakers)+len(t.incomingPeers) >= t.session.config.MaxPeerAccept ||
-		(t.maxConnections > 0 && len(t.peers) >= t.maxConnections) {
-		t.log.Debugln("peer limit reached, rejecting peer", remote)
+	if len(t.incomingHandshakers)+len(t.incomingPeers) >= t.session.config.MaxPeerAccept {
+		t.log.Debugln("incoming peer limit reached, rejecting peer", remote)
 		conn.Close()
 		return
 	}
@@ -53,6 +52,11 @@ func (t *torrent) handleNewConnection(conn net.Conn) {
 		conn.Close()
 		return
 	}
+	// The per-torrent connection cap is not checked here: the incoming peer
+	// must complete the handshake first, and the slot (possibly freed by
+	// closing an idle connection) is decided in handleIncomingHandshakeDone
+	// or handleRoutedConnection. Otherwise a stranger could drop our
+	// connections by opening sockets and abandoning them.
 	h := incominghandshaker.New(conn)
 	t.incomingHandshakers[h] = struct{}{}
 	t.connectedPeerIPs[ipstr] = struct{}{}

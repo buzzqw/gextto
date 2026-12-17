@@ -327,10 +327,23 @@ func validateV2FileLengths(files []V2File, pieceLength uint32, maxFiles int) err
 		return fmt.Errorf("%w: %d files", errTooManyFiles, len(files))
 	}
 	var total int64
+	// A pieces root is the root of the merkle tree over the file's blocks and
+	// depends on its length (the tail blocks are padded), so two files of
+	// different sizes cannot share one. libtorrent refuses such torrents, and
+	// the hash exchange and local merging key a file by its root, so one could
+	// answer for or adopt the other's data.
+	roots := make(map[[32]byte]int64, len(files))
 	for _, f := range files {
 		if err := addFileLength(&total, f.Length); err != nil {
 			return fmt.Errorf("v2 file %q: %w", f.Path, err)
 		}
+		if f.Length == 0 || !f.HasRoot {
+			continue
+		}
+		if prev, ok := roots[f.PiecesRoot]; ok && prev != f.Length {
+			return fmt.Errorf("v2 files of different sizes (%d and %d) share a pieces root", prev, f.Length)
+		}
+		roots[f.PiecesRoot] = f.Length
 	}
 	if pieceLength == 0 {
 		return nil

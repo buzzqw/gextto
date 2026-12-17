@@ -540,8 +540,14 @@ func (p *PiecePicker) moveRare(i uint32, to int) {
 	p.indexRare(i, to)
 }
 
-// HandleAllowedFast records a fast-exception grant for piece i.
+// HandleAllowedFast records a fast-exception grant for piece i. The set is
+// capped at peer.MaxAllowedFastPieces (BEP 6 peers grant a handful): a peer
+// sending allowed_fast for more pieces is ignored past the cap instead of
+// growing the set to every piece of the torrent.
 func (p *PiecePicker) HandleAllowedFast(pe *peer.Peer, i uint32) {
+	if pe.ReceivedAllowedFast.Len() >= peer.MaxAllowedFastPieces {
+		return
+	}
 	pe.ReceivedAllowedFast.Add(p.pieces[i].Piece)
 }
 

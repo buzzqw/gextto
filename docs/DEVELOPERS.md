@@ -358,9 +358,10 @@ are read on its behalf, at least once a month. `scripts/upstream-watch.sh`
 collects, since the previous review (the last commit whose message says
 `upstream review`) or since a date given as argument, the releases, merged pull
 requests and new issues of the Go clients (rain, the base gx-core was rewritten
-from, anacrolix/torrent, Gopeed, TorrServer) and of the reference ones
-(libtorrent, qBittorrent, Transmission, aria2, rqbit, Deluge, WebTorrent). The
-files land in the work area and are removed with `scripts/test-workdir.sh clean`.
+from, anacrolix/torrent, Gopeed, TorrServer), of the Rust port of libtorrent
+(Rookparcel) and of the reference ones (libtorrent, qBittorrent, Transmission,
+aria2, rqbit, Deluge, WebTorrent). The files land in the work area and are
+removed with `scripts/test-workdir.sh clean`.
 
 The review has two halves, and both are done every month: the **defects** the
 other clients fixed, and the **improvements** they shipped or were asked for (the
