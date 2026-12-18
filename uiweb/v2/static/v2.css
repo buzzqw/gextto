@@ -2507,13 +2507,51 @@ html.settings-only-modified .settings-panel:not(:has(.setting-modified-row)):not
   opacity: 0.6;
 }
 :is(.dashboard-traffic-panel, .detail-traffic) .traffic-limit { stroke: var(--warn); stroke-width: 1; stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; }
-:is(.dashboard-traffic-panel, .detail-traffic) .traffic-axis {
+/* The plot is a small grid: speed ticks on the left (Y axis), the chart and
+   the time ticks under it (X axis), all sharing the same rows. */
+:is(.dashboard-traffic-panel, .detail-traffic) .traffic-plot {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  column-gap: 8px;
+  row-gap: 4px;
+  align-items: stretch;
+}
+:is(.dashboard-traffic-panel, .detail-traffic) .traffic-yaxis {
+  grid-column: 1;
+  grid-row: 1;
   display: flex;
+  flex-direction: column;
   justify-content: space-between;
-  margin-top: 2px;
-  font-size: 0.75rem;
+  align-items: flex-end;
+  padding: 1px 0;
+  font-size: 0.68rem;
+  line-height: 1;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+:is(.dashboard-traffic-panel, .detail-traffic) .traffic-chart { grid-column: 2; grid-row: 1; }
+:is(.dashboard-traffic-panel, .detail-traffic) .traffic-xaxis {
+  grid-column: 2;
+  grid-row: 2;
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 0.68rem;
+  line-height: 1;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+:is(.dashboard-traffic-panel, .detail-traffic) .traffic-grid {
+  stroke: var(--line-soft);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+@media (max-width: 560px) {
+  /* Keep start, middle and end readable on a narrow screen. */
+  :is(.dashboard-traffic-panel, .detail-traffic) .traffic-xaxis span:nth-child(even) { display: none; }
 }
 
 /* A search row keeps its button label on one line: the field takes the

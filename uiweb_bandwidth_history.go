@@ -254,10 +254,68 @@ type v2TrafficView struct {
 	PeriodLabel   string
 	IdleText      string
 	ChartLabel    string
+	// YTicks are the speed labels on the left of the chart (top to bottom)
+	// and the matching horizontal grid lines; XTicks are the time labels
+	// under it (start to end).
+	YTicks []v2TrafficTick
+	XTicks []string
 	// Live: the chart follows the 5-second stream. The periods up to half an
 	// hour come from the in-memory samples and are updated live; the longer
 	// ones change every 10 minutes and are not redrawn by it.
 	Live bool
+}
+
+// v2TrafficTick is one speed label of the vertical axis and, when Grid is
+// set, its horizontal guide line in the SVG.
+type v2TrafficTick struct {
+	Label string
+	Y     string
+	Grid  bool
+}
+
+// trafficYTicks builds five speed ticks from the top of the chart down to
+// zero, with the top value matching the configured limit or the period peak.
+func trafficYTicks(top uint64, height int) []v2TrafficTick {
+	ticks := make([]v2TrafficTick, 0, 5)
+	for i := 0; i < 5; i++ {
+		fraction := uint64(4 - i)
+		value := top * fraction / 4
+		y := float64(i) / 4 * float64(height)
+		ticks = append(ticks, v2TrafficTick{
+			Label: logging.HumanRate(saturatingInt64(value)),
+			Y:     svgNumber(y),
+			Grid:  i > 0 && i < 4,
+		})
+	}
+	return ticks
+}
+
+// trafficTimeLabel formats one time tick for the chart's period: the clock
+// for a day or less, date and clock within two days, the date for longer.
+func trafficTimeLabel(at time.Time, window time.Duration) string {
+	switch {
+	case window <= 24*time.Hour:
+		return at.Format("15:04")
+	case window <= 48*time.Hour:
+		return at.Format("02/01 15:04")
+	default:
+		return at.Format("02/01")
+	}
+}
+
+// trafficXTicks builds five evenly spaced time labels from start to the end
+// of the window, oldest first.
+func trafficXTicks(start time.Time, window time.Duration) []string {
+	if window <= 0 {
+		return nil
+	}
+	ticks := make([]string, 0, 5)
+	total := int64(window / time.Second)
+	for i := 0; i < 5; i++ {
+		at := start.Add(time.Duration(total*int64(i)/4) * time.Second)
+		ticks = append(ticks, trafficTimeLabel(at, window))
+	}
+	return ticks
 }
 
 // trafficPeriod is one span the chart can show. The last half hour comes from
@@ -518,6 +576,8 @@ func v2TrafficViewFor(s *AppState, key string) v2TrafficView {
 		view.Ed2kDownLine = svgCurve(trafficCurve(ats, ed2kDowns, xOf, yOf))
 		view.Ed2kUpLine = svgCurve(trafficCurve(ats, ed2kUps, xOf, yOf))
 	}
+	view.YTicks = trafficYTicks(top, trafficChartHeight)
+	view.XTicks = trafficXTicks(start, period.Window)
 
 	view.PeakDown = logging.HumanRate(saturatingInt64(peakDown))
 	view.PeakUp = logging.HumanRate(saturatingInt64(peakUp))

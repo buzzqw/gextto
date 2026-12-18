@@ -224,17 +224,21 @@
   </div>
   {{if .Idle}}<p class="muted traffic-idle">{{if .PeriodArg}}{{tr .IdleText .PeriodArg}}{{else}}{{tr .IdleText}}{{end}}</p>
   {{else if .HasData}}
-  <svg class="traffic-chart" viewBox="0 0 {{.Width}} {{.Height}}" preserveAspectRatio="none" role="img" aria-label="{{if .PeriodArg}}{{tr .ChartLabel .PeriodArg}}{{else}}{{tr .ChartLabel}}{{end}}">
-    {{template "v2_traffic_fills" "v2-traffic"}}
-    <path class="traffic-area up" d="{{.UpArea}}" fill="url(#v2-traffic-up)" />
-    <path class="traffic-area down" d="{{.DownArea}}" fill="url(#v2-traffic-down)" />
-    {{if .HasLimit}}<line class="traffic-limit" x1="0" y1="{{.LimitY}}" x2="{{.Width}}" y2="{{.LimitY}}" />{{end}}
-    <path class="traffic-line up" d="{{.UpLine}}" />
-    <path class="traffic-line down" d="{{.DownLine}}" />
-    {{if .Ed2kDownLine}}<path class="traffic-line ed2k-up" d="{{.Ed2kUpLine}}" />
-    <path class="traffic-line ed2k-down" d="{{.Ed2kDownLine}}" />{{end}}
-  </svg>
-  <div class="traffic-axis"><span>0</span><span>{{tr .ScaleLabel}}</span></div>
+  <div class="traffic-plot">
+    <div class="traffic-yaxis" aria-hidden="true">{{range .YTicks}}<span>{{.Label}}</span>{{end}}</div>
+    <svg class="traffic-chart" viewBox="0 0 {{.Width}} {{.Height}}" preserveAspectRatio="none" role="img" aria-label="{{if .PeriodArg}}{{tr .ChartLabel .PeriodArg}}{{else}}{{tr .ChartLabel}}{{end}}">
+      {{template "v2_traffic_fills" "v2-traffic"}}
+      {{range .YTicks}}{{if .Grid}}<line class="traffic-grid" x1="0" y1="{{.Y}}" x2="{{$.Width}}" y2="{{.Y}}" />{{end}}{{end}}
+      <path class="traffic-area up" d="{{.UpArea}}" fill="url(#v2-traffic-up)" />
+      <path class="traffic-area down" d="{{.DownArea}}" fill="url(#v2-traffic-down)" />
+      {{if .HasLimit}}<line class="traffic-limit" x1="0" y1="{{.LimitY}}" x2="{{.Width}}" y2="{{.LimitY}}" />{{end}}
+      <path class="traffic-line up" d="{{.UpLine}}" />
+      <path class="traffic-line down" d="{{.DownLine}}" />
+      {{if .Ed2kDownLine}}<path class="traffic-line ed2k-up" d="{{.Ed2kUpLine}}" />
+      <path class="traffic-line ed2k-down" d="{{.Ed2kDownLine}}" />{{end}}
+    </svg>
+    <div class="traffic-xaxis" aria-hidden="true">{{range .XTicks}}<span>{{.}}</span>{{end}}</div>
+  </div>
   {{else}}<p class="muted">{{tr "Raccolta dati in corso…"}}</p>{{end}}
 </div>
 {{end}}

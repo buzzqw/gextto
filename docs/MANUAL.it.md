@@ -2138,7 +2138,9 @@ le chiavi in [Chiavi di accesso](api-keys.it.md).
   legenda. Il fondo della scala è la velocità massima impostata, se c'è un
   limite di banda attivo; senza limite è il 20% sopra il punto più alto del
   periodo, così la curva usa l'altezza del grafico invece di restare schiacciata
-  in basso. Ogni punto è la media di una ventina di secondi, così un picco di un
+  in basso. Sull'asse verticale del grafico ci sono le tacche della velocità,
+  con le righe di guida, e sotto quello orizzontale le tacche del tempo
+  dell'intervallo scelto. Ogni punto è la media di una ventina di secondi, così un picco di un
   istante non diventa una punta. Gextto conserva la cronologia nella cartella
   dati (`traffic_history.json`, al massimo 30 giorni, poche centinaia di KB),
   quindi resta anche dopo un riavvio;

@@ -193,6 +193,8 @@ type v2TorrentSpeedView struct {
 	AvgDown    string
 	AvgUp      string
 	ScaleLabel string
+	YTicks     []v2TrafficTick
+	XTicks     []string
 }
 
 func v2TorrentSpeedViewFrom(samples []torrentRate, now time.Time) v2TorrentSpeedView {
@@ -247,6 +249,8 @@ func v2TorrentSpeedViewFrom(samples []torrentRate, now time.Time) v2TorrentSpeed
 	upCurve := trafficCurve(ats, ups, xOf, yOf)
 	view.DownLine, view.DownArea = svgCurve(downCurve), svgCurveArea(downCurve, height)
 	view.UpLine, view.UpArea = svgCurve(upCurve), svgCurveArea(upCurve, height)
+	view.YTicks = trafficYTicks(top, trafficChartHeight)
+	view.XTicks = trafficXTicks(start, rateHistoryWindow)
 	count := uint64(len(samples))
 	view.PeakDown = logging.HumanRate(saturatingInt64(peakDown))
 	view.PeakUp = logging.HumanRate(saturatingInt64(peakUp))

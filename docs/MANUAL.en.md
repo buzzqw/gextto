@@ -2108,8 +2108,10 @@ This is the page to look at every day. From the top:
   in the legend. The top of the scale is the configured maximum speed when a
   bandwidth limit is active; without a limit it is 20% above the highest point
   of the period, so the curve uses the height of the chart instead of staying
-  flat at the bottom. Each point averages about twenty seconds, so a burst of
-  an instant does not turn into a spike. Gextto keeps this history in the data
+  flat at the bottom. On the vertical axis there are the speed ticks, with guide
+  lines, and below the horizontal axis the time ticks of the chosen interval.
+  Each point averages about twenty seconds, so a burst of an instant does not
+  turn into a spike. Gextto keeps this history in the data
   folder (`traffic_history.json`, at most 30 days, a few hundred KB), so it
   survives a restart;
 - **Health** — one line per area, with a green or orange mark: active RSS feeds

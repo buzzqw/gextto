@@ -301,6 +301,35 @@ func TestV2TrafficViewCountsHTTPDownloads(t *testing.T) {
 	}
 }
 
+// TestTrafficAxisTicks: the chart has speed ticks from the scale top down to
+// zero and five evenly spaced time ticks across the chosen interval.
+func TestTrafficAxisTicks(t *testing.T) {
+	ticks := trafficYTicks(4<<20, trafficChartHeight)
+	if len(ticks) != 5 {
+		t.Fatalf("y ticks = %d, want 5", len(ticks))
+	}
+	if ticks[0].Label != "4.0 MB/s" || ticks[4].Label != "0 B/s" || ticks[0].Y != "0" || ticks[4].Y != "160" {
+		t.Fatalf("y ticks = %+v", ticks)
+	}
+	if ticks[0].Grid || !ticks[1].Grid || !ticks[2].Grid || !ticks[3].Grid || ticks[4].Grid {
+		t.Fatalf("grid flags = %+v, want only the three middle guides", ticks)
+	}
+
+	start := time.Date(2026, 1, 2, 10, 0, 0, 0, time.Local)
+	hours := trafficXTicks(start, time.Hour)
+	if len(hours) != 5 || hours[0] != "10:00" || hours[2] != "10:30" || hours[4] != "11:00" {
+		t.Fatalf("hour x ticks = %v", hours)
+	}
+	days := trafficXTicks(start, 7*24*time.Hour)
+	if len(days) != 5 || days[0] != "02/01" || days[4] != "09/01" {
+		t.Fatalf("week x ticks = %v", days)
+	}
+	hours36 := trafficXTicks(start, 36*time.Hour)
+	if len(hours36) != 5 || hours36[0] != "02/01 10:00" {
+		t.Fatalf("36 h x ticks = %v", hours36)
+	}
+}
+
 // TestV2LiveTrafficTemplateRendersChart renders the fragment the SSE stream
 // pushes and checks the accessible SVG plus the limit line are present.
 func TestV2LiveTrafficTemplateRendersChart(t *testing.T) {
@@ -325,6 +354,8 @@ func TestV2LiveTrafficTemplateRendersChart(t *testing.T) {
 		TorrentDown:     "1.0 MB/s",
 		TorrentUp:       "0 B/s",
 		CurrentHTTPDown: "3.0 MB/s",
+		YTicks:          trafficYTicks(2<<20, trafficChartHeight),
+		XTicks:          trafficXTicks(time.Now().Add(-time.Hour), time.Hour),
 	}
 	var buffer bytes.Buffer
 	if err := v2Templates.ExecuteTemplate(&buffer, "v2_live_traffic", view); err != nil {
@@ -355,6 +386,11 @@ func TestV2LiveTrafficTemplateRendersChart(t *testing.T) {
 		`Picco upload`,
 		`2.0 MB/s`,
 		`1.0 MB/s`,
+		// Speed ticks on the Y axis, time ticks on the X axis, and the guide
+		// lines between them.
+		`class="traffic-yaxis"`,
+		`class="traffic-xaxis"`,
+		`class="traffic-grid"`,
 	} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("traffic fragment missing %q in:\n%s", want, out)
