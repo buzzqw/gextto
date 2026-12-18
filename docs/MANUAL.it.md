@@ -1878,6 +1878,15 @@ missing» invece di ricreare i file vuoti nel punto di mount, conserva i pezzi c
 ha già e riprova ogni 30 secondi; quando i file tornano riparte da solo, senza
 ricontrollare i dati. Un torrent fermato da te non viene invece ripreso da solo.
 
+Se mentre un torrent è in seed cancelli o sposti a mano **tutti** i suoi file,
+succede la stessa cosa: si ferma con «files missing» e riparte quando i file
+tornano. Se ne sparisce **solo una parte** (per esempio un episodio di un season
+pack), gx-torrent smette di offrire i pezzi di quel file, avvisa gli altri client
+che non li ha più (BEP 54) e li riscarica, mentre i file rimasti continuano a
+essere condivisi; il log lo dice in una riga. Gli episodi che hai scelto di non
+scaricare non contano: non essendo sul disco per tua scelta, non vengono né
+segnalati né riscaricati.
+
 ### Cestino
 
 Il **cestino** (*Archivio e spazio → Cestino*) riceve i file sostituiti da un

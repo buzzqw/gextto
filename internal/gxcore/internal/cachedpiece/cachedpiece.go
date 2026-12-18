@@ -15,6 +15,16 @@ type CachedPiece struct {
 	readSize int64
 	peerID   []byte
 	prefetch bool
+	// onReadFailure, when set, is told that the disk could not be read.
+	onReadFailure func()
+}
+
+// OnReadFailure sets a function called when a block cannot be read from the
+// disk (a file removed while it is shared). It must not block: it runs on the
+// peer's writer goroutine.
+func (c *CachedPiece) OnReadFailure(f func()) *CachedPiece {
+	c.onReadFailure = f
+	return c
 }
 
 // New binds pi to the cache. Disk is read in readSize chunks; peerID scopes
@@ -47,6 +57,9 @@ func (c *CachedPiece) ReadAt(p []byte, off int64) (n int, err error) {
 
 	buf, release, err := c.cache.GetPinned(c.cacheKey(block), c.loader(block))
 	if err != nil {
+		if c.onReadFailure != nil {
+			c.onReadFailure()
+		}
 		return 0, err
 	}
 	// The block stays out of the buffer pool until the copy is done: another

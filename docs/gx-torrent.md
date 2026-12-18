@@ -682,6 +682,18 @@ folder is now on another disk. Windows and the systems without a filesystem
 identity keep the old behaviour, as in libtorrent. The check costs one `stat`
 of the save folder per piece write.
 
+**A file removed while the torrent is shared** (`torrent_lostfiles.go`). An
+upload that cannot read a piece (the read cache reports the failure through
+`CachedPiece.OnReadFailure`, from the peer's writer goroutine) wakes the run
+loop once. It looks at the files again: when every file is gone (or the mount
+moved), the torrent is held as `files missing` as above. When only some wanted
+files are gone, the pieces they touched leave the bitfield and the resume data,
+every peer that negotiated `lt_donthave` gets one BEP 54 message per piece
+(the others get the usual reject), completion reopens and the pieces are
+downloaded again, as a restart would; the files still on disk keep seeding.
+Skipped files live in the parts folder and are never treated as lost. A read
+error with every file still on disk revokes nothing.
+
 **In-app update** (`update.go`, standalone only). *Settings → Maintenance*
 shows the running version (build, commit, build date, release channel) and
 reads the `release.json` CI publishes beside the archives

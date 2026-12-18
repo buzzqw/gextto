@@ -499,7 +499,10 @@ func (t *torrent) sendPiece(pe *peer.Peer, msg peerprotocol.RequestMessage, pi *
 		t.queueSeedModeRequest(pe, msg)
 		return
 	}
-	pe.SendPiece(msg, cachedpiece.New(pi, t.session.pieceCache, t.session.config.ReadCacheBlockSize, t.peerID, !t.session.config.Mmap))
+	if t.uploadReadFailed == nil {
+		t.uploadReadFailed = t.noteUploadReadFailure
+	}
+	pe.SendPiece(msg, cachedpiece.New(pi, t.session.pieceCache, t.session.config.ReadCacheBlockSize, t.peerID, !t.session.config.Mmap).OnReadFailure(t.uploadReadFailed))
 }
 
 // noteReject requeues one refused block; unknown or malformed rejects drop

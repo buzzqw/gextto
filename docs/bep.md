@@ -37,7 +37,7 @@ stay narrow and the tables remain readable.
 | 38 | Finding Local Data Via Torrent File Hints (`similar`/`collections`) | yes |
 | 40 | Canonical Peer Priority (tie-break) | yes |
 | 47 | Padding Files (`.pad/`) | yes |
-| 54 | The `lt_donthave` extension (a peer no longer has a piece) | partial (reception) |
+| 54 | The `lt_donthave` extension (a peer no longer has a piece) | yes |
 
 > **BEP 10 and the listen port.** The handshake carries the de-facto `p`
 > field used by libtorrent and qBittorrent: we send our listening port and read
@@ -57,16 +57,17 @@ stay narrow and the tables remain readable.
 > resume path and the re-trigger when a sibling appears after the allocation.
 > The daemon's BEP 38 view is `GET /api/v1/torrents/{hash}/collections`.
 >
-> **BEP 54 (`lt_donthave`).** Implemented on the **reception** side and
-> advertised in the BEP 10 handshake: a peer that drops a piece it had
-> announced has its availability cleared and the in-flight fetch cancelled
-> (without the fast extension; with it, the peer rejects the request
-> individually). Sending is **intentionally not implemented**: gx-core never
-> revokes a verified piece — there is no piece eviction or discard path — so
-> the only honest trigger for a `donthave` (dropping data it told a peer it
-> had) never occurs. If such a path is ever added, the extension is already
-> negotiated and the message type exists (`peerprotocol.DontHaveMessage`);
-> hence **partial**, not `no`.
+> **BEP 54 (`lt_donthave`).** Both sides. **Reception**: a peer that drops a
+> piece it had announced has its availability cleared and the in-flight fetch
+> cancelled (without the fast extension; with it, the peer rejects the request
+> individually). **Sending**: gx-core never discards a verified piece on its
+> own, so the only honest trigger is a file that leaves the disk while the
+> torrent is shared (deleted or moved by hand). An upload that fails to read
+> makes the run loop look at the files (`torrent_lostfiles.go`): when every
+> file is gone the torrent is held as `files missing`; when only some are, the
+> pieces they touched leave the bitfield, each peer that negotiated the
+> extension gets one `lt_donthave` per piece, and the pieces are downloaded
+> again while the rest keeps seeding. Skipped files are never treated as lost.
 
 ## Transport, encryption and NAT
 
@@ -284,7 +285,7 @@ A client built on libtorrent inherits the library's support: the column covers
 | 51 | DHT infohash indexing | yes | yes | – | – | – |
 | 52 | BitTorrent v2 / hybrid | yes | yes (2.x) | no | – | yes |
 | 53 | Magnet: select only | yes | yes | – | – | – |
-| 54 | `lt_donthave` | partial (reception) | yes | – | – | – |
+| 54 | `lt_donthave` | yes | yes | – | – | – |
 | 55 | Holepunch | yes | yes | no | – | yes |
 | — | MSE/PE encryption | yes | yes | yes | yes | yes |
 

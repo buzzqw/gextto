@@ -42,6 +42,8 @@ func (t *torrent) run() {
 			t.saveCheckPrefix(bits)
 		case <-t.storageRetryC:
 			t.retryStorage()
+		case <-t.uploadReadFailedC:
+			t.handleUploadReadFailure()
 		case ve := <-t.verifierResultC:
 			t.handleVerificationDone(ve)
 		case data := <-t.ramNotifyC:

@@ -1851,6 +1851,15 @@ creating the files empty at the mount point, keeps the pieces it already has and
 tries again every 30 seconds; when the files come back it starts again by itself
 without rechecking the data. A torrent you stopped yourself is not restarted.
 
+If you delete or move **all** the files of a seeding torrent by hand, the same
+happens: it stops with «files missing» and starts again when the files are back.
+If **only some** of them go (for example one episode of a season pack),
+gx-torrent stops offering the pieces of that file, tells the other clients it no
+longer has them (BEP 54) and downloads them again, while the files that are left
+keep being shared; the log says so in one line. The episodes you chose not to
+download do not count: they are not on the disk by your choice, so they are
+neither reported nor downloaded.
+
 ### Trash
 
 The **trash** (*Archive and space → Trash*) receives the files replaced by an

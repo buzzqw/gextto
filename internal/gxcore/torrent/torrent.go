@@ -253,9 +253,15 @@ type torrent struct {
 	// (the drive is gone, the share is not mounted): the run loop looks again
 	// every storageRetryDelay. stopQuietly suppresses the error line and the
 	// error event of the next stop, so a retry that fails again stays quiet.
-	storageHeld       bool
-	stopQuietly       bool
-	storageRetryC     chan struct{}
+	storageHeld   bool
+	stopQuietly   bool
+	storageRetryC chan struct{}
+	// uploadReadFailedC wakes the run loop when an upload could not read a
+	// piece: a file may have left the disk (torrent_lostfiles.go).
+	uploadReadFailedC chan struct{}
+	// uploadReadFailed is noteUploadReadFailure bound once, so serving a
+	// piece does not allocate a closure.
+	uploadReadFailed  func()
 	storageRetryTimer *time.Timer
 	// storageDev is the filesystem the save folder was on when the torrent
 	// started (see storageDevice): a different value later means a mount was
@@ -549,6 +555,7 @@ func newTorrent(
 		verifierResultC:           make(chan *verifier.Verifier),
 		checkPrefixC:              make(chan []byte, 1),
 		storageRetryC:             make(chan struct{}, 1),
+		uploadReadFailedC:         make(chan struct{}, 1),
 		connectedPeerIPs:          make(map[string]struct{}),
 		seedPeerIPs:               make(map[string]struct{}),
 		bannedPeerIPs:             make(map[string]struct{}),

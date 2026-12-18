@@ -3,6 +3,7 @@ package cachedpiece
 import (
 	"bytes"
 	"crypto/rand"
+	"os"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -121,5 +122,41 @@ func TestCacheKeyAllocations(t *testing.T) {
 	})
 	if allocs > 1 {
 		t.Fatalf("cacheKey allocates %.2f times, want at most 1", allocs)
+	}
+}
+
+// goneFile fails every read, like a file removed from the disk.
+type goneFile struct{}
+
+func (goneFile) ReadAt([]byte, int64) (int, error)      { return 0, os.ErrNotExist }
+func (goneFile) WriteAt(p []byte, _ int64) (int, error) { return len(p), nil }
+
+// TestReadFailureIsReported: a block that cannot be read reaches the error to
+// the writer and calls the read-failure hook once per failed read; a good read
+// never calls it.
+func TestReadFailureIsReported(t *testing.T) {
+	cache := piececache.New(1<<20, time.Minute, 1)
+	t.Cleanup(cache.Close)
+	var failures atomic.Int32
+	gone := &piece.Piece{Length: 4096, Data: filesection.Piece{{File: goneFile{}, Length: 4096}}}
+	c := New(gone, cache, 4096, [20]byte{2}, false).OnReadFailure(func() { failures.Add(1) })
+	if _, err := c.ReadAt(make([]byte, 4096), 0); err == nil {
+		t.Fatal("a read of a removed file succeeded")
+	}
+	if failures.Load() != 1 {
+		t.Fatalf("hook called %d times, want 1", failures.Load())
+	}
+
+	pi, _, okCache := newPiece(t, 4096)
+	ok := New(pi, okCache, 4096, [20]byte{3}, false).OnReadFailure(func() { failures.Add(1) })
+	if _, err := ok.ReadAt(make([]byte, 4096), 0); err != nil {
+		t.Fatal(err)
+	}
+	if failures.Load() != 1 {
+		t.Fatal("a good read called the failure hook")
+	}
+	// Without a hook a failure is only returned.
+	if _, err := New(gone, cache, 4096, [20]byte{4}, false).ReadAt(make([]byte, 4096), 0); err == nil {
+		t.Fatal("a read of a removed file succeeded without a hook")
 	}
 }
