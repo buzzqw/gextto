@@ -910,3 +910,38 @@ func TestEd2kSearchReportsAnotherClientSearching(t *testing.T) {
 		t.Fatalf("the busy message is missing from the page: %s", body)
 	}
 }
+
+func TestRemoveRetiredGxEd2kDataDeletesTheLeftoverFolder(t *testing.T) {
+	dataDir := t.TempDir()
+	dir := filepath.Join(dataDir, "gx-ed2k")
+	if err := os.MkdirAll(filepath.Join(dir, "incoming"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"nodes.dat", "known.met", "userhash"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	removeRetiredGxEd2kData(dataDir)
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Fatalf("gx-ed2k folder still present: %v", err)
+	}
+	// A missing folder or an empty data dir is a no-op.
+	removeRetiredGxEd2kData(dataDir)
+	removeRetiredGxEd2kData("")
+}
+
+func TestRemoveRetiredGxEd2kDataKeepsAFolderWithIncomingFiles(t *testing.T) {
+	dataDir := t.TempDir()
+	partial := filepath.Join(dataDir, "gx-ed2k", "incoming", "partial.bin")
+	if err := os.MkdirAll(filepath.Dir(partial), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(partial, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	removeRetiredGxEd2kData(dataDir)
+	if _, err := os.Stat(partial); err != nil {
+		t.Fatalf("incoming file was removed: %v", err)
+	}
+}

@@ -13,7 +13,9 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -22,9 +24,9 @@ import (
 	"unicode"
 
 	"github.com/buzzqw/gextto/internal/amule"
-	"github.com/buzzqw/gextto/internal/emuleqt"
 	"github.com/buzzqw/gextto/internal/constants"
 	"github.com/buzzqw/gextto/internal/ed2k"
+	"github.com/buzzqw/gextto/internal/emuleqt"
 	"github.com/buzzqw/gextto/internal/logging"
 	"github.com/buzzqw/gextto/internal/models"
 )
@@ -60,6 +62,34 @@ func stopRetiredGxEd2k() {
 	if err := exec.CommandContext(ctx, "systemctl", "--user", "stop", "gextto-gx-ed2k-*.scope").Run(); err != nil {
 		logging.Debug("no retired gx-ed2k scope to stop", "error", err)
 	}
+}
+
+// removeRetiredGxEd2kData deletes the data folder of the retired gx-ed2k
+// daemon (<data>/gx-ed2k): its node lists, keys and logs are read by nothing
+// since aMule took over, yet every backup kept copying them. A folder whose
+// incoming/ still holds a file is kept, so a leftover the user may want to
+// rescue is never deleted behind their back.
+func removeRetiredGxEd2kData(dataDir string) {
+	defer recoverGoroutine("remove retired gx-ed2k data")
+	if strings.TrimSpace(dataDir) == "" {
+		return
+	}
+	dir := filepath.Join(dataDir, "gx-ed2k")
+	if info, err := os.Lstat(dir); err != nil || !info.IsDir() {
+		return
+	}
+	if entries, err := os.ReadDir(filepath.Join(dir, "incoming")); err == nil && len(entries) > 0 {
+		logging.Info("The folder of the retired eD2k client still holds files in its incoming folder, so it was kept; delete it once nothing in it is needed", "folder", dir)
+		return
+	} else if err != nil && !os.IsNotExist(err) {
+		logging.Debug("cannot read the retired gx-ed2k incoming folder", "error", err)
+		return
+	}
+	if err := os.RemoveAll(dir); err != nil {
+		logging.Warn("The folder of the retired eD2k client could not be removed", "folder", dir, "error", err)
+		return
+	}
+	logging.Info("Removed the folder of the retired eD2k client: aMule handles eD2k now", "folder", dir)
 }
 
 // ed2kSettings is the resolved aMule configuration.

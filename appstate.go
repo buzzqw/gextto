@@ -59,7 +59,15 @@ func NewAppState(
 	}
 	// gx-ed2k was retired in favour of aMule; stop a daemon an older Gextto
 	// left running in its own scope (it would hold the Kad port aMule needs).
-	go stopRetiredGxEd2k()
+	// Its data folder goes too, once the daemon is stopped.
+	retiredDataDir := ""
+	if cfg != nil {
+		retiredDataDir = cfg.DataDir
+	}
+	go func() {
+		stopRetiredGxEd2k()
+		removeRetiredGxEd2kData(retiredDataDir)
+	}()
 	// A pending migration manifest for the active backend is re-imported here:
 	// re-adding is idempotent and the manifest is marked completed on success.
 	if engine := ActiveTorrentBackend(state); engine.Name() != "none" {

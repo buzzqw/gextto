@@ -498,4 +498,7 @@ Gextto first shipped its own eD2k/Kad daemon, `gx-ed2k`. Its protocol layer
 worked, but the download scheduler (sources, queues, UDP reasks) never reached
 the level of a real eMule client, and the measured Kad coverage of missing
 episodes was 7–13% (see [`measurements.md`](measurements.md)). It was retired in
-favour of aMule; the code is kept in the git history, at commit `9f4e2b9`.
+favour of aMule; the code is kept in the git history, at commit `9f4e2b9`. On startup Gextto stops a `gx-ed2k` daemon an older
+version left running and deletes its data folder (`<data>/gx-ed2k`), unless
+its `incoming/` folder still holds files: then the folder is kept and the log
+says so.

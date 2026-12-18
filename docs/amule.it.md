@@ -510,4 +510,7 @@ strato di protocollo funzionava, ma lo scheduler dei download (fonti, code,
 richieste UDP ripetute) non ha mai raggiunto il livello di un vero client eMule, e la
 copertura Kad misurata sugli episodi mancanti era del 7–13% (vedi
 [`measurements.md`](measurements.md)). È stato ritirato in favore di aMule; il
-codice resta nella storia git, al commit `9f4e2b9`.
+codice resta nella storia git, al commit `9f4e2b9`. All'avvio Gextto ferma un demone `gx-ed2k` lasciato
+acceso da una versione precedente e cancella la sua cartella dei dati
+(`<dati>/gx-ed2k`), a meno che la sua cartella `incoming/` contenga ancora dei
+file: in quel caso la cartella resta e il log lo segnala.
