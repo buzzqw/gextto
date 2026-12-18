@@ -15,11 +15,12 @@ import (
 
 var (
 	refQualitySeparator = `[._ \-\[\]\(\)+]`
-	refSubtitleMarker   = `(?:subs?|subforced|subtitles?|forced|sdh|cc|closedcaptions?)`
+	refSubtitleMarker   = `(?:subs?|subbed|subforced|subtitles?|forced|sdh|cc|closedcaptions?)`
 	refSubtitleSep      = `[\s._\-/\\\[\]()+|,:;]*`
 	refSubtitleLang     = `(?:[a-z]{2,3}|english|italian|italiano|german|deutsch|french|francais|spanish|portuguese|japanese|chinese|korean|russian)`
-	refSubtitleTags     = `\b` + refSubtitleMarker + refSubtitleSep +
-		`(?:` + refSubtitleLang + refSubtitleSep + `)*(?:it|ita|italian|italiano)\b|\b(?:it|ita|italian|italiano)` +
+	refSubtitleSepRun   = `[\s._\-/\\\[\]()+|,:;]+`
+	refSubtitleTags     = `\b` + refSubtitleMarker + `(?:` + refSubtitleSepRun +
+		`(?:` + refSubtitleLang + refSubtitleSepRun + `)*)?(?:it|ita|italian|italiano)\b|\b(?:it|ita|italian|italiano)` +
 		refSubtitleSep + refSubtitleMarker + `\b`
 	refReSubtitle   = regexp.MustCompile(refSubtitleTags)
 	refReNormalize  = regexp.MustCompile(`[._ \-\[\]]`)
@@ -40,7 +41,8 @@ func refSeparatedToken(text string, tokens ...string) bool {
 }
 
 func refSubtitleMarkerLanguage(text string, languages ...string) bool {
-	pattern := `(?i)(sub|subs|subtitle|subtitles)` + refQualitySeparator + `*(` + strings.Join(languages, "|") + `)(` + refQualitySeparator + `|$)`
+	pattern := `(?i)(sub|subs|subtitle|subtitles)` + refQualitySeparator + `*(` + strings.Join(languages, "|") + `)(` + refQualitySeparator + `|$)` +
+		`|(?i)(^|` + refQualitySeparator + `)(` + strings.Join(languages, "|") + `)` + refQualitySeparator + `*subbed(` + refQualitySeparator + `|$)`
 	return regexp.MustCompile(pattern).MatchString(text)
 }
 
@@ -75,6 +77,9 @@ func qualityCorpus() []string {
 		"Forced.Italian", "SUB.ITA", "Ita.Sub.Ita",
 		"2160p", "1080p", "720p", "480p", "4k", "UHD", "BluRay", "WEB-DL", "WEBRip",
 		"HDTV", "Sub.Eng", "Sub.Eng.Ita", "German", "French", "Spanish",
+		"Subspaziale.ITA.ENG", "Subway.Ita", "Subito.Ita", "Subbed.Ita", "SubsIta",
+		"Sub_Ita", "Sub.Rus.Eng.Ita", "Subs.Eng.Italiano", "Submarine.Italian",
+		"iTALiAN.SUBBED", "ENG.SUBBED", "Edit.Subbed", "ItalianSubbed", "Italian.Subbed.Eng",
 	}
 	separators := []string{".", "-", "_", " ", "[", "]", "(", ")", "+", "/"}
 	corpus := append([]string{}, bases...)

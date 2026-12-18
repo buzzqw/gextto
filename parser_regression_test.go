@@ -140,3 +140,40 @@ func TestParseEpisodeKeyFourDigitSeason(t *testing.T) {
 		t.Errorf("unexpected key: %+v", key)
 	}
 }
+
+// A title word that only starts like a subtitle marker ("Subspaziale", an
+// Italian episode title) used to read as "sub" plus glued language chunks and
+// swallow the ITA after it: the release looked English-only and was refused.
+func TestParseQualityKeepsItalianAfterAWordStartingWithSub(t *testing.T) {
+	cases := []struct {
+		title    string
+		audioITA bool
+		subsITA  bool
+	}{
+		{"Series A S02E09 Subspaziale ITA ENG 1080p AMZN WEB-DL DDP 2.0 H264-GRUPPO", true, false},
+		{"Series.A.S01E03.Subito.ITA.1080p.WEB-DL.x264-GRUPPO", true, false},
+		{"Movie.2024.Submarine.ITA.ENG.1080p.BluRay.x264-GRUPPO", true, false},
+		{"Series.A.S01E01.1080p.WEB-DL.ENG.SubIta.x264-GRUPPO", false, true},
+		// Subtitle tags only: the ITA in them is not Italian audio.
+		{"Series.A.S01E01.1080p.WEB-DL.ENG.Sub.Eng.Ita.x264-GRUPPO", false, false},
+		{"Series.A.S01E01.1080p.WEB-DL.JPN.Subbed.ITA.x264-GRUPPO", false, false},
+		{"Series A 2025 S01E04 1080p NF WEB DL iTALiAN SUBBED AAC2 0 H 264-GRUPPO", false, true},
+	}
+	has := func(values []string, want string) bool {
+		for _, value := range values {
+			if value == want {
+				return true
+			}
+		}
+		return false
+	}
+	for _, tc := range cases {
+		quality := ParseQuality(tc.title)
+		if got := has(quality.Languages, "ita"); got != tc.audioITA {
+			t.Errorf("%q: Italian audio = %v (languages %v), want %v", tc.title, got, quality.Languages, tc.audioITA)
+		}
+		if got := has(quality.SubtitleLanguages, "ita"); tc.subsITA && !got {
+			t.Errorf("%q: Italian subtitles = %v (subtitles %v), want %v", tc.title, got, quality.SubtitleLanguages, tc.subsITA)
+		}
+	}
+}

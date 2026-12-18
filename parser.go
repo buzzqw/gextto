@@ -706,6 +706,7 @@ func subtitleMarkerEnds(text string, pos int) (ends [4]int, n int) {
 	}
 	add("subs")
 	add("sub")
+	add("subbed")
 	add("subforced")
 	add("subtitles")
 	add("subtitle")
@@ -764,12 +765,33 @@ func subtitleItalianPrefixes(text string, pos int) (ends [4]int, n int) {
 	return ends, n
 }
 
-// subtitleMarkerFirstEnd matches MARKER SEP* (LANG SEP*)* ITALIAN\b.
+// subtitleMarkerFirstEnd matches MARKER (SEP+ (LANG SEP+)*)? ITALIAN\b. The
+// marker is a word of its own unless the Italian token follows it glued
+// ("subita"): a title word that only starts like a marker ("subspaziale",
+// "subway") is not a subtitle tag, and must not swallow the ITA after it.
 func subtitleMarkerFirstEnd(text string, start int, memo subtitleTailMemo) int {
 	markerEnds, count := subtitleMarkerEnds(text, start)
 	for i := 0; i < count; i++ {
-		if end := subtitleTailEnd(text, markerEnds[i], memo); end > 0 {
+		markerEnd := markerEnds[i]
+		if markerEnd < len(text) && isSubtitleSeparator(text[markerEnd]) {
+			if end := subtitleTailEnd(text, markerEnd, memo); end > 0 {
+				return end
+			}
+		}
+		if end := subtitleItalianWordEnd(text, markerEnd); end > 0 {
 			return end
+		}
+	}
+	return 0
+}
+
+// subtitleItalianWordEnd is the end of an Italian token at pos that ends at a
+// word boundary, or 0.
+func subtitleItalianWordEnd(text string, pos int) int {
+	italianEnds, italianCount := subtitleItalianPrefixes(text, pos)
+	for i := 0; i < italianCount; i++ {
+		if italianEnds[i] == len(text) || !isWordByte(text[italianEnds[i]]) {
+			return italianEnds[i]
 		}
 	}
 	return 0
@@ -789,22 +811,23 @@ func subtitleTailEnd(text string, pos int, memo subtitleTailMemo) int {
 		return end
 	}
 	memo[pos] = 0
-	// The regex's (LANG SEP*)* is greedy: try to consume a language first and
-	// only fall back to ending the run here.
+	// The regex's (LANG SEP+)* is greedy: try to consume a language first and
+	// only fall back to ending the run here. A language is a word of its own:
+	// glued two- and three-letter chunks would read any word as languages.
 	languageEnds, languageCount := subtitleLanguageEnds(text, pos)
 	for i := 0; i < languageCount; i++ {
+		if languageEnds[i] >= len(text) || !isSubtitleSeparator(text[languageEnds[i]]) {
+			continue
+		}
 		next := skipSubtitleSeparators(text, languageEnds[i])
 		if end := subtitleTailEnd(text, next, memo); end > 0 {
 			memo[pos] = end
 			return end
 		}
 	}
-	italianEnds, italianCount := subtitleItalianPrefixes(text, pos)
-	for i := 0; i < italianCount; i++ {
-		if italianEnds[i] == len(text) || !isWordByte(text[italianEnds[i]]) {
-			memo[pos] = italianEnds[i]
-			return italianEnds[i]
-		}
+	if end := subtitleItalianWordEnd(text, pos); end > 0 {
+		memo[pos] = end
+		return end
 	}
 	return 0
 }
@@ -866,6 +889,37 @@ func hasSubtitleMarkerLanguage(low string, languages ...string) bool {
 				}
 			}
 			pos += index + 1
+		}
+	}
+	return hasLanguageSubbed(low, languages...)
+}
+
+// hasLanguageSubbed matches the reverse form "<language> subbed" ("iTALiAN
+// SUBBED"): the release is subtitled in that language, not dubbed.
+func hasLanguageSubbed(low string, languages ...string) bool {
+	const marker = "subbed"
+	for pos := 0; pos < len(low); {
+		index := strings.Index(low[pos:], marker)
+		if index < 0 {
+			return false
+		}
+		start := pos + index
+		pos = start + 1
+		if end := start + len(marker); end < len(low) && !isQualitySeparator(low[end]) {
+			continue
+		}
+		before := start
+		for before > 0 && isQualitySeparator(low[before-1]) {
+			before--
+		}
+		for _, language := range languages {
+			from := before - len(language)
+			if from < 0 || low[from:before] != language {
+				continue
+			}
+			if from == 0 || isQualitySeparator(low[from-1]) {
+				return true
+			}
 		}
 	}
 	return false
