@@ -693,12 +693,15 @@ func skipSubtitleSeparators(text string, pos int) int {
 }
 
 // subtitleMarkerEnds lists the marker alternatives that match at pos, in the
-// order the regex tries them (a greedy `s?` comes before the bare form).
-func subtitleMarkerEnds(text string, pos int) []int {
-	ends := make([]int, 0, 3)
+// order the regex tries them (a greedy `s?` comes before the bare form). The
+// ends are written into a fixed array returned by value: this runs for every
+// candidate position of a subtitle tag and allocating a slice for it made the
+// subtitle scanner the biggest allocator of the parser.
+func subtitleMarkerEnds(text string, pos int) (ends [4]int, n int) {
 	add := func(marker string) {
-		if strings.HasPrefix(text[pos:], marker) {
-			ends = append(ends, pos+len(marker))
+		if n < len(ends) && strings.HasPrefix(text[pos:], marker) {
+			ends[n] = pos + len(marker)
+			n++
 		}
 	}
 	add("subs")
@@ -711,28 +714,33 @@ func subtitleMarkerEnds(text string, pos int) []int {
 	add("cc")
 	add("closedcaptions")
 	add("closedcaption")
-	return ends
+	return ends, n
 }
 
 // subtitleLanguageEnds lists the [a-z]{2,3} chunks first (3 then 2, as the
 // greedy quantifier does) and then the full language names.
-func subtitleLanguageEnds(text string, pos int) []int {
-	ends := make([]int, 0, 8)
+func subtitleLanguageEnds(text string, pos int) (ends [8]int, n int) {
+	add := func(end int) {
+		if n < len(ends) {
+			ends[n] = end
+			n++
+		}
+	}
 	if pos+3 <= len(text) && isLowerASCII(text[pos:pos+3]) {
-		ends = append(ends, pos+3)
+		add(pos + 3)
 	}
 	if pos+2 <= len(text) && isLowerASCII(text[pos:pos+2]) {
-		ends = append(ends, pos+2)
+		add(pos + 2)
 	}
-	for _, name := range []string{
+	for _, name := range [...]string{
 		"english", "italian", "italiano", "german", "deutsch", "french",
 		"francais", "spanish", "portuguese", "japanese", "chinese", "korean", "russian",
 	} {
 		if strings.HasPrefix(text[pos:], name) {
-			ends = append(ends, pos+len(name))
+			add(pos + len(name))
 		}
 	}
-	return ends
+	return ends, n
 }
 
 func isLowerASCII(value string) bool {
@@ -746,20 +754,21 @@ func isLowerASCII(value string) bool {
 
 // subtitleItalianPrefixes lists the Italian spellings that match at pos in
 // the regex order: it, ita, italian, italiano.
-func subtitleItalianPrefixes(text string, pos int) []int {
-	ends := make([]int, 0, 4)
-	for _, word := range []string{"it", "ita", "italian", "italiano"} {
+func subtitleItalianPrefixes(text string, pos int) (ends [4]int, n int) {
+	for _, word := range [...]string{"it", "ita", "italian", "italiano"} {
 		if strings.HasPrefix(text[pos:], word) {
-			ends = append(ends, pos+len(word))
+			ends[n] = pos + len(word)
+			n++
 		}
 	}
-	return ends
+	return ends, n
 }
 
 // subtitleMarkerFirstEnd matches MARKER SEP* (LANG SEP*)* ITALIAN\b.
 func subtitleMarkerFirstEnd(text string, start int, memo subtitleTailMemo) int {
-	for _, markerEnd := range subtitleMarkerEnds(text, start) {
-		if end := subtitleTailEnd(text, markerEnd, memo); end > 0 {
+	markerEnds, count := subtitleMarkerEnds(text, start)
+	for i := 0; i < count; i++ {
+		if end := subtitleTailEnd(text, markerEnds[i], memo); end > 0 {
 			return end
 		}
 	}
@@ -782,17 +791,19 @@ func subtitleTailEnd(text string, pos int, memo subtitleTailMemo) int {
 	memo[pos] = 0
 	// The regex's (LANG SEP*)* is greedy: try to consume a language first and
 	// only fall back to ending the run here.
-	for _, languageEnd := range subtitleLanguageEnds(text, pos) {
-		next := skipSubtitleSeparators(text, languageEnd)
+	languageEnds, languageCount := subtitleLanguageEnds(text, pos)
+	for i := 0; i < languageCount; i++ {
+		next := skipSubtitleSeparators(text, languageEnds[i])
 		if end := subtitleTailEnd(text, next, memo); end > 0 {
 			memo[pos] = end
 			return end
 		}
 	}
-	for _, italianEnd := range subtitleItalianPrefixes(text, pos) {
-		if italianEnd == len(text) || !isWordByte(text[italianEnd]) {
-			memo[pos] = italianEnd
-			return italianEnd
+	italianEnds, italianCount := subtitleItalianPrefixes(text, pos)
+	for i := 0; i < italianCount; i++ {
+		if italianEnds[i] == len(text) || !isWordByte(text[italianEnds[i]]) {
+			memo[pos] = italianEnds[i]
+			return italianEnds[i]
 		}
 	}
 	return 0
@@ -800,11 +811,13 @@ func subtitleTailEnd(text string, pos int, memo subtitleTailMemo) int {
 
 // subtitleItalianFirstEnd matches ITALIAN SEP* MARKER\b.
 func subtitleItalianFirstEnd(text string, start int) int {
-	for _, italianEnd := range subtitleItalianPrefixes(text, start) {
-		pos := skipSubtitleSeparators(text, italianEnd)
-		for _, markerEnd := range subtitleMarkerEnds(text, pos) {
-			if markerEnd == len(text) || !isWordByte(text[markerEnd]) {
-				return markerEnd
+	italianEnds, italianCount := subtitleItalianPrefixes(text, start)
+	for i := 0; i < italianCount; i++ {
+		pos := skipSubtitleSeparators(text, italianEnds[i])
+		markerEnds, markerCount := subtitleMarkerEnds(text, pos)
+		for j := 0; j < markerCount; j++ {
+			if markerEnds[j] == len(text) || !isWordByte(text[markerEnds[j]]) {
+				return markerEnds[j]
 			}
 		}
 	}
@@ -827,6 +840,11 @@ func hasSubtitleMarker(text string) bool {
 // hasSubtitleMarkerLanguage finds a subtitle marker followed (past the
 // separators) by one of languages, which may be glued to it ("SubIta").
 func hasSubtitleMarkerLanguage(low string, languages ...string) bool {
+	// Every marker contains "sub": one search rejects most release names and
+	// avoids four full scans of the title per call.
+	if !strings.Contains(low, "sub") {
+		return false
+	}
 	markers := [...]string{"subtitles", "subtitle", "subs", "sub"}
 	for _, marker := range markers {
 		for pos := 0; pos < len(low); {
@@ -873,7 +891,6 @@ func normalizeQualitySeparators(low string) string {
 // disappear. The text is already normalized to spaces.
 func stripStreamingTags(text string) string {
 	var out strings.Builder
-	out.Grow(len(text))
 	last := 0
 	for i := 0; i < len(text); {
 		if !isWordByte(text[i]) {
@@ -884,11 +901,10 @@ func stripStreamingTags(text string) string {
 		for i < len(text) && isWordByte(text[i]) {
 			i++
 		}
+		remove := false
 		switch word := text[start:i]; word {
 		case "itunes", "amzn", "dsnp", "hmax", "paramount":
-			out.WriteString(text[last:start])
-			out.WriteByte(' ')
-			last = i
+			remove = true
 		case "it", "nf":
 			// The regex only drops the service tag when "web" follows it.
 			next := i
@@ -899,11 +915,19 @@ func stripStreamingTags(text string) string {
 			for end < len(text) && isWordByte(text[end]) {
 				end++
 			}
-			if end > next && text[next:end] == "web" {
-				out.WriteString(text[last:start])
-				last = i
-			}
+			remove = end > next && text[next:end] == "web"
 		}
+		if remove {
+			if out.Len() == 0 {
+				out.Grow(len(text))
+			}
+			out.WriteString(text[last:start])
+			out.WriteByte(' ')
+			last = i
+		}
+	}
+	if last == 0 {
+		return text
 	}
 	out.WriteString(text[last:])
 	return out.String()
@@ -939,6 +963,28 @@ func hasITFalsePositive(text string) bool {
 	return false
 }
 
+// hasSpaceToken reports whether token appears in text surrounded by spaces or
+// the ends of the text: the test `strings.Contains(" "+text+" ", " "+token+" ")`
+// without building the padded copy on every call.
+func hasSpaceToken(text, token string) bool {
+	if token == "" || len(text) < len(token) {
+		return false
+	}
+	for from := 0; from+len(token) <= len(text); {
+		index := strings.Index(text[from:], token)
+		if index < 0 {
+			return false
+		}
+		start := from + index
+		end := start + len(token)
+		if (start == 0 || text[start-1] == ' ') && (end == len(text) || text[end] == ' ') {
+			return true
+		}
+		from = start + 1
+	}
+	return false
+}
+
 // findResolutionIndex is the byte offset of the first technical token, the
 // point from which the language tag may be read (a title can contain "it").
 func findResolutionIndex(text string) int {
@@ -969,7 +1015,14 @@ func findResolutionIndex(text string) int {
 }
 
 func ParseQuality(title string) models.Quality {
-	low := strings.ToLower(title)
+	return parseQualityLow(strings.ToLower(title))
+}
+
+// parseQualityLow is ParseQuality with the title already lower-cased: the
+// release parser lowers a title once and passes it to the title parser, the
+// quality reader and the year reader instead of allocating a lower copy for
+// each.
+func parseQualityLow(low string) models.Quality {
 	// legacy normalisations: `t_norm` replaces [._-] with spaces; `t_norm_lang`
 	// also removes square brackets so renamed files like "[DV HDR10][IT][h265]"
 	// are recognised.
@@ -999,19 +1052,25 @@ func ParseQuality(title string) models.Quality {
 	subtitleIta := hasSubtitleMarkerLanguage(low, "ita", "italian", "it")
 	subtitleEng := hasSubtitleMarkerLanguage(low, "eng", "english", "en")
 	eng := !subtitleEng && hasSeparatedToken(low, "eng", "english", "en")
-	languages := []string{}
-	if ita {
-		languages = append(languages, "ita")
+	var languages []string
+	if ita || eng {
+		languages = make([]string, 0, 2)
+		if ita {
+			languages = append(languages, "ita")
+		}
+		if eng {
+			languages = append(languages, "eng")
+		}
 	}
-	if eng {
-		languages = append(languages, "eng")
-	}
-	subtitleLanguages := []string{}
-	if subtitleIta {
-		subtitleLanguages = append(subtitleLanguages, "ita")
-	}
-	if subtitleEng {
-		subtitleLanguages = append(subtitleLanguages, "eng")
+	var subtitleLanguages []string
+	if subtitleIta || subtitleEng {
+		subtitleLanguages = make([]string, 0, 2)
+		if subtitleIta {
+			subtitleLanguages = append(subtitleLanguages, "ita")
+		}
+		if subtitleEng {
+			subtitleLanguages = append(subtitleLanguages, "eng")
+		}
 	}
 
 	// --- Risoluzione ---
@@ -1072,8 +1131,7 @@ func ParseQuality(title string) models.Quality {
 	}
 
 	// --- HDR / Dolby Vision ---
-	paddedLang := " " + tNormLang + " "
-	isDV := strings.Contains(paddedLang, " dv ") ||
+	isDV := hasSpaceToken(tNormLang, "dv") ||
 		strings.Contains(tNormLang, "dovi") ||
 		strings.Contains(tNormLang, "dolby vision")
 	hdr := ""
@@ -1096,12 +1154,12 @@ func ParseQuality(title string) models.Quality {
 	case strings.Contains(low, "x265") ||
 		strings.Contains(low, "hevc") ||
 		strings.Contains(low, "h.265") ||
-		strings.Contains(paddedLang, " h265 "):
+		hasSpaceToken(tNormLang, "h265"):
 		codec = "h265"
 	case strings.Contains(low, "x264") ||
 		strings.Contains(low, "avc") ||
 		strings.Contains(low, "h.264") ||
-		strings.Contains(paddedLang, " h264 "):
+		hasSpaceToken(tNormLang, "h264"):
 		codec = "h264"
 	}
 
@@ -1363,7 +1421,8 @@ func ParseReleaseSource(title, magnet string, torrentURL *string, source string,
 	} else if normalizedURL == nil {
 		return nil
 	}
-	parsed := parseReleaseTitle(title)
+	lowTitle := strings.ToLower(title)
+	parsed := parseReleaseTitleLow(title, lowTitle)
 	if parsed.dropped {
 		return nil
 	}
@@ -1374,9 +1433,9 @@ func ParseReleaseSource(title, magnet string, torrentURL *string, source string,
 	var absoluteSeries *string
 	var absoluteEpisode *int64
 	if parsed.season == nil {
-		absoluteSeries, absoluteEpisode = parseAbsoluteEpisode(title)
+		absoluteSeries, absoluteEpisode = parseAbsoluteEpisodeLow(title, lowTitle)
 	}
-	year := releaseYear(title)
+	year := releaseYearLow(title, lowTitle)
 	// E00 is a real special/recap episode, not a complete-season pack. Only a
 	// title read by the season-pack pattern uses the {0} range as a pack
 	// sentinel.
@@ -1386,7 +1445,7 @@ func ParseReleaseSource(title, magnet string, torrentURL *string, source string,
 		Magnet:             sanitizedMagnet,
 		TorrentURL:         normalizedURL,
 		Source:             source,
-		Quality:            ParseQuality(title),
+		Quality:            parseQualityLow(lowTitle),
 		Kind:               kind,
 		Series:             parsed.series,
 		Season:             parsed.season,
@@ -1413,8 +1472,8 @@ func ParseReleaseSource(title, magnet string, torrentURL *string, source string,
 // the next one try the same title, so a title is never read as a movie only
 // because the first pattern it happened to match was the wrong one.
 type releaseMatch struct {
-	series    *string
-	season    *int64
+	series *string
+	season *int64
 	// seasonEnd is the last season of a multi-season pack ("S01-S03"), 0 for
 	// every other release.
 	seasonEnd    int64
@@ -2015,7 +2074,11 @@ func parseMiniseriesPackFast(title, low string) (releaseMatch, bool) {
 // parseReleaseTitle tries every matcher in order and returns what the title
 // says about season and episode. A title no matcher reads is a movie.
 func parseReleaseTitle(title string) releaseMatch {
-	low := strings.ToLower(title)
+	return parseReleaseTitleLow(title, strings.ToLower(title))
+}
+
+// parseReleaseTitleLow is parseReleaseTitle with the lower-cased title ready.
+func parseReleaseTitleLow(title, low string) releaseMatch {
 	if !couldBeSeriesTitle(low) {
 		return releaseMatch{}
 	}
@@ -2085,12 +2148,50 @@ func seriesName(capture []string) *string {
 	value := strings.TrimSpace(strings.ReplaceAll(capture[1], ".", " "))
 	// A resolution tag placed before SxxExx ("Show.2160p.S02E10") is not part
 	// of the series name.
-	value = trailingResolutionRe.ReplaceAllString(value, "")
-	value = strings.TrimSpace(value)
+	value = strings.TrimSpace(trimTrailingResolution(value))
 	if value == "" {
 		return nil
 	}
 	return &value
+}
+
+// trailingResolutionToken reports the length of a resolution token at the end
+// of value (with its leading space), or 0. It is the manual form of
+// `(?i)(?:[ ]+(?:480p|...|uhd))+$`, avoiding a regexp run on every series name.
+func trailingResolutionToken(value string) int {
+	for _, token := range [...]string{"480p", "576p", "720p", "1080p", "1080i", "2160p", "4320p", "4k", "uhd"} {
+		if len(value) < len(token)+1 || value[len(value)-len(token)-1] != ' ' {
+			continue
+		}
+		start := len(value) - len(token)
+		ok := true
+		for i := 0; i < len(token); i++ {
+			c := value[start+i]
+			if c >= 'A' && c <= 'Z' {
+				c += 'a' - 'A'
+			}
+			if c != token[i] {
+				ok = false
+				break
+			}
+		}
+		if ok {
+			return len(token) + 1
+		}
+	}
+	return 0
+}
+
+// trimTrailingResolution removes any number of trailing resolution tokens the
+// way the old trailingResolutionRe did.
+func trimTrailingResolution(value string) string {
+	for {
+		cut := trailingResolutionToken(value)
+		if cut == 0 {
+			return value
+		}
+		value = value[:len(value)-cut]
+	}
 }
 
 // captureInt reads one numeric capture; ok is false when the group is absent
@@ -2466,41 +2567,211 @@ func int64SlicesEqual(a, b []int64) bool {
 	return true
 }
 
-// trailingResolutionRe matches resolution tags left at the end of a series name.
-var trailingResolutionRe = regexp.MustCompile(`(?i)(?:[ ]+(?:480p|576p|720p|1080p|1080i|2160p|4320p|4k|uhd))+$`)
-
-var (
-	yearTokenRe      = regexp.MustCompile(`\b(19\d{2}|20\d{2})\b`)
-	firstTechTokenRe = regexp.MustCompile(`(?i)\b(480p|576p|720p|1080p|1080i|2160p|4320p|4k|uhd|bluray|bdrip|web[ ._-]?dl|webrip|hdtv|dvdrip|remux)\b`)
-)
-
 // releaseYear picks the release year of a title. A number that is part of the
 // title ("1917", "2001: A Space Odyssey", "Wonder Woman 1984") must not win over
 // the real year that follows it, so the last year token before the first
-// technical tag (resolution, source) is used.
+// technical tag (resolution, source) is used. Both scans are plain byte scans:
+// the two regexes this replaced were a fifth of the parser's CPU.
 func releaseYear(title string) *int64 {
-	scope := title
-	if loc := firstTechTokenRe.FindStringIndex(title); loc != nil {
-		scope = title[:loc[0]]
+	return releaseYearLow(title, strings.ToLower(title))
+}
+
+func releaseYearLow(title, low string) *int64 {
+	scopeEnd := len(title)
+	if index := firstTechTokenIndexLow(low); index >= 0 {
+		scopeEnd = index
 	}
-	matches := yearTokenRe.FindAllStringSubmatch(scope, -1)
-	if len(matches) == 0 {
-		// No year before the technical tags: accept the first one anywhere.
-		matches = yearTokenRe.FindAllStringSubmatch(title, 1)
-		if len(matches) == 0 {
-			return nil
+	if year, ok := lastYearToken(title, scopeEnd); ok {
+		return &year
+	}
+	// No year before the technical tags: accept the first one anywhere.
+	if year, ok := firstYearToken(title); ok {
+		return &year
+	}
+	return nil
+}
+
+// isWordByteASCII follows the regexp \b rule.
+func isWordByteASCII(c byte) bool {
+	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_'
+}
+
+// yearAt reports whether title[pos:pos+4] is a complete year token (19xx or
+// 20xx) bounded by non-word bytes on both sides.
+func yearAt(title string, pos int) (int64, bool) {
+	if pos+4 > len(title) {
+		return 0, false
+	}
+	if pos > 0 && isWordByteASCII(title[pos-1]) {
+		return 0, false
+	}
+	if pos+4 < len(title) && isWordByteASCII(title[pos+4]) {
+		return 0, false
+	}
+	if title[pos] != '1' && title[pos] != '2' {
+		return 0, false
+	}
+	if title[pos] == '1' && title[pos+1] != '9' {
+		return 0, false
+	}
+	if title[pos] == '2' && title[pos+1] != '0' {
+		return 0, false
+	}
+	for i := 2; i < 4; i++ {
+		if title[pos+i] < '0' || title[pos+i] > '9' {
+			return 0, false
 		}
-		value, err := strconv.ParseInt(matches[0][1], 10, 64)
-		if err != nil {
-			return nil
+	}
+	var value int64
+	for i := 0; i < 4; i++ {
+		value = value*10 + int64(title[pos+i]-'0')
+	}
+	return value, true
+}
+
+// firstYearToken returns the first year token of title.
+func firstYearToken(title string) (int64, bool) {
+	for i := 0; i+4 <= len(title); i++ {
+		if year, ok := yearAt(title, i); ok {
+			return year, true
 		}
-		return &value
 	}
-	value, err := strconv.ParseInt(matches[len(matches)-1][1], 10, 64)
-	if err != nil {
-		return nil
+	return 0, false
+}
+
+// lastYearToken returns the last year token that ends before limit.
+func lastYearToken(title string, limit int) (int64, bool) {
+	for i := limit - 4; i >= 0; i-- {
+		if year, ok := yearAt(title, i); ok {
+			return year, true
+		}
 	}
-	return &value
+	return 0, false
+}
+
+// firstTechTokenIndexLow finds the first technical token of the lower-cased
+// title with the regex's word-boundary rule. Tokens without a word boundary at
+// the end (the separator may itself be a non-word byte) are handled by checking
+// the byte after the token.
+func firstTechTokenIndexLow(low string) int {
+	type token struct {
+		text string
+	}
+	tokens := [...]string{
+		"480p", "576p", "720p", "1080p", "1080i", "2160p", "4320p", "4k", "uhd",
+		"bluray", "bdrip", "webdl", "webrip", "hdtv", "dvdrip", "remux",
+	}
+	best := -1
+	for _, tok := range tokens {
+		for from := 0; from+len(tok) <= len(low); {
+			index := strings.Index(low[from:], tok)
+			if index < 0 {
+				break
+			}
+			start := from + index
+			end := start + len(tok)
+			if (start == 0 || !isWordByteASCII(low[start-1])) &&
+				(end == len(low) || !isWordByteASCII(low[end])) {
+				if best < 0 || start < best {
+					best = start
+				}
+				break
+			}
+			from = start + 1
+		}
+	}
+	// web[ ._-]?dl: the separator is accepted between "web" and "dl".
+	for from := 0; from+5 <= len(low); {
+		index := strings.Index(low[from:], "web")
+		if index < 0 {
+			break
+		}
+		start := from + index
+		end := start + 3
+		if start == 0 || !isWordByteASCII(low[start-1]) {
+			switch {
+			case end+2 <= len(low) && low[end:end+2] == "dl":
+				end += 2
+			case end+3 <= len(low) && (low[end] == ' ' || low[end] == '.' || low[end] == '_' || low[end] == '-') && low[end+1:end+3] == "dl":
+				end += 3
+			}
+			if end > start+3 && (end == len(low) || !isWordByteASCII(low[end])) {
+				if best < 0 || start < best {
+					best = start
+				}
+				break
+			}
+		}
+		from = start + 1
+	}
+	return best
+}
+
+// looksLikeAbsoluteLang reports whether the lower-cased title can match
+// absoluteLangRe: a 1-4 digit token followed by a separator and one of the
+// language tags. It gates the anchored regex on ordinary movie names, whose
+// language tag is not preceded by an episode number.
+func looksLikeAbsoluteLang(low string) bool {
+	hasLang := false
+	for _, tag := range [...]string{"ita", "eng", "vostfr", "multi"} {
+		if strings.Contains(low, tag) {
+			hasLang = true
+			break
+		}
+	}
+	if !hasLang {
+		return false
+	}
+	for i := 0; i < len(low); i++ {
+		if low[i] < '0' || low[i] > '9' {
+			continue
+		}
+		start := i
+		for i < len(low) && low[i] >= '0' && low[i] <= '9' {
+			i++
+		}
+		if i-start < 1 || i-start > 4 {
+			continue
+		}
+		if start > 0 && low[start-1] != ' ' && low[start-1] != '.' && low[start-1] != '_' && low[start-1] != '-' {
+			continue
+		}
+		pos := i
+		if pos < len(low) && low[pos] == 'v' {
+			pos++
+			for pos < len(low) && low[pos] >= '0' && low[pos] <= '9' {
+				pos++
+			}
+		}
+		if pos >= len(low) || (low[pos] != ' ' && low[pos] != '.' && low[pos] != '_' && low[pos] != '-') {
+			continue
+		}
+		for pos < len(low) && (low[pos] == ' ' || low[pos] == '.' || low[pos] == '_' || low[pos] == '-') {
+			pos++
+		}
+		rest := low[pos:]
+		for _, tag := range [...]string{"ita", "eng", "vostfr", "multi"} {
+			if strings.HasPrefix(rest, tag) {
+				end := pos + len(tag)
+				if end == len(low) || low[end] == ' ' || low[end] == '.' || low[end] == '_' || low[end] == '-' {
+					return true
+				}
+			}
+		}
+		if strings.HasPrefix(rest, "sub") {
+			end := pos + 3
+			if end < len(low) && (low[end] == ' ' || low[end] == '.' || low[end] == '_' || low[end] == '-') {
+				end++
+			}
+			if strings.HasPrefix(low[end:], "ita") {
+				fin := end + 3
+				if fin == len(low) || low[fin] == ' ' || low[fin] == '.' || low[fin] == '_' || low[fin] == '-' {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 // Anime releases number episodes from the first one onwards, without seasons:
@@ -2519,7 +2790,32 @@ var parseAbsoluteEpisodeReplacer = strings.NewReplacer(".", " ", "_", " ")
 // parseAbsoluteEpisode returns the series name and absolute episode number of
 // an anime-style title, or nil when the title does not look like one.
 func parseAbsoluteEpisode(title string) (*string, *int64) {
+	return parseAbsoluteEpisodeLow(title, strings.ToLower(title))
+}
+
+func parseAbsoluteEpisodeLow(title, low string) (*string, *int64) {
+	// Most movie titles carry none of the shapes these four anchored patterns
+	// look for: the cheap checks below keep their regexes from running over
+	// every release. The patterns are all anchored at the start of the title.
 	for index, pattern := range []*regexp.Regexp{absoluteGroupDashRe, absoluteDashRe, absoluteEpRe, absoluteLangRe} {
+		switch index {
+		case 0:
+			if title == "" || title[0] != '[' || !strings.Contains(title, "-") {
+				continue
+			}
+		case 1:
+			if !strings.Contains(title, "-") {
+				continue
+			}
+		case 2:
+			if !hasSeparatedToken(low, "ep", "episode", "episodio") {
+				continue
+			}
+		case 3:
+			if !looksLikeAbsoluteLang(low) {
+				continue
+			}
+		}
 		capture := pattern.FindStringSubmatch(title)
 		if capture == nil {
 			continue
@@ -2534,7 +2830,7 @@ func parseAbsoluteEpisode(title string) (*string, *int64) {
 		}
 		name := leadingGroupRe.ReplaceAllString(capture[1], "")
 		name = parseAbsoluteEpisodeReplacer.Replace(name)
-		name = trailingResolutionRe.ReplaceAllString(strings.TrimSpace(name), "")
+		name = trimTrailingResolution(strings.TrimSpace(name))
 		name = strings.TrimSpace(strings.TrimRight(strings.TrimSpace(name), "-"))
 		if name == "" {
 			continue

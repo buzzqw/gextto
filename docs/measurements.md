@@ -347,10 +347,11 @@ huge pages off for the process and `GODEBUG=madvdontneed=1`.
 ### Name parsing
 
 The quality/language reader runs on every release name and on every filename the library
-touches. `BenchmarkParseQuality` over five typical names: **95 µs, 15.0 KB and 208
+touches. `BenchmarkParseQuality` over five typical names: **58.8 µs, 12.3 KB and 114
 allocations** per name. The word, separator and episode scans answer the ten anchored
 regexes, which a name with no season marker never reaches, and the SxxExx, date and pack
-shapes are read without them.
+shapes are read without them; the subtitle scanner and the year reader use fixed arrays
+and byte scans.
 
 In a cycle the regexp share of the CPU is **8.6 %** (profile of a full search on 2026-11-10,
 46,306 releases, 12 minutes); `ParseQuality` itself is about 2 % of a cycle.
@@ -475,6 +476,7 @@ than the code.
 | Feed entry insert, 1,000 / 10,000 / 50,000 seen items (`BenchmarkMarkFeedSeenAmortised`) | 0.19–0.34 µs | the expiry scan runs once per 10 minutes, not per item, under the daemon lock |
 | Archive search, 100,000 releases | 7.9–8.1 ms | standalone search |
 | Re-score of 2,000 torrents | 55–57 ms | one transaction per 500 rows |
+| Series & movies page data, 100 titles × 1,000 torrents | 7.1 ms, 1.4 MB allocated | one state read and one session copy for the whole page (`BenchmarkWantedPageRender`); the rows add 3 ms |
 | Series match, 500 series | 122–138 µs | one release against the list |
 | Prometheus scrape | 194–204 µs | only when scraped |
 

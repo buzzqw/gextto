@@ -2053,6 +2053,11 @@ var uiCatalog = map[string][5]string{
 	"Copy the API address to the clipboard":                    {"Copia l’indirizzo dell’API negli appunti", "API-Adresse in die Zwischenablage kopieren", "Copier l’adresse de l’API dans le presse-papiers", "Copiar la dirección de la API al portapapeles", "Kopiuj adres API do schowka"},
 	"Address copied":                                           {"Indirizzo copiato", "Adresse kopiert", "Adresse copiée", "Dirección copiada", "Adres skopiowany"},
 	"The address could not be copied":                          {"L’indirizzo non è stato copiato", "Die Adresse konnte nicht kopiert werden", "L’adresse n’a pas pu être copiée", "No se pudo copiar la dirección", "Nie udało się skopiować adresu"},
+	"Pause monitoring of every title in the list":              {"Metti in pausa il monitoraggio di tutti i titoli della lista", "Überwachung aller Titel in der Liste pausieren", "Mettre en pause la surveillance de tous les titres de la liste", "Pausar la vigilancia de todos los títulos de la lista", "Wstrzymaj monitorowanie wszystkich tytułów na liście"},
+	"Resume monitoring of every paused title in the list":      {"Riprendi il monitoraggio di tutti i titoli in pausa nella lista", "Überwachung aller pausierten Titel in der Liste fortsetzen", "Reprendre la surveillance de tous les titres en pause de la liste", "Reanudar la vigilancia de todos los títulos en pausa de la lista", "Wznów monitorowanie wszystkich wstrzymanych tytułów na liście"},
+	"Season missing":                                           {"Stagione mancante", "Staffel fehlt", "Saison manquante", "Temporada faltante", "Brak sezonu"},
+	"Mark the whole season as missing: its episodes are searched again, the files already on disk stay": {"Segna l'intera stagione come mancante: i suoi episodi vengono cercati di nuovo, i file già su disco restano", "Die ganze Staffel als fehlend markieren: ihre Episoden werden erneut gesucht, die bereits auf der Festplatte liegenden Dateien bleiben", "Marquer toute la saison comme manquante : ses épisodes sont recherchés à nouveau, les fichiers déjà sur le disque restent", "Marcar toda la temporada como faltante: sus episodios se buscan de nuevo, los archivos ya en disco permanecen", "Oznacz cały sezon jako brakujący: jego odcinki zostaną wyszukane ponownie, pliki już na dysku zostają"},
+	"Mark season missing": {"Segna la stagione come mancante", "Staffel als fehlend markieren", "Marquer la saison comme manquante", "Marcar la temporada como faltante", "Oznacz sezon jako brakujący"},
 }
 
 // uiClientKeys are the catalog keys the page's JavaScript looks up at runtime
@@ -2143,6 +2148,9 @@ var uiClientKeys = []string{
 	"Upgrades to a better copy stop at {c}.",
 	"Episode not aired yet",
 	"The season already has episodes",
+	"Season missing",
+	"Mark the whole season as missing: its episodes are searched again, the files already on disk stay",
+	"Mark season missing",
 	"Ban this peer for 30 minutes? Its IP address is refused by every torrent.",
 	"Copy",
 	"torrents selected",

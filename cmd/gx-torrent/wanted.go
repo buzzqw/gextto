@@ -12,7 +12,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -774,44 +773,8 @@ func (d *Daemon) wantedTakenEpisodes(w wantedEntry) []wantedEpisode {
 // {-1, 0} entry. A season pack, with no episode number, counts as the whole
 // season (episode 0).
 func (d *Daemon) wantedSessionMedia(w wantedEntry) map[wantedEpisode]torrentInfo {
-	pattern := titleMatchRegex(w.Name)
-	if pattern == "" {
-		return nil
-	}
-	re, err := regexp.Compile(pattern)
-	if err != nil {
-		return nil
-	}
-	out := map[wantedEpisode]torrentInfo{}
-	for _, view := range d.snapshotViews() {
-		if !re.MatchString(view.Name) {
-			continue
-		}
-		_, season, episode, ok := rss.FindEpisode(view.Name)
-		if w.kind() == "movie" {
-			if !ok {
-				ep := wantedEpisode{season: -1}
-				out[ep] = preferMedia(out[ep], view)
-			}
-			continue
-		}
-		if ok && seasonAllowed(w.Seasons, season) {
-			ep := wantedEpisode{season: season, episode: episode}
-			out[ep] = preferMedia(out[ep], view)
-			continue
-		}
-		if !ok {
-			if first, last, ok := wantedPackSeason(view.Name); ok {
-				for season := first; season <= last; season++ {
-					if seasonAllowed(w.Seasons, season) {
-						ep := wantedEpisode{season: season, episode: 0}
-						out[ep] = preferMedia(out[ep], view)
-					}
-				}
-			}
-		}
-	}
-	return out
+	re, firstWord := compileWantedTitle(w.Name)
+	return wantedSessionMediaFromViewsLowered(w, re, firstWord, d.snapshotViews(), nil)
 }
 
 // preferMedia keeps the more advanced torrent when two copies of the same
@@ -877,41 +840,9 @@ type wantedStats struct {
 // wantedStatsFor computes the episode picture of a wanted title. A movie has a
 // single release, not episodes: it counts one downloaded or one downloading.
 func (d *Daemon) wantedStatsFor(w wantedEntry) wantedStats {
-	if w.kind() == "movie" {
-		var s wantedStats
-		if media, ok := d.wantedSessionMedia(w)[wantedEpisode{season: -1}]; ok {
-			if mediaDownloaded(media) {
-				s.Downloaded = 1
-			} else {
-				s.Downloading = 1
-			}
-		} else if len(d.wantedLedgerEpisodes(w)) > 0 {
-			s.Downloaded = 1
-		}
-		return s
-	}
-	states := map[wantedEpisode]string{}
-	for _, ep := range d.wantedLedgerEpisodes(w) {
-		if seasonAllowed(w.Seasons, ep.season) {
-			states[ep] = wantedEpisodeDownloaded
-		}
-	}
-	for ep, view := range d.wantedSessionMedia(w) {
-		if !seasonAllowed(w.Seasons, ep.season) {
-			continue
-		}
-		if mediaDownloaded(view) {
-			states[ep] = wantedEpisodeDownloaded
-		} else if states[ep] != wantedEpisodeDownloaded {
-			states[ep] = wantedEpisodeDownloading
-		}
-	}
-	for _, ep := range d.wantedMissing(w) {
-		if _, ok := states[ep]; !ok {
-			states[ep] = wantedEpisodeMissing
-		}
-	}
-	return summarizeWanted(states)
+	media := d.wantedSessionMedia(w)
+	ledger := d.wantedLedgerEpisodes(w)
+	return wantedStatsFrom(w, ledger, media, d.wantedMissing(w))
 }
 
 // summarizeWanted turns the per-episode states into the counts the page shows.
@@ -1011,68 +942,9 @@ func formatEpisodeRanges(eps []wantedEpisode, max int) string {
 // wantedMissing lists the episodes seen but not downloaded, inside the wanted
 // seasons, ordered by season then episode.
 func (d *Daemon) wantedMissing(w wantedEntry) []wantedEpisode {
-	d.mu.Lock()
-	seen := map[string]smartEpisodes{}
-	for key, eps := range d.state.WantedSeen {
-		seen[key] = eps
-	}
-	taken := map[string]smartEpisodes{}
-	for key, eps := range d.state.WantedTaken {
-		taken[key] = eps
-	}
-	d.mu.Unlock()
-
-	prefix := strings.TrimSpace(w.Name) + "\x00"
+	seen, taken, _, _, _ := d.wantedStateSnapshot()
 	inSession := d.wantedSessionEpisodes(w)
-	var missing []wantedEpisode
-	for key, eps := range seen {
-		if !strings.HasPrefix(key, prefix) {
-			continue
-		}
-		season, err := strconv.Atoi(strings.TrimPrefix(key, prefix))
-		if err != nil || !seasonAllowed(w.Seasons, season) {
-			continue
-		}
-		// A season pack covers the whole season: nothing of it is missing.
-		if d.wantedPackTaken(w, season, inSession) {
-			continue
-		}
-		takenSeason := taken[key]
-		for token := range eps {
-			episode, err := strconv.Atoi(strings.SplitN(token, "-", 2)[0])
-			if err != nil || episode <= 0 {
-				continue
-			}
-			if _, ok := takenSeason[token]; ok {
-				continue
-			}
-			if inSession[wantedEpisode{season: season, episode: episode}] {
-				continue
-			}
-			missing = append(missing, wantedEpisode{season: season, episode: episode})
-		}
-	}
-	known := make(map[wantedEpisode]bool, len(missing))
-	for _, ep := range missing {
-		known[ep] = true
-	}
-	for _, ep := range d.wantedMetadataEpisodes(w, time.Now()) {
-		if known[ep] || d.wantedTaken(w.Name, ep.season, ep.episode) || inSession[ep] {
-			continue
-		}
-		if _, ok := taken[wantedKey(w.Name, ep.season)]["0"]; ok {
-			continue
-		}
-		known[ep] = true
-		missing = append(missing, ep)
-	}
-	sort.Slice(missing, func(i, j int) bool {
-		if missing[i].season != missing[j].season {
-			return missing[i].season < missing[j].season
-		}
-		return missing[i].episode < missing[j].episode
-	})
-	return missing
+	return wantedMissingFrom(w, seen, taken, inSession, d.wantedMetadataEpisodes(w, time.Now()))
 }
 
 // wantedItemEpisode extracts the season/episode of an item for a wanted title,
@@ -1270,14 +1142,7 @@ func (d *Daemon) wantedNextGap(name string, now time.Time) time.Time {
 	d.mu.Lock()
 	last := d.state.WantedGapLast[strings.TrimSpace(name)]
 	d.mu.Unlock()
-	if last <= 0 {
-		return now
-	}
-	next := time.Unix(last, 0).Add(wantedGapInterval)
-	if next.Before(now) {
-		return now
-	}
-	return next
+	return wantedNextGapFrom(last, now)
 }
 
 func (d *Daemon) markWantedGap(name string, now time.Time) {

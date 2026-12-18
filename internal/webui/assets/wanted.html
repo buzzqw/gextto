@@ -74,6 +74,7 @@
 .findkinds button[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
 .findfoot{display:flex;gap:8px;flex-wrap:wrap}
 .findfoot button{width:auto;margin:0}
+.toolbar2 form{margin:0}
 @media (max-width:640px){.findlang{width:100%}.fcard .facts button{min-height:44px}}
 .epgrid{display:flex;flex-direction:column;gap:6px;margin:8px 0}
 .eprow{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
@@ -174,6 +175,8 @@ details.hint summary{cursor:pointer}
   <button type="button" class="sm" data-wanted-state="downloading" aria-pressed="false" title="{{tr "Titles with a download in progress"}}">{{tr "Downloading"}} <span class="n">{{.WANTEDDOWNLOADING}}</span></button>
   <button type="button" class="sm" data-wanted-state="uptodate" aria-pressed="false" title="{{tr "Titles with no episode missing among the ones found"}}">{{tr "Up to date"}} <span class="n">{{.WANTEDCOMPLETE}}</span></button>
   <button type="button" class="sm" data-wanted-state="paused" aria-pressed="false" title="{{tr "Titles whose monitoring is paused"}}">{{tr "Paused"}} <span class="n">{{.WANTEDPAUSED}}</span></button>
+  <form method="post" action="/ui/wanted"><input type="hidden" name="op" value="pause-all"><button type="submit" class="sm" title="{{tr "Pause monitoring of every title in the list"}}">{{tr "Pause all"}}</button></form>
+  <form method="post" action="/ui/wanted"><input type="hidden" name="op" value="resume-all"><button type="submit" class="sm" title="{{tr "Resume monitoring of every paused title in the list"}}">{{tr "Resume all"}}</button></form>
   <label class="sortsel">{{tr "Sort"}}
     <select id="wanted-sort" title="{{tr "Order of the titles"}}">
       <option value="name">{{tr "Name"}}</option>
@@ -567,6 +570,12 @@ function renderEpisodes(box,list,index){
       }
       if(e.hash){var a=document.createElement('a');a.className='eplink';a.href='/?open='+encodeURIComponent(e.hash);a.title=t('Opens the torrent in the session');a.textContent='↗';row.appendChild(a);}
     });
+    // One action for the whole season: mark it missing so every episode of
+    // it is searched again (files already on disk are never touched).
+    var sm=document.createElement('button');sm.type='button';sm.className='sm ghost';sm.textContent=t('Season missing');
+    sm.title=t('Mark the whole season as missing: its episodes are searched again, the files already on disk stay');
+    sm.setAttribute('aria-label',t('Mark season missing')+' S'+String(s).padStart(2,'0'));
+    sm.onclick=function(){episodeOp(index,s,0,'missing');};row.appendChild(sm);
     box.appendChild(row);
   });
   if(!seasons.length){var p=document.createElement('p');p.className='hint';p.textContent=t('No episodes known yet.');box.appendChild(p);}

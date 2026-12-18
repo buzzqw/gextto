@@ -144,6 +144,8 @@ serie vera.
 ![Serie e film](screenshots/gx-core/it/wanted.png)
 
 - Filtri per stato: tutti, con mancanti, in download, aggiornati, in pausa.
+  Accanto, **Pausa tutto** e **Riprendi tutto** mettono in pausa o riprendono
+  il monitoraggio di tutti i titoli dell'elenco in una volta.
 - In cima alla pagina c'è un solo campo, **Trova una serie o un film**. Mentre
   scrivi fa due cose insieme: filtra i titoli che segui nell'elenco qui sotto e
   mostra, sotto il campo, i titoli nuovi da seguire. Accanto, **Lingua** filtra
@@ -158,6 +160,9 @@ serie vera.
   titolo rivendica. Le regole già salvate sono state disattivate una volta e la
   pagina lo dice, così puoi ricrearle come titoli o riattivarle.
 - **Episodi** apre la griglia per stagione, con lo stato di ogni episodio.
+  Clicca un episodio per passarlo tra scaricato e mancante; accanto a ogni
+  stagione, **Stagione mancante** segna mancante l'intera stagione, così tutti i
+  suoi episodi vengono cercati di nuovo senza toccare i file già su disco.
 - I titoli nuovi sono schede, serie e film insieme, ognuna con il suo tipo: non
   devi dire prima se cerchi una serie o un film. Quando ci sono sia serie sia
   film, i pulsanti **Tutti**, **Film** e **Serie** sopra le schede, con il loro

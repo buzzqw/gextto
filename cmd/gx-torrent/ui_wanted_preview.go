@@ -483,24 +483,7 @@ func mergeFeedItems(base, extra []rss.Item) []rss.Item {
 func (d *Daemon) wantedLedgerEpisodes(w wantedEntry) []wantedEpisode {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	prefix := strings.TrimSpace(w.Name) + "\x00"
-	var out []wantedEpisode
-	for key, eps := range d.state.WantedTaken {
-		if !strings.HasPrefix(key, prefix) {
-			continue
-		}
-		var season int
-		if _, err := fmt.Sscanf(strings.TrimPrefix(key, prefix), "%d", &season); err != nil {
-			continue
-		}
-		for token := range eps {
-			var episode int
-			if _, err := fmt.Sscanf(strings.SplitN(token, "-", 2)[0], "%d", &episode); err == nil {
-				out = append(out, wantedEpisode{season: season, episode: episode})
-			}
-		}
-	}
-	return out
+	return wantedLedgerEpisodesFrom(w, d.state.WantedTaken)
 }
 
 // handleUIWantedGrab takes one release of a saved wanted title by hand, from

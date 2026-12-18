@@ -257,8 +257,10 @@ The states are deliberately plain: **Downloaded**, **Downloading**, **Missing** 
 release was seen by a feed or an indexer but was not taken) and **Up to date** (nothing
 missing among what has been seen, which is not a claim about the whole series unless the
 real episode list is enabled). A **Paused** title is not searched. The row counts
-episodes, shows a chip per season and offers the per-episode grid inline; an episode in
-the session links to its torrent. The legend says what "Missing" means, so the page does
+episodes, shows a chip per season and offers the per-episode grid inline (with a
+season action that marks a whole season missing, so its episodes are searched
+again while the files stay); an episode in the session links to its torrent.
+The toolbar pauses or resumes the monitoring of every title at once. The legend says what "Missing" means, so the page does
 not guess a season is complete.
 
 **Feeds and indexers feed that decision.** `/ui/rss` keeps the feed manager (RSS,

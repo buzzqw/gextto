@@ -7,7 +7,6 @@ package main
 
 import (
 	"context"
-	"strconv"
 	"strings"
 	"time"
 
@@ -145,41 +144,11 @@ func bestMetadataShow(query string, shows []tvmaze.Show) (tvmaze.Show, bool) {
 // wanted seasons. A title without a TVmaze match returns nothing and the page
 // keeps using the ledger.
 func (d *Daemon) wantedMetadataEpisodes(w wantedEntry, now time.Time) []wantedEpisode {
-	if !d.metadataEpisodesEnabled() || w.kind() == "movie" {
-		return nil
-	}
-	meta := d.wantedMetadataFor(w.Name)
-	if meta.ID == 0 || len(meta.Episodes) == 0 {
-		return nil
-	}
-	out := make([]wantedEpisode, 0, len(meta.Episodes))
-	for _, episode := range meta.Episodes {
-		if episode.Season <= 0 || episode.Number <= 0 || !seasonAllowed(w.Seasons, episode.Season) {
-			continue
-		}
-		if !episode.Aired(now) {
-			continue
-		}
-		out = append(out, wantedEpisode{season: episode.Season, episode: episode.Number})
-	}
-	return out
+	return wantedMetadataEpisodesFrom(d.wantedMetadataFor(w.Name), d.metadataEpisodesEnabled(), w, now)
 }
 
 // wantedMetadataChip is the row chip: it says whether the real list is in use
 // and how many episodes it knows.
 func (d *Daemon) wantedMetadataChip(w wantedEntry) string {
-	if !d.metadataEpisodesEnabled() || w.kind() == "movie" {
-		return ""
-	}
-	meta := d.wantedMetadataFor(w.Name)
-	switch {
-	case meta.ID > 0 && len(meta.Episodes) > 0:
-		return "TVmaze " + strconv.Itoa(len(meta.Episodes))
-	case meta.NoMatch:
-		return "TVmaze: not matched"
-	case meta.Error != "":
-		return "TVmaze: error"
-	default:
-		return "TVmaze: not matched"
-	}
+	return metadataChipFrom(d.wantedMetadataFor(w.Name), d.metadataEpisodesEnabled(), w)
 }

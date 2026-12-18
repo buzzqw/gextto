@@ -116,19 +116,58 @@ func (d *Daemon) wantedUpcoming(from, to time.Time) []wantedUpcomingEpisode {
 	return out
 }
 
+// wantedUpcomingFromView is wantedUpcoming over a page snapshot.
+func wantedUpcomingFromView(view *wantedView, from, to time.Time) []wantedUpcomingEpisode {
+	if !view.metaOn {
+		return nil
+	}
+	var out []wantedUpcomingEpisode
+	for _, w := range view.list {
+		if w.Paused || w.kind() == "movie" {
+			continue
+		}
+		for _, e := range view.meta[strings.TrimSpace(w.Name)].Episodes {
+			if e.Season <= 0 || e.Number <= 0 || !seasonAllowed(w.Seasons, e.Season) {
+				continue
+			}
+			air, ok := episodeAirTime(e)
+			if !ok || air.Before(from) || air.After(to) {
+				continue
+			}
+			out = append(out, wantedUpcomingEpisode{
+				Title: strings.TrimSpace(w.Name), Season: e.Season, Episode: e.Number,
+				Name: e.Name, Air: air, ID: e.ID,
+			})
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if !out[i].Air.Equal(out[j].Air) {
+			return out[i].Air.Before(out[j].Air)
+		}
+		return out[i].Title < out[j].Title
+	})
+	return out
+}
+
 // uiWantedUpcomingHTML is the "Coming episodes" section of the wanted page:
 // the next two weeks, with the link of the calendar feed. Without the real
 // episode list it says how to turn it on.
 func (d *Daemon) uiWantedUpcomingHTML(lang string) string {
+	return d.uiWantedUpcomingHTMLFromView(d.wantedViewSnapshot(), lang)
+}
+
+// uiWantedUpcomingHTMLFromView is uiWantedUpcomingHTML with the titles and the
+// metadata already read by the page snapshot.
+func (d *Daemon) uiWantedUpcomingHTMLFromView(view *wantedView, lang string) string {
 	tr := func(s string) string { return html.EscapeString(uiTr(lang, s)) }
 	var b strings.Builder
 	b.WriteString(`<details class="panel more mt-20 p-14" id="wanted-upcoming" open><summary>` + tr("Coming episodes") + `</summary>`)
-	if !d.metadataEpisodesEnabled() {
+	if !view.metaOn {
 		b.WriteString(`<p class="muted">` + tr("Turn on the real episode list (Settings, Series and movies) to see the coming episodes and to keep releases of episodes not aired yet out.") + `</p></details>`)
 		return b.String()
 	}
-	now := time.Now()
-	coming := d.wantedUpcoming(now.Add(-24*time.Hour), now.Add(wantedUpcomingDays*24*time.Hour))
+	now := view.now
+	coming := wantedUpcomingFromView(view, now.Add(-24*time.Hour), now.Add(wantedUpcomingDays*24*time.Hour))
 	if len(coming) == 0 {
 		b.WriteString(`<p class="muted">` + tr("No episode of the wanted series airs in the next two weeks.") + `</p>`)
 	} else {

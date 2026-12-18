@@ -23,6 +23,11 @@ create, the app on the phone — apply **only to the standalone version** and do
 not change Gextto's interface, where those pages do not exist. Engine fixes, on
 the other hand, apply to both.
 
+## 18 December 2026
+- **Gextto reads release names with less CPU and memory.** The quality and language reader runs on every release name and on every library file: its subtitle-marker, year and episode recognition now costs much less (over the five typical benchmark names, from 95 to 59 µs and from 208 to 114 allocations per name), so feed and indexer search cycles weigh a little less on the machine. **What you have to do:** nothing.
+- **gx-torrent: the Series & movies page opens at once even with many titles and many torrents.** The page read the state and copied the torrent list again for every title, and did it again for the counters and the coming episodes. It now reads state and session once: with 100 titles and 1,000 torrents the data preparation drops from about 208 to 7 ms and temporary memory from 216 MB to 1.4 MB. **What you have to do:** nothing.
+- **gx-torrent: managing series and movies is more immediate.** In the **Episodes** grid of every season there is **Season missing**: one click marks the whole season missing and searches its episodes again, without touching the files already on disk. In the filter bar **Pause all** and **Resume all** pause or resume monitoring of every title at once. The new labels are translated into all six languages. **What you have to do:** nothing.
+
 ## 17 December 2026
 - **Engine: a v2 torrent whose files claim the same content root with different sizes is refused.** Two files of a BitTorrent v2 torrent that carry the same `pieces root` but different sizes cannot both be valid: the engine could serve or adopt one file's data for the other. As the other clients do, such a torrent is now rejected when it is read. It applies to Gextto and to standalone gx-torrent. **What you have to do:** nothing.
 - **Engine: a peer can no longer grow our received fast-piece list without bound.** With the fast extension a peer may grant permission to download a piece without unchoking us; at most 100 grants are now kept per peer, as the other clients do, and repeated grants of the same piece do not count. It applies to Gextto and to standalone gx-torrent. **What you have to do:** nothing.

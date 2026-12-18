@@ -141,7 +141,9 @@ series.
 
 ![Series & movies](screenshots/gx-core/en/wanted.png)
 
-- State filters: all, with missing, downloading, up to date, paused.
+- State filters: all, with missing, downloading, up to date, paused. Next to
+  them **Pause all** and **Resume all** pause or resume monitoring of every
+  title in the list at once.
 - At the top of the page there is a single field, **Find a series or movie**.
   As you type it does two things: it filters the titles you follow in the list
   below, and it shows, under the field, the new titles you could follow. Next to
@@ -157,6 +159,9 @@ series.
   switched off once and the page says so, so you can recreate them as titles or
   re-enable them.
 - **Episodes** opens the per-season grid with the state of every episode.
+  Click an episode to switch it between downloaded and missing; next to each
+  season, **Season missing** marks the whole season missing, so all its episodes
+  are searched again without touching the files already on disk.
 - The new titles are cards, series and movies together, each with its kind: you
   do not have to say first whether you are looking for a series or a movie.
   When both series and movies are found, the **All**, **Movies** and **Series**

@@ -83,6 +83,11 @@ func (d *Daemon) handleUIWanted(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		list[index].Paused = !list[index].Paused
+	case "pause-all", "resume-all":
+		paused := strings.TrimSpace(r.FormValue("op")) == "pause-all"
+		for index := range list {
+			list[index].Paused = paused
+		}
 	default:
 		entry := wantedEntry{
 			Name:          strings.TrimSpace(r.FormValue("name")),
@@ -396,11 +401,11 @@ func keepLegacyQuality(r *http.Request, entry wantedEntry, previous string) want
 
 func (d *Daemon) renderWanted(w http.ResponseWriter, r *http.Request, errKey string) {
 	lang := d.uiLang(r)
-	wanteds := d.wantedList()
+	view := d.wantedViewSnapshot()
+	wanteds := view.list
 	missingCount, downloadingCount, completeCount, pausedCount := 0, 0, 0, 0
-	for _, w := range wanteds {
-		stats := d.wantedStatsFor(w)
-		switch wantedTitleState(w, stats) {
+	for index, w := range wanteds {
+		switch wantedTitleState(w, view.stats[index]) {
 		case "paused":
 			pausedCount++
 		case "downloading":
@@ -432,8 +437,8 @@ func (d *Daemon) renderWanted(w http.ResponseWriter, r *http.Request, errKey str
 		"WANTEDPAUSED":      strconv.Itoa(pausedCount),
 		"PROFILE_OPTIONS":   template.HTML(d.wantedProfileOptions(lang, "")),
 		"KINDDEFAULTS":      wantedKindDefaults(wanteds),
-		"WANTEDROWS":        template.HTML(d.uiWantedRowsHTML(lang)),
-		"WANTEDUPCOMING":    template.HTML(d.uiWantedUpcomingHTML(lang)),
+		"WANTEDROWS":        template.HTML(d.uiWantedRowsHTMLFromView(view, lang)),
+		"WANTEDUPCOMING":    template.HTML(d.uiWantedUpcomingHTMLFromView(view, lang)),
 		"SOURCEWARN":        template.HTML(d.uiWantedSourceWarnHTML(lang)),
 		"ERROR":             errorHTML,
 	})
@@ -1018,16 +1023,22 @@ func (d *Daemon) wantedSessionHash(w wantedEntry) string {
 // uiWantedRowsHTML renders the wanted titles as rows, each with Search,
 // Edit, Pause/Resume and Remove actions, and the missing episodes found so far.
 func (d *Daemon) uiWantedRowsHTML(lang string) string {
+	return d.uiWantedRowsHTMLFromView(d.wantedViewSnapshot(), lang)
+}
+
+// uiWantedRowsHTMLFromView renders the rows from a page snapshot, so the
+// counts, the rows and the upcoming episodes all share one read of the state
+// and one copy of the session list.
+func (d *Daemon) uiWantedRowsHTMLFromView(view *wantedView, lang string) string {
 	tr := func(phrase string) string { return uiTr(lang, phrase) }
-	list := d.wantedList()
+	list := view.list
 	if len(list) == 0 {
 		return `<li class="empty"><svg class="i wanted-empty-icon"><use href="/assets/icons.svg#i-tv"/></svg><h3>` + tr("Nothing wanted yet") + `</h3><p>` + tr("Add a series or a movie: gx-torrent watches the feeds and the indexers for it and downloads what is missing.") + `</p><button type="button" class="primary sm" onclick="document.getElementById('wanted-find').focus()" title="` + tr("Type the title in the field at the top: what is found appears under it, with one button to follow it") + `">` + tr("Find a series or movie") + `</button></li>`
 	}
 	var b strings.Builder
-	now := time.Now()
 	for index, w := range list {
 		idx := strconv.Itoa(index)
-		stats := d.wantedStatsFor(w)
+		stats := view.stats[index]
 		state := wantedTitleState(w, stats)
 		badgeClass, badgeLabel := wantedBadge(lang, state, w.kind())
 		icon, kindLabel := "i-tv", tr("Series")
@@ -1042,12 +1053,9 @@ func (d *Daemon) uiWantedRowsHTML(lang string) string {
 		if w.Paused {
 			pauseText, pauseTitle = tr("Resume monitoring"), tr("Resume monitoring this title")
 		}
-		lastSearch := time.Time{}
-		if _, last := d.wantedProgress(w); !last.IsZero() {
-			lastSearch = last
-		}
-		nextGap := d.wantedNextGap(w.Name, now)
-		hash := d.wantedSessionHash(w)
+		lastSearch := view.lastAt[index]
+		nextGap := view.nextAt[index]
+		hash := view.sessionHash(index)
 		attrs := `data-wanted-edit data-index="` + idx + `"` +
 			` data-name="` + html.EscapeString(w.Name) + `"` +
 			` data-kind="` + w.kind() + `"` +
@@ -1080,7 +1088,7 @@ func (d *Daemon) uiWantedRowsHTML(lang string) string {
 		if profile := strings.TrimSpace(w.Profile); profile != "" {
 			chips.WriteString(uiChip("in", tr("Profile"), profile))
 		}
-		if metaChip := d.wantedMetadataChip(w); metaChip != "" {
+		if metaChip := view.metadataChip(index); metaChip != "" {
 			chips.WriteString(uiChip("in", tr("Episode list"), metaChip))
 		}
 		if strings.TrimSpace(w.Exclude) != "" {
@@ -1103,7 +1111,7 @@ func (d *Daemon) uiWantedRowsHTML(lang string) string {
 		// how many are still downloading and how many were found but not taken.
 		// A season we only partly saw is never claimed complete.
 		var line []string
-		if status := d.uiWantedStatusHTML(w, stats, lang); status != "" {
+		if status := d.uiWantedStatusHTMLWithMedia(w, stats, lang, view.media[index]); status != "" {
 			line = append(line, status)
 		}
 		if !lastSearch.IsZero() {
@@ -1191,9 +1199,19 @@ func wantedBadge(lang, state, kind string) (class, label string) {
 // counts of downloaded, downloading and known-missing episodes, with a chip per
 // season. For a movie it shows the single release and links to its torrent.
 func (d *Daemon) uiWantedStatusHTML(w wantedEntry, stats wantedStats, lang string) string {
+	var media map[wantedEpisode]torrentInfo
+	if w.kind() == "movie" {
+		media = d.wantedSessionMedia(w)
+	}
+	return d.uiWantedStatusHTMLWithMedia(w, stats, lang, media)
+}
+
+// uiWantedStatusHTMLWithMedia is uiWantedStatusHTML with the session media
+// already read by the page snapshot.
+func (d *Daemon) uiWantedStatusHTMLWithMedia(w wantedEntry, stats wantedStats, lang string, media map[wantedEpisode]torrentInfo) string {
 	tr := func(phrase string) string { return uiTr(lang, phrase) }
 	if w.kind() == "movie" {
-		return d.uiWantedMovieStatusHTML(w, stats, lang)
+		return d.uiWantedMovieStatusHTMLWithMedia(w, stats, lang, media)
 	}
 	var parts []string
 	if stats.Downloaded > 0 {
@@ -1254,8 +1272,14 @@ func uiWantedSeasonChip(s wantedSeasonStat) string {
 // uiWantedMovieStatusHTML shows the state of a wanted movie and links to its
 // torrent in the session when there is one.
 func (d *Daemon) uiWantedMovieStatusHTML(w wantedEntry, stats wantedStats, lang string) string {
+	return d.uiWantedMovieStatusHTMLWithMedia(w, stats, lang, d.wantedSessionMedia(w))
+}
+
+// uiWantedMovieStatusHTMLWithMedia is uiWantedMovieStatusHTML with the
+// session media already read by the page snapshot.
+func (d *Daemon) uiWantedMovieStatusHTMLWithMedia(w wantedEntry, stats wantedStats, lang string, mediaByEpisode map[wantedEpisode]torrentInfo) string {
 	tr := func(phrase string) string { return uiTr(lang, phrase) }
-	media, _ := d.wantedSessionMedia(w)[wantedEpisode{season: -1}]
+	media, _ := mediaByEpisode[wantedEpisode{season: -1}]
 	if media.Hash != "" {
 		link := `<a class="eplink" href="/?open=` + media.Hash + `" title="` + tr("Opens the torrent in the session") + `">` + html.EscapeString(media.Name) + `</a>`
 		if mediaDownloaded(media) {
