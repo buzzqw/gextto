@@ -116,7 +116,7 @@ stay narrow and the tables remain readable.
 | 44 | Storing arbitrary data in the DHT (K/V Ed25519) | yes |
 | 45 | Multiple-address Operation for DHT (multi-homed) | no |
 | 46 | Updating Torrents via DHT Mutable Items (`urn:btpk:`) | yes |
-| 51 | DHT Infohash Indexing (`sample_infohashes`) | no |
+| 51 | DHT Infohash Indexing (`sample_infohashes`) | yes |
 
 > **BEP 42** is complete in **both directions**: the node ID is derived from the
 > external IP and the `ip` field is read *and* sent in every response
@@ -134,15 +134,22 @@ stay narrow and the tables remain readable.
 > **BEP 46** is reached through the magnet parameter `xs=urn:btpk:`, resolved by
 > the BEP 44 client on add.
 >
-> **BEP 45** and **BEP 51** are deliberately not implemented. BEP 45
-> (multi-homed DHT) lets a node reachable on several interfaces announce
-> several addresses per family; a home/NAS client with one public address gains
-> nothing from it, and the dual-stack case is already covered by BEP 32
-> (`nodes6`/`want`). BEP 51 (`sample_infohashes`) exposes a node's whole
-> infohash index so that crawlers can enumerate the swarm: it is a service for
-> indexers, and it adds a privacy and load surface (the node publishes **what it
-> is storing**) that a home client neither needs nor wants. Both are marginal
-> for this client, cost > benefit, and stay in
+> **BEP 51** (`sample_infohashes`, `internal/dht/bep51.go`) answers with up to
+> 20 random info hashes, the total stored, a six-hour interval and the closest
+> nodes to the target, as `find_node` does. Only the hashes **other peers
+> announced** to the node (`announce_peer`) are sampled: the swarms the node
+> merely looked up and its own downloads never appear, so a sample does not
+> tell anyone what this client fetches. The subset is built once per interval
+> (sooner only while the store is still growing past it), and a hash the LRU
+> evicts leaves the index with it. The client side, `DHT.SampleInfohashes`,
+> asks one node and returns its sample, total, interval and closest nodes, for
+> an indexer that walks the keyspace.
+>
+> **BEP 45** is deliberately not implemented. It (multi-homed DHT) lets a node
+> reachable on several interfaces announce several addresses per family; a
+> home/NAS client with one public address gains nothing from it, and the
+> dual-stack case is already covered by BEP 32 (`nodes6`/`want`). It is
+> marginal for this client, cost > benefit, and stays in
 > [Remaining items](#remaining-items-and-roadmap).
 
 ## BitTorrent v2 and magnet
@@ -208,11 +215,10 @@ stay narrow and the tables remain readable.
 
 ## Remaining items and roadmap
 
-1. **BEP 34 (DNS Tracker Preferences)**, **BEP 45 (DHT multi-address)** and
-   **BEP 51 (`sample_infohashes`)**: not implemented by choice — SRV trackers are
-   practically unused, multi-homed DHT is marginal for a single-address
-   home/NAS client (dual-stack is already BEP 32), and infohash indexing is a
-   crawler service with a privacy/load cost. Reasons in the notes above.
+1. **BEP 34 (DNS Tracker Preferences)** and **BEP 45 (DHT multi-address)**:
+   not implemented by choice — SRV trackers are practically unused, and
+   multi-homed DHT is marginal for a single-address home/NAS client
+   (dual-stack is already BEP 32). Reasons in the notes above.
 2. **10 Gbps throughput (pipelining)**: the adaptive request queue already
    exists; every change must be **measured before and after** (CPU, RAM,
    throughput), as per the performance rule in `AGENTS.md`.
@@ -275,7 +281,7 @@ A client built on libtorrent inherits the library's support: the column covers
 | 46 | DHT mutable items | yes | yes | – | – | – |
 | 47 | Padding files | yes | yes | – | – | – |
 | 48 | Tracker scrape | yes | yes | yes | – | – |
-| 51 | DHT infohash indexing | no | no | – | – | – |
+| 51 | DHT infohash indexing | yes | yes | – | – | – |
 | 52 | BitTorrent v2 / hybrid | yes | yes (2.x) | no | – | yes |
 | 53 | Magnet: select only | yes | yes | – | – | – |
 | 54 | `lt_donthave` | partial (reception) | yes | – | – | – |

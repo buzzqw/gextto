@@ -71,7 +71,7 @@ func View() *TableView {
 		last := time.Unix(at, 0)
 		out.LastQuery = &last
 	}
-	out.QueriesIn = totalRecvPing.Value() + totalRecvGetPeers.Value() + totalRecvFindNode.Value() + totalRecvAnnouncePeer.Value()
+	out.QueriesIn = totalRecvPing.Value() + totalRecvGetPeers.Value() + totalRecvFindNode.Value() + totalRecvAnnouncePeer.Value() + totalRecvSampleInfohashes.Value()
 	return &out
 }
 

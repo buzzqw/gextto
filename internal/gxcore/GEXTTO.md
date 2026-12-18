@@ -165,6 +165,13 @@ The DHT lives in `internal/dht` (a module of its own). Features:
   **sent** in every response (`addIPField`: ping, find_node, get_peers,
   announce_peer and BEP 44 `get`/`put`), so a peer behind NAT discovers its
   reflected address; the `reflected_sent` counter makes it observable;
+- **BEP 51 infohash indexing** (`bep51.go`): `sample_infohashes` is answered with
+  up to 20 hashes drawn uniformly (reservoir sampling) from those **announced**
+  to the node (`peerStore.announced`, pruned with the LRU eviction), never from
+  our own lookups or downloads; the subset is cached for its six-hour interval
+  and rebuilt early only while the store grows past it. The client side
+  (`DHT.SampleInfohashes`) asks one node and returns sample, total, interval and
+  closest nodes; tests `bep51_test.go` (two real nodes on loopback);
 - **`implied_port` (BEP 5)**: an `announce_peer` with `implied_port: 1` uses the
   **source port** of the packet instead of the `port` field, for peers behind
   NAT that do not know their own external port;

@@ -207,8 +207,12 @@ type DHT struct {
 	// lookup id; bep44Seq hands out ids.
 	bep44Request chan bep44LookupRequest
 	bep44Done    chan uint64
-	bep44s       map[uint64]*bep44Lookup
-	bep44Seq     uint64
+	// BEP 51: outbound sample_infohashes and the subset we serve.
+	sampleRequest chan sampleRequest
+	bep51         *bep51Sample
+	bep51Rand     *bep51Picker
+	bep44s        map[uint64]*bep44Lookup
+	bep44Seq      uint64
 	// confirm tracks which nodes reported each peer (multi-path confirmation
 	// observability, run-loop owned).
 	confirm map[peerConfirmKey]*peerConfirmEntry
@@ -281,6 +285,8 @@ func makeNode(cfg Config) *DHT {
 	node.scrapes = make(map[InfoHash]*scrapeCollector)
 	node.bep44Request = make(chan bep44LookupRequest, 4)
 	node.bep44Done = make(chan uint64, 4)
+	node.sampleRequest = make(chan sampleRequest, 16)
+	node.bep51Rand = newBep51Rand()
 	node.bep44s = make(map[uint64]*bep44Lookup)
 	node.confirm = make(map[peerConfirmKey]*peerConfirmEntry)
 	node.peerPulls = make(map[InfoHash]time.Time)
@@ -566,6 +572,8 @@ func (d *DHT) loop() {
 			d.startBep44(req)
 		case id := <-d.bep44Done:
 			d.finishBep44(id)
+		case req := <-d.sampleRequest:
+			d.sendSampleInfohashes(req)
 		case req := <-d.nodesRequest:
 			d.serveNodesRequests(req)
 
@@ -887,6 +895,8 @@ func (d *DHT) absorbReply(node *remoteNode, addr string, p packetType, r respons
 	case "get", "put":
 		// BEP 44 outbound: a reply to our own get/put.
 		d.handleBep44Reply(node, p, query)
+	case "sample_infohashes":
+		d.processSampleResults(query, r)
 	default:
 		d.DebugLogger.Debugf("DHT: Unknown query type: %v from %v", query.Type, addr)
 	}
@@ -932,6 +942,8 @@ func (d *DHT) handleQueryPacket(p packetType, r responseType) {
 		d.replyGet(p.raddr, p.b)
 	case "put":
 		d.replyPut(p.raddr, p.b)
+	case "sample_infohashes":
+		d.replySampleInfohashes(p.raddr, r)
 	default:
 		d.DebugLogger.Debugf("DHT: non-implemented handler for type %v", r.Q)
 	}
@@ -1120,7 +1132,9 @@ func (d *DHT) replyAnnouncePeer(addr net.UDPAddr, node *remoteNode, r responseTy
 	if node != nil && validPort && d.checkToken(addr, []byte(ih), r.A.Token) {
 		totalAnnounceTokenOK.Add(1)
 		peerAddr := net.TCPAddr{IP: addr.IP, Port: port}
-		d.peerStore.addContact(ih, encodeCompactPeerAddr(peerAddr.String()), r.A.Seed == 1)
+		if d.peerStore.addContact(ih, encodeCompactPeerAddr(peerAddr.String()), r.A.Seed == 1) {
+			d.peerStore.noteAnnounced(ih)
+		}
 		// Allow searching this node immediately, since it's telling us
 		// it has an infohash. Enables faster upgrade of other nodes to
 		// "peer" of an infohash, if the announcement is valid.
@@ -1247,9 +1261,22 @@ func (d *DHT) replyFindNode(addr net.UDPAddr, r responseType) {
 		R:  r0,
 	}
 
-	neighbors := d.routingTable.lookupFiltered(node)
+	v4, v6 := d.closestContacts(node)
+	if v4 != "" {
+		reply.R["nodes"] = v4
+	}
+	if v6 != "" {
+		reply.R["nodes6"] = v6
+	}
+	d.sendMsg(addr, reply)
+}
+
+// closestContacts packs the kNodes closest nodes to target per family, as
+// the compact "nodes"/"nodes6" strings of find_node and sample_infohashes.
+func (d *DHT) closestContacts(target InfoHash) (nodes, nodes6 string) {
+	neighbors := d.routingTable.lookupFiltered(target)
 	if len(neighbors) < kNodes {
-		neighbors = append(neighbors, d.routingTable.lookup(node)...)
+		neighbors = append(neighbors, d.routingTable.lookup(target)...)
 	}
 	v4 := make([]string, 0, kNodes)
 	v6 := make([]string, 0, kNodes)
@@ -1270,14 +1297,8 @@ func (d *DHT) replyFindNode(addr net.UDPAddr, r responseType) {
 			v6 = append(v6, contact)
 		}
 	}
-	d.DebugLogger.Debugf("replyFindNode: Nodes only. Giving %d v4, %d v6", len(v4), len(v6))
-	if len(v4) > 0 {
-		reply.R["nodes"] = strings.Join(v4, "")
-	}
-	if len(v6) > 0 {
-		reply.R["nodes6"] = strings.Join(v6, "")
-	}
-	d.sendMsg(addr, reply)
+	d.DebugLogger.Debugf("closestContacts: giving %d v4, %d v6", len(v4), len(v6))
+	return strings.Join(v4, ""), strings.Join(v6, "")
 }
 
 // replyPing answers a liveness probe with our id.
@@ -1488,30 +1509,33 @@ func randNodeId() ([]byte, error) {
 }
 
 var (
-	totalNodesReached            = expvar.NewInt("totalNodesReached")
-	totalGetPeersDupes           = expvar.NewInt("totalGetPeersDupes")
-	totalFindNodeDupes           = expvar.NewInt("totalFindNodeDupes")
-	totalSelfPromotions          = expvar.NewInt("totalSelfPromotions")
-	totalPacketsFiltered         = expvar.NewInt("totalPacketsFiltered")
-	totalPeers                   = expvar.NewInt("totalPeers")
-	totalSentPing                = expvar.NewInt("totalSentPing")
-	totalSentGetPeers            = expvar.NewInt("totalSentGetPeers")
-	totalSentFindNode            = expvar.NewInt("totalSentFindNode")
-	totalRecvGetPeers            = expvar.NewInt("totalRecvGetPeers")
-	totalRecvGetPeersReply       = expvar.NewInt("totalRecvGetPeersReply")
-	totalRecvPing                = expvar.NewInt("totalRecvPing")
-	totalRecvPingReply           = expvar.NewInt("totalRecvPingReply")
-	totalRecvFindNode            = expvar.NewInt("totalRecvFindNode")
-	totalRecvFindNodeReply       = expvar.NewInt("totalRecvFindNodeReply")
-	totalRecvAnnouncePeer        = expvar.NewInt("totalRecvAnnouncePeer")
-	totalSentAnnouncePeer        = expvar.NewInt("totalSentAnnouncePeer")
-	totalAnnounceTokenOK         = expvar.NewInt("totalAnnounceTokenOK")
-	totalAnnounceNoticeDropped   = expvar.NewInt("totalAnnounceNoticeDropped")
-	totalPeerNoticeDropped       = expvar.NewInt("totalPeerNoticeDropped")
-	totalAnnounceTokenBad        = expvar.NewInt("totalAnnounceTokenBad")
-	totalPacketsFromBlockedHosts = expvar.NewInt("totalPacketsFromBlockedHosts")
-	totalDroppedPackets          = expvar.NewInt("totalDroppedPackets")
-	totalRecv                    = expvar.NewInt("totalRecv")
+	totalNodesReached      = expvar.NewInt("totalNodesReached")
+	totalGetPeersDupes     = expvar.NewInt("totalGetPeersDupes")
+	totalFindNodeDupes     = expvar.NewInt("totalFindNodeDupes")
+	totalSelfPromotions    = expvar.NewInt("totalSelfPromotions")
+	totalPacketsFiltered   = expvar.NewInt("totalPacketsFiltered")
+	totalPeers             = expvar.NewInt("totalPeers")
+	totalSentPing          = expvar.NewInt("totalSentPing")
+	totalSentGetPeers      = expvar.NewInt("totalSentGetPeers")
+	totalSentFindNode      = expvar.NewInt("totalSentFindNode")
+	totalRecvGetPeers      = expvar.NewInt("totalRecvGetPeers")
+	totalRecvGetPeersReply = expvar.NewInt("totalRecvGetPeersReply")
+	totalRecvPing          = expvar.NewInt("totalRecvPing")
+	totalRecvPingReply     = expvar.NewInt("totalRecvPingReply")
+	totalRecvFindNode      = expvar.NewInt("totalRecvFindNode")
+	totalRecvFindNodeReply = expvar.NewInt("totalRecvFindNodeReply")
+	// BEP 51 sample_infohashes queries answered and replies received.
+	totalRecvSampleInfohashes      = expvar.NewInt("totalRecvSampleInfohashes")
+	totalRecvSampleInfohashesReply = expvar.NewInt("totalRecvSampleInfohashesReply")
+	totalRecvAnnouncePeer          = expvar.NewInt("totalRecvAnnouncePeer")
+	totalSentAnnouncePeer          = expvar.NewInt("totalSentAnnouncePeer")
+	totalAnnounceTokenOK           = expvar.NewInt("totalAnnounceTokenOK")
+	totalAnnounceNoticeDropped     = expvar.NewInt("totalAnnounceNoticeDropped")
+	totalPeerNoticeDropped         = expvar.NewInt("totalPeerNoticeDropped")
+	totalAnnounceTokenBad          = expvar.NewInt("totalAnnounceTokenBad")
+	totalPacketsFromBlockedHosts   = expvar.NewInt("totalPacketsFromBlockedHosts")
+	totalDroppedPackets            = expvar.NewInt("totalDroppedPackets")
+	totalRecv                      = expvar.NewInt("totalRecv")
 )
 
 // knownNodes is the routing table size, readable from any goroutine.

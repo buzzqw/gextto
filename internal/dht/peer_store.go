@@ -1,6 +1,8 @@
 package dht
 
 import (
+	"math/rand"
+
 	"github.com/golang/groupcache/lru"
 )
 
@@ -214,12 +216,21 @@ func (p *peerContactsSet) seed(peerContact string) bool {
 
 // newPeerStore sizes the info-hash LRU and the per-hash contact cap.
 func newPeerStore(maxInfoHashes, maxInfoHashPeers int) *peerStore {
-	return &peerStore{
+	h := &peerStore{
 		infoHashPeers:        lru.New(maxInfoHashes),
 		localActiveDownloads: make(map[InfoHash]int),
+		announced:            make(map[InfoHash]struct{}),
 		maxInfoHashes:        maxInfoHashes,
 		maxInfoHashPeers:     maxInfoHashPeers,
 	}
+	// An evicted swarm leaves the BEP 51 index with it: a sample never
+	// names a hash the store no longer holds.
+	h.infoHashPeers.OnEvicted = func(key lru.Key, _ interface{}) {
+		if ih, ok := key.(string); ok {
+			delete(h.announced, InfoHash(ih))
+		}
+	}
+	return h
 }
 
 // peerStore caches swarm contacts per info hash (LRU) plus our own active
@@ -227,8 +238,11 @@ func newPeerStore(maxInfoHashes, maxInfoHashPeers int) *peerStore {
 type peerStore struct {
 	infoHashPeers        *lru.Cache
 	localActiveDownloads map[InfoHash]int
-	maxInfoHashes        int
-	maxInfoHashPeers     int
+	// announced are the stored hashes other peers announced to us
+	// (announce_peer): the only ones a BEP 51 sample may name.
+	announced        map[InfoHash]struct{}
+	maxInfoHashes    int
+	maxInfoHashPeers int
 }
 
 // get returns the contact set for ih, or nil.
@@ -364,4 +378,45 @@ func (h *peerStore) hasLocalDownload(ih InfoHash) (port int) {
 // removeLocalDownload forgets our download of ih.
 func (h *peerStore) removeLocalDownload(ih InfoHash) {
 	delete(h.localActiveDownloads, ih)
+}
+
+// noteAnnounced records that a peer announced ih to us (BEP 51 index).
+func (h *peerStore) noteAnnounced(ih InfoHash) {
+	if h.get(ih) != nil {
+		h.announced[ih] = struct{}{}
+	}
+}
+
+// announcedCount is the number of announced hashes a sample may name: our
+// own downloads are left out.
+func (h *peerStore) announcedCount() int {
+	n := len(h.announced)
+	for ih := range h.localActiveDownloads {
+		if _, ok := h.announced[ih]; ok {
+			n--
+		}
+	}
+	return n
+}
+
+// sampleAnnounced picks up to max announced hashes uniformly at random
+// (reservoir sampling) and returns them with the total they were drawn
+// from. Our own downloads are never sampled.
+func (h *peerStore) sampleAnnounced(max int, rnd *rand.Rand) ([]InfoHash, int) {
+	picked := make([]InfoHash, 0, max)
+	seen := 0
+	for ih := range h.announced {
+		if _, local := h.localActiveDownloads[ih]; local {
+			continue
+		}
+		seen++
+		if len(picked) < max {
+			picked = append(picked, ih)
+			continue
+		}
+		if j := rnd.Intn(seen); j < max {
+			picked[j] = ih
+		}
+	}
+	return picked, seen
 }

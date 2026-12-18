@@ -1810,6 +1810,12 @@ RPC server is disabled.
     reply carries up to eight contacts, and consecutive replies continue
     where the previous one stopped. In the UI: **DHT swarm** button in the General
     tab (`GET /ui/dhtscrape`), besides `GET /api/v1/torrents/{hash}/dhtscrape`.
+  - **BEP 51** (DHT infohash indexing): the node answers `sample_infohashes`
+    with up to 20 random info hashes, how many it stores and the six-hour
+    interval of the subset, plus the closest nodes as in `find_node`, so the
+    indexers that walk the DHT can include it. Only the hashes **other peers
+    announced** to the node are sampled: what gx-torrent downloads or merely
+    looks up never appears in an answer.
     A **private torrent** of the session is refused by that button: a scrape puts
     its info hash on the DHT, which is exactly what BEP 27 forbids.
   - **BEP 43** (read-only): a node can not respond to queries and ask not

@@ -127,6 +127,8 @@ type queryType struct {
 	scrape bool
 	// bep44 links the query to an outbound BEP 44 lookup (0 = none).
 	bep44 uint64
+	// sample is the caller waiting for a BEP 51 sample_infohashes reply.
+	sample chan SampleResult
 }
 
 const (
@@ -248,10 +250,14 @@ func (r *remoteNode) wasContactedRecently(ih InfoHash) bool {
 type getPeersResponse struct {
 	// TODO: values can be a string on some clients (e.g. original bittorrent).
 	Values []string `bencode:"values"`
-	Id     string   `bencode:"id"`
-	Nodes  string   `bencode:"nodes"`
-	Nodes6 string   `bencode:"nodes6"`
-	Token  string   `bencode:"token"`
+	// Samples/Num/Interval are the BEP 51 sample_infohashes reply fields.
+	Samples  string `bencode:"samples"`
+	Num      int    `bencode:"num"`
+	Interval int    `bencode:"interval"`
+	Id       string `bencode:"id"`
+	Nodes    string `bencode:"nodes"`
+	Nodes6   string `bencode:"nodes6"`
+	Token    string `bencode:"token"`
 	// IP is our external address as the responder sees it (BEP 42).
 	IP string `bencode:"ip"`
 	// BFpe/BFsd are the 256-byte BEP 33 scrape filters.
