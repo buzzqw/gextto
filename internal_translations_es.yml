@@ -7038,3 +7038,4 @@ spa:
   "Ultimi %d giorni": "Últimos %d días"
   "Nessun trasferimento negli ultimi %d giorni.": "Ninguna transferencia en los últimos %d días."
   "Grafico del traffico totale di download e upload, ultimi %d giorni": "Gráfico del tráfico total de descarga y subida, últimos %d días"
+  "Valore fuori intervallo: impostato a %d minuti (da 5 a 43200).": "Valor fuera de rango: ajustado a %d minutos (de 5 a 43200)."

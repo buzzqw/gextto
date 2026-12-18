@@ -2478,6 +2478,84 @@
   }
   initClock();
 
+  // The traffic chart interval is remembered per browser and in the URL, so
+  // a reload or a shared dashboard link keeps the chosen minutes.
+  function initTrafficPeriod() {
+    var el = document.getElementById("v2-live-traffic");
+    if (!el) return;
+    function validPeriod(value) {
+      var text = String(value || "").trim();
+      if (text === "30m" || text === "24h" || text === "7d" || text === "30d") return true;
+      if (!/^\d+$/.test(text)) return false;
+      var number = Number(text);
+      return number >= 5 && number <= 43200;
+    }
+    function remember(period, updateURL) {
+      if (!validPeriod(period)) return;
+      storageSet("gextto_traffic_period", period);
+      if (!updateURL) return;
+      try {
+        var url = new URL(window.location.href);
+        if (url.searchParams.get("traffic") !== period) {
+          url.searchParams.set("traffic", period);
+          window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+        }
+      } catch (error) { /* the stored value still lasts */ }
+    }
+    var last = el.getAttribute("data-period") || "";
+    var params = new URLSearchParams(window.location.search);
+    var inURL = params.get("traffic");
+    if (inURL && validPeriod(inURL)) {
+      remember(inURL, false);
+    } else {
+      var saved = storageGet("gextto_traffic_period");
+      if (validPeriod(saved) && saved !== last) {
+        var url = "/dashboard/traffic?period=" + encodeURIComponent(saved);
+        if (window.htmx && window.htmx.ajax) {
+          window.htmx.ajax("GET", url, { target: "#v2-live-traffic", swap: "outerHTML" });
+        } else {
+          fetch(url, { credentials: "same-origin" }).then(function (response) {
+            return response.ok ? response.text() : Promise.reject();
+          }).then(function (html) {
+            var fresh = document.getElementById("v2-live-traffic");
+            if (!fresh) return;
+            fresh.outerHTML = html;
+            if (window.htmx) window.htmx.process(document.getElementById("v2-live-traffic"));
+            sync();
+          }).catch(function () {});
+        }
+      }
+    }
+    function sync() {
+      var node = document.getElementById("v2-live-traffic");
+      if (!node) return;
+      var period = node.getAttribute("data-period") || "";
+      if (!validPeriod(period)) return;
+      if (last && period !== last) remember(period, true);
+      last = period;
+    }
+    // The clamped-value notice lives outside #v2-live-traffic once shown, so
+    // the live SSE refresh does not wipe it right away; a valid request clears it.
+    function syncClampNotice() {
+      var node = document.getElementById("v2-live-traffic");
+      var box = document.getElementById("v2-traffic-clamped");
+      if (!node || !box) return;
+      var notice = node.querySelector(".traffic-period-clamped");
+      if (notice) {
+        box.textContent = notice.textContent;
+        box.hidden = false;
+        notice.remove();
+      } else {
+        box.textContent = "";
+        box.hidden = true;
+      }
+    }
+    document.addEventListener("htmx:afterSwap", sync);
+    document.addEventListener("htmx:afterSettle", sync);
+    document.addEventListener("htmx:afterSwap", syncClampNotice);
+    syncClampNotice();
+  }
+
   function initLiveMetrics() {
     if (!window.EventSource) return;
     var stream = null;
@@ -2696,5 +2774,5 @@
   }
   document.addEventListener("htmx:afterSwap", function (event) { initEd2kFilters(event.target); });
 
-  document.addEventListener("DOMContentLoaded", function () { ensureTooltips(document); scanModal(); pinLogTail(); updateTorrentSelection(); updateLogsFollowButton(); initToastRegion(); updateProblemsChip(); updateDownloadsBadge(); collapseOnPhone(); openAddFormWithLink(); openAddFormFromAnchor(); initPullToRefresh(); initLiveMetrics(); syncScheduleRows(document); initEd2kFilters(document); });
+  document.addEventListener("DOMContentLoaded", function () { ensureTooltips(document); scanModal(); pinLogTail(); updateTorrentSelection(); updateLogsFollowButton(); initToastRegion(); updateProblemsChip(); updateDownloadsBadge(); collapseOnPhone(); openAddFormWithLink(); openAddFormFromAnchor(); initPullToRefresh(); initTrafficPeriod(); initLiveMetrics(); syncScheduleRows(document); initEd2kFilters(document); });
 })();

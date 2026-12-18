@@ -1,7 +1,6 @@
 package gextto
 
 import (
-	"context"
 	"net/http"
 	"runtime"
 	"sort"
@@ -446,9 +445,7 @@ func v2DashNowFrom(s *AppState) v2DashNowView {
 	}
 	posters := map[string]string{}
 	if len(names) > 0 && cfg != nil {
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-		posters = v2SeriesPosters(ctx, cfg, names)
-		cancel()
+		posters = v2SeriesPostersCached(cfg, names)
 	}
 	for _, c := range candidates {
 		item := c.item

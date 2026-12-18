@@ -297,6 +297,73 @@ func v2MoviePosters(ctx context.Context, cfg *Config, items []map[string]any) ma
 	return out
 }
 
+// v2PosterWarming tracks the series with a background poster lookup running,
+// so a polling page does not start a new one at every refresh.
+var (
+	v2PosterWarmMu  sync.Mutex
+	v2PosterWarming = map[string]bool{}
+)
+
+// v2SeriesPostersCached returns only the posters already in the cache and
+// starts the missing lookups in the background: a page that refreshes every
+// few seconds (the Dashboard's "In scarico ora") must not wait on TMDB. The
+// next refresh finds the poster cached.
+func v2SeriesPostersCached(cfg *Config, names []string) map[string]string {
+	out := make(map[string]string, len(names))
+	if len(names) == 0 || !metadataConfigured(cfg) {
+		return out
+	}
+	if len(names) > v2PosterMax {
+		names = names[:v2PosterMax]
+	}
+	missing := make([]string, 0, len(names))
+	for _, name := range names {
+		lower := strings.ToLower(name)
+		if cached, ok := CacheGet("series_poster:"+lower, v2PosterCacheTTL); ok {
+			if url := v2AnyString(cached["url"]); url != "" {
+				out[lower] = url
+			}
+			continue
+		}
+		missing = append(missing, name)
+	}
+	if len(missing) > 0 {
+		v2WarmSeriesPosters(cfg, missing)
+	}
+	return out
+}
+
+// v2WarmSeriesPosters resolves missing posters in the background, one lookup
+// per series at a time across concurrent page refreshes.
+func v2WarmSeriesPosters(cfg *Config, names []string) {
+	v2PosterWarmMu.Lock()
+	todo := make([]string, 0, len(names))
+	for _, name := range names {
+		lower := strings.ToLower(name)
+		if v2PosterWarming[lower] {
+			continue
+		}
+		v2PosterWarming[lower] = true
+		todo = append(todo, name)
+	}
+	v2PosterWarmMu.Unlock()
+	if len(todo) == 0 {
+		return
+	}
+	go func() {
+		defer func() {
+			v2PosterWarmMu.Lock()
+			for _, name := range todo {
+				delete(v2PosterWarming, strings.ToLower(name))
+			}
+			v2PosterWarmMu.Unlock()
+		}()
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		_ = v2SeriesPosters(ctx, cfg, todo)
+	}()
+}
+
 // v2SeriesPosters resolves the posters of a list of series, from the shared
 // cache when possible. A cold cache costs one metadata lookup per series, run
 // few at a time (the lookups are network calls), and what is learned — including

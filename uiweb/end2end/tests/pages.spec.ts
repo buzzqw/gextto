@@ -816,6 +816,11 @@ test("l'intervallo del grafico del traffico si imposta dallo spinner in minuti",
   await expect(page.locator("#v2-live-traffic")).toHaveAttribute("data-period", "120");
   await expect(page.locator("#v2-live-traffic input[name=period]")).toHaveValue("120");
   await expect(page.locator("#v2-live-traffic .traffic-period-label")).toHaveText("Ultime 2 ore");
+  // The chosen interval survives a reload (URL and local storage).
+  await expect(page).toHaveURL(/traffic=120/);
+  await page.reload();
+  await expect(page.locator("#v2-live-traffic")).toHaveAttribute("data-period", "120");
+  await expect(page.locator("#v2-live-traffic input[name=period]")).toHaveValue("120");
   // A standard interval keeps its key; 7 days is 10080 minutes.
   await page.locator("#v2-live-traffic input[name=period]").fill("10080");
   await page.locator("#v2-live-traffic input[name=period]").blur();
@@ -827,4 +832,11 @@ test("l'intervallo del grafico del traffico si imposta dallo spinner in minuti",
   await page.locator("#v2-live-traffic input[name=period]").blur();
   await expect(page.locator("#v2-live-traffic")).toHaveAttribute("data-period", "20");
   await expect(page.locator("#v2-live-traffic")).toHaveAttribute("data-live", "1");
+  // An out-of-range value is clamped and the page says so.
+  await page.locator("#v2-live-traffic input[name=period]").fill("1");
+  await page.locator("#v2-live-traffic input[name=period]").blur();
+  await expect(page.locator("#v2-live-traffic")).toHaveAttribute("data-period", "5");
+  await expect(page.locator("#v2-live-traffic input[name=period]")).toHaveValue("5");
+  await expect(page.locator("#v2-traffic-clamped")).toBeVisible();
+  await expect(page.locator("#v2-traffic-clamped")).toHaveText("Valore fuori intervallo: impostato a 5 minuti (da 5 a 43200).");
 });

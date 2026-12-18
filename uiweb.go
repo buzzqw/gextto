@@ -64,9 +64,11 @@ type uiDashboardData struct {
 	Active bool
 	DryRun bool
 	// The outcome of the last search cycle, for "Ricerca automatica".
-	CycleStarted int
-	CycleGaps    int
-	CycleErrors  int
+	CycleStarted  int
+	CycleGaps     int
+	CycleErrors   int
+	CycleAt       string
+	CycleDuration string
 	// Missing is the number of episodes the library still owes: the count
 	// behind the "Episodi mancanti" link, so it is not a separate query in the
 	// browser.
@@ -440,6 +442,16 @@ func uiDashboardDataFrom(s *AppState) uiDashboardData {
 	data.CycleStarted = cycle.DownloadsStarted
 	data.CycleGaps = cycle.GapsFilled
 	data.CycleErrors = cycle.Errors
+	if cycle.LastStartedAt != nil && !cycle.LastStartedAt.IsZero() {
+		data.CycleAt = cycle.LastStartedAt.Local().Format("02/01 15:04")
+	} else if s.db != nil {
+		if at, ok := s.db.LastCycleAt(); ok {
+			data.CycleAt = at.Local().Format("02/01 15:04")
+		}
+	}
+	if cycle.DurationSeconds > 0 {
+		data.CycleDuration = logging.HumanDuration(int64(cycle.DurationSeconds))
+	}
 
 	// The missing count is the same list the Missing tab shows: one query, and
 	// the link gets a number instead of a bare label.

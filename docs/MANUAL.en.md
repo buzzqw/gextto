@@ -2094,8 +2094,10 @@ This is the page to look at every day. From the top:
     Gextto remembers so it does not take them again;
 - **Downloading now** — the four downloads most worth a look (the ones
   receiving data first, fastest on top), with the series poster when Gextto
-  knows it, the episode, the bar, the speed and the time left. A stalled
-  download has an orange bar. **Open Downloads** leads to the full list;
+  knows it, the episode, the bar, the speed and the time left. A poster not in
+  memory yet loads in the background and appears at the next refresh without
+  making the card wait. A stalled download has an orange bar. **Open Downloads**
+  leads to the full list;
 - **Traffic** — the chart of the chosen period (download and upload as smooth
   curves with a shaded area below, with the peak and the limit in force; with
   eD2k, aMule as dashed lines; direct HTTP downloads, such as comics, enter the
@@ -2113,7 +2115,10 @@ This is the page to look at every day. From the top:
   Each point averages about twenty seconds, so a burst of an instant does not
   turn into a spike. Gextto keeps this history in the data
   folder (`traffic_history.json`, at most 30 days, a few hundred KB), so it
-  survives a restart;
+  survives a restart. The chosen interval is remembered in the browser and in
+  the address, so reloading or sharing the link keeps the same period; a value
+  outside the range is set to the nearest bound (5 or 43200 minutes) and the
+  field says so;
 - **Health** — one line per area, with a green or orange mark: active RSS feeds
   and releases taken today, **indexers** (one dot per indexer, orange when
   Gextto has paused it after errors), failing **integrations**, the **title
@@ -2126,12 +2131,13 @@ This is the page to look at every day. From the top:
   the library, warnings and errors. A warning stays while the download is in
   the session and disappears by itself when it leaves with nothing pending;
   **Clean** marks them as read. When all is well it says «Nothing to check»;
-- **Automatic search** — the outcome of the last cycle, the next run, the
-  interval, the **missing episodes** (the number opens the list) and the
-  buttons to start a cycle (everything, or only Series, Movies, Comics), with
-  **Backup** and **Configuration**;
+- **Automatic search** — the outcome of the last cycle with its date, time and
+  duration, the next run, the interval, the **missing episodes** (the number
+  opens the list) and the buttons to start a cycle (everything, or only Series,
+  Movies, Comics), with **Backup** and **Configuration**;
 - **Search**, **Latest downloads** and **Latest found in the sources**, closed:
-  a click opens them;
+  a click opens them. In the search form the **eD2k** checkbox appears only
+  while the eD2k integration is on (the same in Downloads and Explore);
 - **Background operations** — renames, scans, MediaInfo, integrity check,
   searches for missing episodes: with the percentage and **Cancel**.
 

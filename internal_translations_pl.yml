@@ -7032,3 +7032,4 @@ pol:
   "Ultimi %d giorni": "Ostatnie %d dni"
   "Nessun trasferimento negli ultimi %d giorni.": "Brak transferów w ciągu ostatnich %d dni."
   "Grafico del traffico totale di download e upload, ultimi %d giorni": "Wykres całkowitego ruchu pobierania i wysyłania, ostatnie %d dni"
+  "Valore fuori intervallo: impostato a %d minuti (da 5 a 43200).": "Wartość poza zakresem: ustawiono na %d minut (od 5 do 43200)."

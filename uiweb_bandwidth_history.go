@@ -252,6 +252,7 @@ type v2TrafficView struct {
 	MaxMinutes    int
 	PeriodArg     int
 	PeriodLabel   string
+	PeriodClamped bool
 	IdleText      string
 	ChartLabel    string
 	// YTicks are the speed labels on the left of the chart (top to bottom)
@@ -409,6 +410,13 @@ func trafficPeriodFromMinutes(minutes int) trafficPeriod {
 	return period
 }
 
+// trafficPeriodClamped reports whether key was a number of minutes outside
+// the accepted range and is being shown at the nearest bound instead.
+func trafficPeriodClamped(key string) bool {
+	minutes, err := strconv.Atoi(strings.TrimSpace(key))
+	return err == nil && (minutes < trafficMinMinutes || minutes > trafficMaxMinutes)
+}
+
 // trafficPeriodFor returns the period named by key: a standard key, a number
 // of minutes, or the default half hour when the key is unknown or empty.
 func trafficPeriodFor(key string) trafficPeriod {
@@ -446,6 +454,7 @@ func v2TrafficViewFor(s *AppState, key string) v2TrafficView {
 		MaxMinutes:    trafficMaxMinutes,
 		PeriodArg:     period.Arg,
 		PeriodLabel:   period.Label,
+		PeriodClamped: trafficPeriodClamped(key),
 		IdleText:      period.Idle,
 		ChartLabel:    period.Chart,
 		Live:          period.Group == 0,

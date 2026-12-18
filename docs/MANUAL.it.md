@@ -2123,9 +2123,10 @@ le chiavi in [Chiavi di accesso](api-keys.it.md).
     Gextto per non riprenderle;
 - **In scarico ora** — i quattro download più utili da guardare (prima quelli
   che ricevono dati, i più veloci in testa), con la locandina della serie quando
-  Gextto la conosce, l'episodio, la barra, la velocità e il tempo che manca. Un
-  download fermo ha la barra arancione. **Apri Scarico** porta alla lista
-  completa;
+  Gextto la conosce, l'episodio, la barra, la velocità e il tempo che manca. La
+  locandina, se non è ancora in memoria, si carica in sottofondo e compare al
+  passaggio successivo senza far aspettare la scheda. Un download fermo ha la
+  barra arancione. **Apri Scarico** porta alla lista completa;
 - **Traffico** — il grafico del periodo scelto (download e upload come curve
   morbide con l'area sfumata sotto, con il picco e il limite in vigore; con
   eD2k, aMule a linee tratteggiate; i download diretti via HTTP, come i fumetti,
@@ -2143,7 +2144,10 @@ le chiavi in [Chiavi di accesso](api-keys.it.md).
   dell'intervallo scelto. Ogni punto è la media di una ventina di secondi, così un picco di un
   istante non diventa una punta. Gextto conserva la cronologia nella cartella
   dati (`traffic_history.json`, al massimo 30 giorni, poche centinaia di KB),
-  quindi resta anche dopo un riavvio;
+  quindi resta anche dopo un riavvio. L'intervallo scelto resta memorizzato nel
+  browser e nell'indirizzo, quindi ricaricando o condividendo il link si ritrova
+  lo stesso periodo; un valore fuori intervallo viene corretto al limite più
+  vicino (5 o 43200 minuti) e il campo lo dice;
 - **Salute** — una riga per area, con un segno verde o arancione: feed RSS
   attivi e release prese oggi, **indexer** (un punto per indexer, arancione se
   Gextto l'ha messo in pausa dopo degli errori), **integrazioni** in errore,
@@ -2158,12 +2162,13 @@ le chiavi in [Chiavi di accesso](api-keys.it.md).
   download è in sessione e sparisce da solo quando esce senza nulla in sospeso;
   **Pulisci** li segna come letti. Se è tutto a posto dice «Niente da
   controllare»;
-- **Ricerca automatica** — l'esito dell'ultimo ciclo, la prossima esecuzione,
-  l'intervallo, gli **episodi mancanti** (il numero apre l'elenco) e i pulsanti
-  per avviare un ciclo (tutto, o solo Serie, Film, Fumetti), con **Backup** e
-  **Configurazione**;
+- **Ricerca automatica** — l'esito dell'ultimo ciclo con data, ora e durata, la
+  prossima esecuzione, l'intervallo, gli **episodi mancanti** (il numero apre
+  l'elenco) e i pulsanti per avviare un ciclo (tutto, o solo Serie, Film,
+  Fumetti), con **Backup** e **Configurazione**;
 - **Cerca**, **Ultimi download** e **Ultimi trovati nelle sorgenti**, chiusi: si
-  aprono con un clic;
+  aprono con un clic. Nella ricerca la casella **eD2k** compare solo quando
+  l'integrazione eD2k è attiva (lo stesso vale in Scarico e in Esplora);
 - **Operazioni in background** — rinomine, scansioni, MediaInfo, controllo
   integrità, ricerche dei mancanti: con la percentuale e **Annulla**.
 

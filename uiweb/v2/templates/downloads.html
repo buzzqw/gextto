@@ -13,7 +13,7 @@
     <div class="panel-body">
       <form class="search-row" method="post" action="/search" hx-post="/search" hx-target="#v2-downloads-search-results" hx-swap="innerHTML">
         <input type="search" name="q" value="{{.Search.Query}}" aria-label="{{tr "Cerca una release"}}" placeholder="{{tr "Cerca una release…"}}" />
-        <label class="chk"><input type="checkbox" name="kad" value="1" {{trTitle "Cerca anche su eD2k (Kad, server o entrambi, secondo Configurazione → eD2k e Kad), se l'integrazione è attiva"}}>{{tr "eD2k"}}</label>
+        {{if .Search.KadEnabled}}<label class="chk"><input type="checkbox" name="kad" value="1" {{trTitle "Cerca anche su eD2k (Kad, server o entrambi, secondo Configurazione → eD2k e Kad), se l'integrazione è attiva"}}>{{tr "eD2k"}}</label>{{end}}
         <input type="hidden" name="view" value="downloads" />
         <button class="btn primary" type="submit">{{tr "Cerca"}}</button>
       </form>

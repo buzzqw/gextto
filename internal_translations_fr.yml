@@ -7084,3 +7084,4 @@ fra:
   "Ultimi %d giorni": "Derniers %d jours"
   "Nessun trasferimento negli ultimi %d giorni.": "Aucun transfert au cours des %d derniers jours."
   "Grafico del traffico totale di download e upload, ultimi %d giorni": "Graphique du trafic total de téléchargement et d'envoi, %d derniers jours"
+  "Valore fuori intervallo: impostato a %d minuti (da 5 a 43200).": "Valeur hors plage : réglée sur %d minutes (de 5 à 43200)."

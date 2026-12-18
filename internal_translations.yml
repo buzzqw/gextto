@@ -6429,3 +6429,4 @@ eng:
   "Ultimi %d giorni": "Last %d days"
   "Nessun trasferimento negli ultimi %d giorni.": "No transfers in the last %d days."
   "Grafico del traffico totale di download e upload, ultimi %d giorni": "Chart of the total download and upload traffic, last %d days"
+  "Valore fuori intervallo: impostato a %d minuti (da 5 a 43200).": "Value out of range: set to %d minutes (from 5 to 43200)."

@@ -14,7 +14,7 @@
   <div class="dash-row">
     <section class="panel dashboard-traffic-panel" aria-labelledby="v2-dash-traffic-title">
       <div class="panel-head"><h2 id="v2-dash-traffic-title">{{tr "Traffico"}}</h2><span class="dash-head-note" {{trTitle "Dati scaricati e inviati negli ultimi 30 giorni"}}><span>{{tr "Banda 30 giorni"}}</span> <strong>{{bytes .Consumption.Last30}}</strong></span></div>
-      <div class="panel-body">{{template "v2_live_traffic" .Traffic}}</div>
+      <div class="panel-body"><div id="v2-traffic-clamped" class="traffic-period-clamped" role="status" hidden></div>{{template "v2_live_traffic" .Traffic}}</div>
     </section>
     <section class="panel dash-health-panel" aria-labelledby="v2-dash-health-title">
       <div class="panel-head"><h2 id="v2-dash-health-title">{{tr "Salute"}}</h2><a class="btn sm dash-head-link" href="/?view=health">{{tr "Apri Salute"}}</a></div>
@@ -33,7 +33,7 @@
       <div class="panel-head"><h2 id="v2-dash-cycle-title">{{tr "Ricerca automatica"}}</h2><small class="muted">{{tr "Serie TV, film e fumetti · riempimento gap"}}</small></div>
       <div class="panel-body">
         <div class="dash-kv">
-          <div class="row"><span>{{tr "Ultimo ciclo"}}</span><strong>{{tr .CycleStarted}} <span>{{tr "avviati"}}</span> · {{.CycleErrors}} <span>{{tr "errori"}}</span> · {{.CycleGaps}} <span>{{tr "gap"}}</span></strong></div>
+          <div class="row"><span>{{tr "Ultimo ciclo"}}</span><strong>{{if .CycleAt}}{{.CycleAt}}{{if .CycleDuration}} · {{.CycleDuration}}{{end}} · {{end}}{{tr .CycleStarted}} <span>{{tr "avviati"}}</span> · {{.CycleErrors}} <span>{{tr "errori"}}</span> · {{.CycleGaps}} <span>{{tr "gap"}}</span></strong></div>
           <div class="row"><span>{{tr "Prossima esecuzione"}}</span><strong>{{if .NextCycle}}{{tr .NextCycle}}{{else}}{{tr "non programmata"}}{{end}}</strong></div>
           <div class="row"><span>{{tr "Intervallo"}}</span><strong>{{if .CycleInterval}}{{tr .CycleInterval}}{{else}}—{{end}}</strong></div>
           <div class="row"><span>{{tr "Episodi mancanti"}}</span><strong><a href="/?view=gaps" {{trTitle "Apri l'elenco degli episodi che la libreria ancora non ha"}}>{{.Missing}}</a></strong></div>
@@ -57,7 +57,7 @@
     <div class="panel-body">
       <form class="search-row" data-v2-dashboard-search>
         <input type="search" name="q" aria-label="{{tr "Cerca in archivio, indexer e motori web"}}" placeholder="{{tr "Cerca in archivio, indexer e motori web…"}}" />
-        <label class="chk"><input type="checkbox" name="kad" value="1" data-v2-dashboard-search-kad {{trTitle "Cerca anche su eD2k (Kad, server o entrambi, secondo Configurazione → eD2k e Kad), se l'integrazione è attiva"}}>{{tr "eD2k"}}</label>
+        {{if .Search.KadEnabled}}<label class="chk"><input type="checkbox" name="kad" value="1" data-v2-dashboard-search-kad {{trTitle "Cerca anche su eD2k (Kad, server o entrambi, secondo Configurazione → eD2k e Kad), se l'integrazione è attiva"}}>{{tr "eD2k"}}</label>{{end}}
         <button class="btn primary" type="submit">{{tr "Cerca"}}</button>
       </form>
       <div class="toolbar dashboard-search-results-toolbar">
@@ -213,6 +213,7 @@
   <form class="traffic-periods" method="get" action="/dashboard/traffic" hx-get="/dashboard/traffic" hx-target="#v2-live-traffic" hx-swap="outerHTML">
     <label>{{tr "Intervallo"}} <input type="number" name="period" min="{{.MinMinutes}}" max="{{.MaxMinutes}}" step="1" value="{{.PeriodMinutes}}" inputmode="numeric" hx-get="/dashboard/traffic" hx-trigger="change" hx-target="#v2-live-traffic" hx-swap="outerHTML" hx-include="this" {{trTitle "Mostra il traffico degli ultimi minuti indicati, da 5 a 43200 (30 giorni). Con un limite di banda attivo il grafico arriva a quella velocità, altrimenti al 20% in più del massimo del periodo."}}> {{tr "minuti"}}</label>
     <span class="muted traffic-period-label">{{if .PeriodArg}}{{tr .PeriodLabel .PeriodArg}}{{else}}{{tr .PeriodLabel}}{{end}}</span>
+    {{if .PeriodClamped}}<span class="traffic-period-clamped" role="status">{{tr "Valore fuori intervallo: impostato a %d minuti (da 5 a 43200)." .PeriodMinutes}}</span>{{end}}
   </form>
   <div class="traffic-legend">
     <span class="traffic-stat down" {{ed2kTitle "Velocità di download totale: torrent, aMule e download HTTP"}}><span aria-hidden="true">↓</span> {{tr .CurrentDown}}</span>

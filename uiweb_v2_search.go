@@ -67,6 +67,10 @@ type v2SearchView struct {
 	Notice   string
 	Redirect string
 	Links    string
+	// KadEnabled drives the eD2k/Kad checkbox: when the integration is off
+	// the checkbox is not offered, instead of looking like an option that
+	// does nothing.
+	KadEnabled bool
 }
 
 var ed2kLinkPattern = regexp.MustCompile(`(?i)ed2k://\|file\|[^|\r\n]*\|\d+\|[0-9a-f]{32}\|/`)
@@ -117,7 +121,7 @@ func V2Search(w http.ResponseWriter, r *http.Request, s *AppState) {
 }
 
 func v2SearchViewFrom(s *AppState, query, redirect string, kad bool) v2SearchView {
-	view := v2SearchView{Query: query, Redirect: redirect}
+	view := v2SearchView{Query: query, Redirect: redirect, KadEnabled: ed2kEnabled(latestConfig(s))}
 	if query != "" {
 		view.Searched = true
 		body, _ := json.Marshal(map[string]any{"query": query, "kad": kad})
@@ -178,7 +182,7 @@ func V2SearchLink(w http.ResponseWriter, r *http.Request, s *AppState) {
 	if r.FormValue("view") == "downloads" {
 		redirect = "/?view=downloads"
 	}
-	view := v2SearchView{Redirect: redirect, Searched: true}
+	view := v2SearchView{Redirect: redirect, Searched: true, KadEnabled: ed2kEnabled(latestConfig(s))}
 	links := extractEd2kLinks(raw)
 	if len(links) == 0 {
 		view.Error = "Nessun link eD2k valido trovato nel testo incollato."

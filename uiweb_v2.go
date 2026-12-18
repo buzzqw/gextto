@@ -725,7 +725,7 @@ func v2DashboardViewFrom(s *AppState, r *http.Request) v2DashboardView {
 		Health:          v2DashHealthFrom(s),
 		Week:            v2DashWeekFrom(calendar, time.Now()),
 		Jobs:            &jobs,
-		Search:          v2SearchView{Redirect: "/?view=dashboard"},
+		Search:          v2SearchView{Redirect: "/?view=dashboard", KadEnabled: ed2kEnabled(latestConfig(s))},
 		Traffic:         v2TrafficViewFor(s, r.FormValue("traffic")),
 	}
 }
@@ -898,7 +898,7 @@ func v2DownloadsViewFrom(s *AppState, r *http.Request) v2DownloadsView {
 		History:        v2SectionTables(s, r, uiDownloadsPageFor(s).Panels, []string{"downloads-history"}),
 		Flash:          strings.TrimSpace(r.FormValue("msg")),
 		FlashErr:       r.FormValue("msg_err") == "1",
-		Search:         v2SearchView{Redirect: "/?view=downloads"},
+		Search:         v2SearchView{Redirect: "/?view=downloads", KadEnabled: ed2kEnabled(latestConfig(s))},
 	}
 }
 
@@ -956,7 +956,7 @@ func v2Content(s *AppState, r *http.Request, view string) (string, any) {
 	case "archive", "blocklist", "maintenance", "integrations":
 		return "v2_panels_page", v2PanelsViewFrom(s, r, view)
 	case "search":
-		return "v2_search", v2SearchView{}
+		return "v2_search", v2SearchView{KadEnabled: ed2kEnabled(latestConfig(s))}
 	case "setup":
 		return "v2_setup", v2SetupViewFrom(s, r)
 	case "comics":

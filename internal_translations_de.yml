@@ -7091,3 +7091,4 @@ deu:
   "Ultimi %d giorni": "Letzte %d Tage"
   "Nessun trasferimento negli ultimi %d giorni.": "Keine Übertragungen in den letzten %d Tagen."
   "Grafico del traffico totale di download e upload, ultimi %d giorni": "Diagramm des gesamten Download- und Upload-Verkehrs, letzte %d Tage"
+  "Valore fuori intervallo: impostato a %d minuti (da 5 a 43200).": "Wert außerhalb des Bereichs: auf %d Minuten gesetzt (von 5 bis 43200)."

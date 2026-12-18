@@ -2470,6 +2470,13 @@ html.settings-only-modified .settings-panel:not(:has(.setting-modified-row)):not
 .dashboard-traffic-panel .traffic-periods .traffic-period-label {
   font-size: 0.86rem;
 }
+.dashboard-traffic-panel .traffic-period-clamped {
+  display: block;
+  margin: 0 0 6px;
+  font-size: 0.78rem;
+  color: var(--warn);
+}
+.dashboard-traffic-panel .traffic-period-clamped[hidden] { display: none; }
 :is(.dashboard-traffic-panel, .detail-traffic) .traffic-stat { font-weight: 600; }
 :is(.dashboard-traffic-panel, .detail-traffic) .traffic-stat.down { color: var(--chart-down); }
 :is(.dashboard-traffic-panel, .detail-traffic) .traffic-stat.up { color: var(--chart-up); }
