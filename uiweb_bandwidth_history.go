@@ -40,11 +40,11 @@ const (
 	// second flowing even when nothing is transferring, and drawing that as a
 	// curve is just noise. Anything under 1 KiB/s is shown as 0.
 	rateNoiseFloor = 1024
-	// trafficMinScale is the lowest top the charts scale to. Below it, the
-	// few KB/s of eD2k and DHT chatter would fill the chart as tall spikes:
-	// with the floor they stay a thin line at the bottom, while the figures
-	// in the legend still give the exact rates.
-	trafficMinScale = 256 << 10
+	// The Dashboard chart's interval is chosen with a spinner, in minutes.
+	// The archive keeps 30 days of 10-minute buckets, so those are the bounds.
+	trafficDefaultMinutes = 30
+	trafficMinMinutes     = 5
+	trafficMaxMinutes     = int(trafficArchiveRetention / time.Minute)
 )
 
 // rateSample is one point of the history: the summed engine rates at a
@@ -242,54 +242,129 @@ type v2TrafficView struct {
 	// transferring.
 	HasHTTP         bool
 	CurrentHTTPDown string
-	// Period is the span drawn (trafficPeriods); the texts that name it are
-	// already chosen, untranslated, for the template's tr.
-	Period      string
-	PeriodLabel string
-	IdleText    string
-	ChartLabel  string
-	Periods     []v2TrafficPeriodChoice
-	// Live: the chart follows the 5-second stream. The long periods change
-	// every 10 minutes and are not redrawn by it.
+	// Period is the span drawn: the legacy keys 30m/24h/7d/30d for the
+	// standard choices, the number of minutes for a custom interval. The
+	// texts that name it are chosen server-side, untranslated, for tr; when
+	// PeriodArg is greater than zero the phrase carries a %d filled with it.
+	Period        string
+	PeriodMinutes int
+	MinMinutes    int
+	MaxMinutes    int
+	PeriodArg     int
+	PeriodLabel   string
+	IdleText      string
+	ChartLabel    string
+	// Live: the chart follows the 5-second stream. The periods up to half an
+	// hour come from the in-memory samples and are updated live; the longer
+	// ones change every 10 minutes and are not redrawn by it.
 	Live bool
-}
-
-// v2TrafficPeriodChoice is one button of the period switch.
-type v2TrafficPeriodChoice struct {
-	Key, Label, Title string
-	Current           bool
 }
 
 // trafficPeriod is one span the chart can show. The last half hour comes from
 // the in-memory samples; the longer ones from the saved 10-minute history,
 // merged into Group slices so the chart keeps a readable number of points.
 type trafficPeriod struct {
-	Key, Short, Label, Title, Idle, Chart string
-	Window, Group                         time.Duration
+	Key, Label, Idle, Chart string
+	Window, Group           time.Duration
+	Minutes                 int
+	// Arg is filled into the %d of the custom label/idle/chart phrases; zero
+	// for the standard phrases and for a singular phrase without a number.
+	Arg int
 }
 
 var trafficPeriods = []trafficPeriod{
-	{Key: "30m", Short: "30 min", Label: "Ultimi 30 minuti", Window: rateHistoryWindow,
-		Title: "Il traffico dell'ultima mezz'ora, aggiornato ogni 5 secondi",
+	{Key: "30m", Minutes: 30, Window: rateHistoryWindow,
+		Label: "Ultimi 30 minuti",
 		Idle:  "Nessun trasferimento negli ultimi 30 minuti.", Chart: "Grafico del traffico totale di download e upload, ultimi 30 minuti"},
-	{Key: "24h", Short: "24 ore", Label: "Ultime 24 ore", Window: 24 * time.Hour, Group: trafficBucketSpan,
-		Title: "Il traffico dell'ultimo giorno, in medie di 10 minuti",
+	{Key: "24h", Minutes: 24 * 60, Window: 24 * time.Hour, Group: trafficBucketSpan,
+		Label: "Ultime 24 ore",
 		Idle:  "Nessun trasferimento nelle ultime 24 ore.", Chart: "Grafico del traffico totale di download e upload, ultime 24 ore"},
-	{Key: "7d", Short: "7 giorni", Label: "Ultimi 7 giorni", Window: 7 * 24 * time.Hour, Group: time.Hour,
-		Title: "Il traffico dell'ultima settimana, in medie orarie",
+	{Key: "7d", Minutes: 7 * 24 * 60, Window: 7 * 24 * time.Hour, Group: time.Hour,
+		Label: "Ultimi 7 giorni",
 		Idle:  "Nessun trasferimento negli ultimi 7 giorni.", Chart: "Grafico del traffico totale di download e upload, ultimi 7 giorni"},
-	{Key: "30d", Short: "30 giorni", Label: "Ultimi 30 giorni", Window: trafficArchiveRetention, Group: 4 * time.Hour,
-		Title: "Il traffico dell'ultimo mese, in medie di 4 ore",
+	{Key: "30d", Minutes: trafficMaxMinutes, Window: trafficArchiveRetention, Group: 4 * time.Hour,
+		Label: "Ultimi 30 giorni",
 		Idle:  "Nessun trasferimento negli ultimi 30 giorni.", Chart: "Grafico del traffico totale di download e upload, ultimi 30 giorni"},
 }
 
-// trafficPeriodFor returns the period named by key, the last half hour when
-// the key is unknown.
+// trafficGroupForWindow picks the bucket span of the saved history so a long
+// interval keeps a readable number of points (about 180): 10 minutes for a
+// day, an hour for a week, 4 hours for a month, as the standard periods had.
+func trafficGroupForWindow(window time.Duration) time.Duration {
+	if window <= rateHistoryWindow {
+		return 0
+	}
+	target := window / 180
+	for _, span := range []time.Duration{
+		10 * time.Minute, 20 * time.Minute, 30 * time.Minute,
+		time.Hour, 2 * time.Hour, 4 * time.Hour, 6 * time.Hour,
+		12 * time.Hour, 24 * time.Hour, 48 * time.Hour,
+	} {
+		if span >= target {
+			return span
+		}
+	}
+	return 72 * time.Hour
+}
+
+// trafficPeriodFromMinutes builds an arbitrary interval from the spinner. Its
+// key is the number of minutes; a value matching a standard choice keeps that
+// standard key and its phrasing. The phrase uses hours or days when the value
+// is a whole number of them, so 120 stays "last 2 hours" and not "last 120
+// minutes".
+func trafficPeriodFromMinutes(minutes int) trafficPeriod {
+	if minutes < trafficMinMinutes {
+		minutes = trafficMinMinutes
+	}
+	if minutes > trafficMaxMinutes {
+		minutes = trafficMaxMinutes
+	}
+	for _, period := range trafficPeriods {
+		if period.Minutes == minutes {
+			return period
+		}
+	}
+	window := time.Duration(minutes) * time.Minute
+	period := trafficPeriod{
+		Key:     strconv.Itoa(minutes),
+		Minutes: minutes,
+		Window:  window,
+		Group:   trafficGroupForWindow(window),
+	}
+	switch {
+	case minutes%1440 == 0 && minutes >= 2*1440:
+		period.Arg = minutes / 1440
+		period.Label = "Ultimi %d giorni"
+		period.Idle = "Nessun trasferimento negli ultimi %d giorni."
+		period.Chart = "Grafico del traffico totale di download e upload, ultimi %d giorni"
+	case minutes%60 == 0 && minutes >= 120:
+		period.Arg = minutes / 60
+		period.Label = "Ultime %d ore"
+		period.Idle = "Nessun trasferimento nelle ultime %d ore."
+		period.Chart = "Grafico del traffico totale di download e upload, ultime %d ore"
+	default:
+		period.Arg = minutes
+		period.Label = "Ultimi %d minuti"
+		period.Idle = "Nessun trasferimento negli ultimi %d minuti."
+		period.Chart = "Grafico del traffico totale di download e upload, ultimi %d minuti"
+	}
+	return period
+}
+
+// trafficPeriodFor returns the period named by key: a standard key, a number
+// of minutes, or the default half hour when the key is unknown or empty.
 func trafficPeriodFor(key string) trafficPeriod {
+	key = strings.TrimSpace(key)
+	if key == "" {
+		return trafficPeriods[0]
+	}
 	for _, period := range trafficPeriods {
 		if period.Key == key {
 			return period
 		}
+	}
+	if minutes, err := strconv.Atoi(key); err == nil {
+		return trafficPeriodFromMinutes(minutes)
 	}
 	return trafficPeriods[0]
 }
@@ -305,16 +380,17 @@ func v2TrafficViewFrom(s *AppState) v2TrafficView {
 func v2TrafficViewFor(s *AppState, key string) v2TrafficView {
 	period := trafficPeriodFor(key)
 	view := v2TrafficView{
-		Width:       trafficChartWidth,
-		Height:      trafficChartHeight,
-		Period:      period.Key,
-		PeriodLabel: period.Label,
-		IdleText:    period.Idle,
-		ChartLabel:  period.Chart,
-		Live:        period.Key == trafficPeriods[0].Key,
-	}
-	for _, choice := range trafficPeriods {
-		view.Periods = append(view.Periods, v2TrafficPeriodChoice{Key: choice.Key, Label: choice.Short, Title: choice.Title, Current: choice.Key == period.Key})
+		Width:         trafficChartWidth,
+		Height:        trafficChartHeight,
+		Period:        period.Key,
+		PeriodMinutes: period.Minutes,
+		MinMinutes:    trafficMinMinutes,
+		MaxMinutes:    trafficMaxMinutes,
+		PeriodArg:     period.Arg,
+		PeriodLabel:   period.Label,
+		IdleText:      period.Idle,
+		ChartLabel:    period.Chart,
+		Live:          period.Group == 0,
 	}
 	// The headline figures and the two solid curves are the whole traffic:
 	// torrents, aMule and the direct HTTP downloads. The per-source numbers
@@ -348,8 +424,17 @@ func v2TrafficViewFor(s *AppState, key string) v2TrafficView {
 	// engine: Auto/schedule-Auto means no cap, so no line. The badge still has
 	// to say that Auto is what is deciding the speed, not that nothing is set.
 	cfg := latestConfig(s)
-	limitKib, _ := currentSpeedLimits(cfg)
+	limitKib, uploadLimitKib := currentSpeedLimits(cfg)
 	limitBytes := limitKib * 1024
+	// The chart's top follows the configured maximum speed: whichever cap is
+	// in force for download or upload, because both curves share the scale.
+	scaleLimit := uint64(0)
+	if limitKib > 0 {
+		scaleLimit = uint64(limitKib) * 1024
+	}
+	if uploadLimitKib > 0 && uint64(uploadLimitKib)*1024 > scaleLimit {
+		scaleLimit = uint64(uploadLimitKib) * 1024
+	}
 	if _, _, source := speedPolicy(cfg); speedSourceIsAuto(source) {
 		view.Auto = true
 	}
@@ -396,31 +481,34 @@ func v2TrafficViewFor(s *AppState, key string) v2TrafficView {
 
 	view.Idle = peakDown == 0 && peakUp == 0
 
-	// The vertical scale covers both curves and the limit line, with a margin
-	// so a peak at the top of the window does not sit on the frame. Over the
-	// long periods the curves are averages: the scale follows them, not the
-	// single 10-second peak, or a short burst would flatten a whole month.
-	top := peakDown
-	if peakUp > top {
-		top = peakUp
-	}
-	if period.Group > 0 {
-		top = 0
-		for index := range downs {
-			top = max(top, downs[index], ups[index])
+	// The chart's top is the configured maximum speed when there is one;
+	// otherwise it is 20 % above the highest point actually drawn in the
+	// period (after the curve smoothing), so the curve uses the height of the
+	// chart instead of sitting flat at the bottom. A configured cap is used
+	// as it is, without the old extra 15 % margin.
+	drawnPeak := max(trafficSmoothedPeak(downs), trafficSmoothedPeak(ups))
+	top := uint64(0)
+	if scaleLimit > 0 {
+		top = scaleLimit
+	} else if drawnPeak > 0 {
+		top = drawnPeak + drawnPeak/5
+		if top <= drawnPeak {
+			top = drawnPeak + 1
 		}
 	}
-	if limitBytes > 0 && uint64(limitBytes) > top {
-		top = uint64(limitBytes)
-	}
-	if top < trafficMinScale {
-		top = trafficMinScale
-	}
-	scale := float64(top) * 1.15
 
 	height := float64(trafficChartHeight)
 	xOf := trafficXOfWindow(start, period.Window)
-	yOf := func(value uint64) float64 { return height - (float64(value)/scale)*height }
+	yOf := func(value uint64) float64 {
+		if top == 0 {
+			return height
+		}
+		y := height - (float64(value)/float64(top))*height
+		if y < 0 {
+			return 0
+		}
+		return y
+	}
 
 	downCurve := trafficCurve(ats, downs, xOf, yOf)
 	upCurve := trafficCurve(ats, ups, xOf, yOf)
@@ -462,6 +550,43 @@ func trafficXOfWindow(start time.Time, window time.Duration) func(time.Time) flo
 		frac := math.Min(math.Max(at.Sub(start).Seconds()/window.Seconds(), 0), 1)
 		return frac * float64(trafficChartWidth)
 	}
+}
+
+// trafficSmoothedPeak returns the highest value the smoothed curve draws for
+// values, using the same pairing and neighbour averaging as trafficCurve. The
+// chart scale follows the curve's own peak: using the raw sample peak while
+// the curve is averaged made a spiky period look flat.
+func trafficSmoothedPeak(values []uint64) uint64 {
+	if len(values) == 0 {
+		return 0
+	}
+	buckets := make([]uint64, 0, (len(values)+1)/2)
+	for index := 0; index < len(values); index += 2 {
+		end := index + 2
+		if end > len(values) {
+			end = len(values)
+		}
+		var sum uint64
+		for j := index; j < end; j++ {
+			sum += values[j]
+		}
+		buckets = append(buckets, sum/uint64(end-index))
+	}
+	var peak uint64
+	for index := range buckets {
+		var sum uint64
+		var count uint64
+		for j := index - 1; j <= index+1; j++ {
+			if j >= 0 && j < len(buckets) {
+				sum += buckets[j]
+				count++
+			}
+		}
+		if value := sum / count; value > peak {
+			peak = value
+		}
+	}
+	return peak
 }
 
 // trafficCurve turns a rate series into the points of a calm curve: two

@@ -209,8 +209,12 @@
       <linearGradient id="{{.}}-up" x1="0" y1="0" x2="0" y2="1"><stop class="traffic-stop up" offset="0" /><stop class="traffic-stop up end" offset="1" /></linearGradient>
     </defs>{{end}}
 {{define "v2_live_traffic"}}
-<div id="v2-live-traffic" class="traffic" data-period="{{.Period}}"{{if not .Live}} data-v2-poll hx-get="/dashboard/traffic?period={{.Period}}" hx-trigger="every 600s [window.gexttoCanPoll()], v2wake" hx-swap="outerHTML"{{end}}>
-  <div class="traffic-periods" role="group" aria-label="{{tr "Periodo del grafico"}}">{{range .Periods}}<button type="button" class="btn sm{{if .Current}} active{{end}}" aria-pressed="{{if .Current}}true{{else}}false{{end}}" hx-get="/dashboard/traffic?period={{.Key}}" hx-target="#v2-live-traffic" hx-swap="outerHTML" {{trTitle .Title}}>{{tr .Label}}</button>{{end}}</div>
+<div id="v2-live-traffic" class="traffic" data-period="{{.Period}}" data-live="{{if .Live}}1{{else}}0{{end}}"{{if not .Live}} data-v2-poll hx-get="/dashboard/traffic?period={{.Period}}" hx-trigger="every 600s [window.gexttoCanPoll()], v2wake" hx-swap="outerHTML"{{end}}>
+  <form class="traffic-periods" method="get" action="/dashboard/traffic" hx-get="/dashboard/traffic" hx-target="#v2-live-traffic" hx-swap="outerHTML">
+    <label>{{tr "Intervallo"}} <input type="number" name="period" min="{{.MinMinutes}}" max="{{.MaxMinutes}}" step="1" value="{{.PeriodMinutes}}" inputmode="numeric" hx-get="/dashboard/traffic" hx-trigger="change" hx-target="#v2-live-traffic" hx-swap="outerHTML" hx-include="this" {{trTitle "Mostra il traffico degli ultimi minuti indicati, da 5 a 43200 (30 giorni). Con un limite di banda attivo il grafico arriva a quella velocità, altrimenti al 20% in più del massimo del periodo."}}> {{tr "minuti"}}</label>
+    <button type="submit" class="btn sm">{{tr "Applica"}}</button>
+    <span class="muted traffic-period-label">{{if .PeriodArg}}{{tr .PeriodLabel .PeriodArg}}{{else}}{{tr .PeriodLabel}}{{end}}</span>
+  </form>
   <div class="traffic-legend">
     <span class="traffic-stat down" {{ed2kTitle "Velocità di download totale: torrent, aMule e download HTTP"}}><span aria-hidden="true">↓</span> {{tr .CurrentDown}}</span>
     <span class="traffic-stat up" {{ed2kTitle "Velocità di upload totale: torrent e aMule"}}><span aria-hidden="true">↑</span> {{tr .CurrentUp}}</span>
@@ -219,9 +223,9 @@
     <span class="traffic-peak-figure" {{trTitle "Picco di upload nel periodo"}}><span class="traffic-peak-label">{{tr "Picco upload"}}</span> {{tr .PeakUp}}</span></span>{{end}}
     {{if .HasLimit}}<span class="badge warn" {{trTitle "Limite di banda attivo"}}>{{tr "Limite"}} <strong>{{tr .LimitLabel}}</strong></span>{{else if .Auto}}<span class="badge" {{trTitle "Auto attivo: Gextto misura la linea e adatta la velocità, senza un tetto fisso"}}>{{tr "Auto"}}</span>{{else}}<span class="badge" {{trTitle "Nessun limite di banda attivo"}}>{{tr "Nessun limite"}}</span>{{end}}
   </div>
-  {{if .Idle}}<p class="muted traffic-idle">{{tr .IdleText}}</p>
+  {{if .Idle}}<p class="muted traffic-idle">{{if .PeriodArg}}{{tr .IdleText .PeriodArg}}{{else}}{{tr .IdleText}}{{end}}</p>
   {{else if .HasData}}
-  <svg class="traffic-chart" viewBox="0 0 {{.Width}} {{.Height}}" preserveAspectRatio="none" role="img" aria-label="{{tr .ChartLabel}}">
+  <svg class="traffic-chart" viewBox="0 0 {{.Width}} {{.Height}}" preserveAspectRatio="none" role="img" aria-label="{{if .PeriodArg}}{{tr .ChartLabel .PeriodArg}}{{else}}{{tr .ChartLabel}}{{end}}">
     {{template "v2_traffic_fills" "v2-traffic"}}
     <path class="traffic-area up" d="{{.UpArea}}" fill="url(#v2-traffic-up)" />
     <path class="traffic-area down" d="{{.DownArea}}" fill="url(#v2-traffic-down)" />

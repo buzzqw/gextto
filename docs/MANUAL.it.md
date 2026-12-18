@@ -2126,20 +2126,22 @@ le chiavi in [Chiavi di accesso](api-keys.it.md).
   Gextto la conosce, l'episodio, la barra, la velocità e il tempo che manca. Un
   download fermo ha la barra arancione. **Apri Scarico** porta alla lista
   completa;
-- **Traffico** — il grafico degli ultimi 30 minuti (download e upload come curve
+- **Traffico** — il grafico del periodo scelto (download e upload come curve
   morbide con l'area sfumata sotto, con il picco e il limite in vigore; con
   eD2k, aMule a linee tratteggiate; i download diretti via HTTP, come i fumetti,
   entrano nella curva del download e nella legenda come voce *HTTP*) e la banda
-  degli ultimi 30 giorni. La scala
-  parte da 256 KB/s: il traffico di fondo di pochi KB/s (DHT, eD2k) resta una
-  linea sottile in basso invece di sembrare un trasferimento, e le cifre esatte
-  restano nella legenda. Ogni punto è la media di una ventina di secondi, così
-  un picco di un istante non diventa una punta. I pulsanti **30 min**, **24 ore**,
-  **7 giorni** e **30 giorni** sopra il grafico cambiano il periodo: la mezz'ora
-  si aggiorna ogni 5 secondi, i periodi lunghi mostrano medie di 10 minuti, di
-  un'ora e di 4 ore, con il picco più alto del periodo nella legenda. Gextto
-  conserva questa cronologia nella cartella dati (`traffic_history.json`, al
-  massimo 30 giorni, poche centinaia di KB), quindi resta anche dopo un riavvio;
+  degli ultimi 30 giorni. Sopra il grafico, **Intervallo** è un campo numerico
+  con frecce che si può impostare a piacere in minuti, da 5 a 43200 (30 giorni):
+  fino a mezz'ora il grafico usa i campioni in memoria e si aggiorna ogni
+  5 secondi; oltre mostra le medie della cronologia salvata (10 minuti, ore o
+  giorni a seconda del periodo), con il picco più alto del periodo nella
+  legenda. Il fondo della scala è la velocità massima impostata, se c'è un
+  limite di banda attivo; senza limite è il 20% sopra il punto più alto del
+  periodo, così la curva usa l'altezza del grafico invece di restare schiacciata
+  in basso. Ogni punto è la media di una ventina di secondi, così un picco di un
+  istante non diventa una punta. Gextto conserva la cronologia nella cartella
+  dati (`traffic_history.json`, al massimo 30 giorni, poche centinaia di KB),
+  quindi resta anche dopo un riavvio;
 - **Salute** — una riga per area, con un segno verde o arancione: feed RSS
   attivi e release prese oggi, **indexer** (un punto per indexer, arancione se
   Gextto l'ha messo in pausa dopo degli errori), **integrazioni** in errore,

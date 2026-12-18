@@ -2449,17 +2449,26 @@ html.settings-only-modified .settings-panel:not(:has(.setting-modified-row)):not
   margin-bottom: 8px;
   font-variant-numeric: tabular-nums;
 }
-/* The period switch: 30 minutes live, then the saved 24 h / 7 / 30 days. */
+/* The interval spinner: any number of minutes, up to the saved 30 days. */
 .dashboard-traffic-panel .traffic-periods {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  align-items: center;
+  gap: 6px 10px;
   margin-bottom: 8px;
 }
-.dashboard-traffic-panel .traffic-periods > .btn[aria-pressed="true"] {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--on-accent-fill);
+.dashboard-traffic-panel .traffic-periods label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.86rem;
+  color: var(--muted);
+}
+.dashboard-traffic-panel .traffic-periods input[type="number"] {
+  width: 7em;
+}
+.dashboard-traffic-panel .traffic-periods .traffic-period-label {
+  font-size: 0.86rem;
 }
 :is(.dashboard-traffic-panel, .detail-traffic) .traffic-stat { font-weight: 600; }
 :is(.dashboard-traffic-panel, .detail-traffic) .traffic-stat.down { color: var(--chart-down); }

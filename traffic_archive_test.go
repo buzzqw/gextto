@@ -1,6 +1,7 @@
 package gextto
 
 import (
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -63,7 +64,8 @@ func TestGroupTrafficBucketsWeightsAveragesAndKeepsPeaks(t *testing.T) {
 	}
 }
 
-// The long periods draw the saved history and do not follow the live stream.
+// The long periods draw the saved history and do not follow the live stream;
+// the interval is the spinner, showing the chosen minutes.
 func TestTrafficViewLongPeriodsDrawTheSavedHistory(t *testing.T) {
 	state := &AppState{rate_history: newRateHistory(rateHistoryLen)}
 	archive := newTrafficArchive("")
@@ -76,31 +78,44 @@ func TestTrafficViewLongPeriodsDrawTheSavedHistory(t *testing.T) {
 	if view.Period != "24h" || view.Live || !view.HasData || view.Idle || view.DownLine == "" {
 		t.Fatalf("24 h view = period %q live %v data %v idle %v", view.Period, view.Live, view.HasData, view.Idle)
 	}
+	if view.PeriodMinutes != 1440 || view.MinMinutes != trafficMinMinutes || view.MaxMinutes != trafficMaxMinutes {
+		t.Fatalf("24 h spinner = %d in [%d,%d]", view.PeriodMinutes, view.MinMinutes, view.MaxMinutes)
+	}
 	if view.ChartLabel != "Grafico del traffico totale di download e upload, ultime 24 ore" {
 		t.Fatalf("24 h chart label = %q", view.ChartLabel)
 	}
-	pressed := 0
-	for _, choice := range view.Periods {
-		if choice.Current {
-			pressed++
-			if choice.Key != "24h" {
-				t.Fatalf("the switch marks %q, want 24h", choice.Key)
-			}
-		}
-	}
-	if pressed != 1 || len(view.Periods) != 4 {
-		t.Fatalf("period switch = %+v", view.Periods)
-	}
 	// An unknown period is the live half hour.
-	if live := v2TrafficViewFor(state, "nonsense"); live.Period != "30m" || !live.Live {
-		t.Fatalf("unknown period = %q live %v", live.Period, live.Live)
+	if live := v2TrafficViewFor(state, "nonsense"); live.Period != "30m" || !live.Live || live.PeriodMinutes != 30 {
+		t.Fatalf("unknown period = %q live %v minutes %d", live.Period, live.Live, live.PeriodMinutes)
+	}
+	// A custom interval is kept as minutes and gets its own phrasing.
+	custom := v2TrafficViewFor(state, "120")
+	if custom.Period != "120" || custom.PeriodMinutes != 120 || custom.PeriodArg != 2 || custom.Live {
+		t.Fatalf("120 minute view = %+v", custom)
+	}
+	if got := fmt.Sprintf(custom.PeriodLabel, custom.PeriodArg); got != "Ultime 2 ore" {
+		t.Fatalf("120 minute label = %q", got)
+	}
+	if got := fmt.Sprintf(custom.IdleText, custom.PeriodArg); got != "Nessun trasferimento nelle ultime 2 ore." {
+		t.Fatalf("120 minute idle text = %q", got)
+	}
+	// A custom interval inside the in-memory window follows the live stream.
+	near := v2TrafficViewFor(state, "20")
+	if near.Period != "20" || near.PeriodMinutes != 20 || !near.Live || near.PeriodArg != 20 {
+		t.Fatalf("20 minute view = %+v", near)
 	}
 
 	var out strings.Builder
 	if err := v2Templates.ExecuteTemplate(&out, "v2_live_traffic", view); err != nil {
 		t.Fatalf("render: %v", err)
 	}
-	for _, want := range []string{`data-period="24h"`, `hx-get="/dashboard/traffic?period=24h"`, `aria-pressed="true"`, `role="group"`} {
+	for _, want := range []string{
+		`data-period="24h"`, `data-live="0"`,
+		`hx-get="/dashboard/traffic?period=24h"`,
+		`type="number" name="period" min="5" max="43200" step="1" value="1440"`,
+		`role="img"`,
+		`>Ultime 24 ore</span>`,
+	} {
 		if !strings.Contains(out.String(), want) {
 			t.Fatalf("24 h fragment misses %q:\n%s", want, out.String())
 		}

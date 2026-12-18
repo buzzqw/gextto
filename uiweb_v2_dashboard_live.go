@@ -23,8 +23,7 @@ import (
 const sideBarCount = 20
 
 // v2SideBars turns the rate history of the last 30 minutes into bar heights in
-// percent of the highest one, never below 256 KB/s. Nothing is drawn until
-// two samples exist.
+// percent of the highest one. Nothing is drawn until two samples exist.
 func v2SideBars(s *AppState) []int {
 	if s == nil || s.rate_history == nil {
 		return nil
@@ -61,9 +60,6 @@ func v2SideBars(s *AppState) []int {
 		if averages[index] > top {
 			top = averages[index]
 		}
-	}
-	if top < trafficMinScale {
-		top = trafficMinScale // chatter stays at the bottom, as on the chart
 	}
 	bars := make([]int, sideBarCount)
 	for index, value := range averages {
@@ -470,10 +466,14 @@ func V2DashboardNowPartial(w http.ResponseWriter, r *http.Request, s *AppState) 
 	v2Render(w, http.StatusOK, "v2_dash_now", v2DashNowFrom(s), s)
 }
 
-// V2DashboardTrafficPartial draws the traffic chart for the period chosen with
-// the switch (?period=30m|24h|7d|30d).
+// V2DashboardTrafficPartial draws the traffic chart for the interval chosen
+// with the spinner: ?period=<minutes> (or the older ?period=30m|24h|7d|30d).
 func V2DashboardTrafficPartial(w http.ResponseWriter, r *http.Request, s *AppState) {
-	v2Render(w, http.StatusOK, "v2_live_traffic", v2TrafficViewFor(s, r.FormValue("period")), s)
+	period := r.FormValue("period")
+	if period == "" {
+		period = r.FormValue("traffic")
+	}
+	v2Render(w, http.StatusOK, "v2_live_traffic", v2TrafficViewFor(s, period), s)
 }
 
 // v2DashHealthRow is one line of the health summary.

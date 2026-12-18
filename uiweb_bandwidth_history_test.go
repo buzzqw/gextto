@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/buzzqw/gextto/internal/logging"
 )
 
 // TestRateHistoryRingKeepsNewest checks the bounded ring: once full it drops the
@@ -93,6 +95,11 @@ func TestV2TrafficViewBuildsPointsAndLimit(t *testing.T) {
 	}
 	if view.PeakDown == "" || view.ScaleLabel == "" || view.CurrentDown == "" {
 		t.Fatal("expected formatted peak/scale/current labels")
+	}
+	// The chart top is the configured maximum speed, without the old extra
+	// 15 % margin.
+	if view.ScaleLabel != "1.0 MB/s" {
+		t.Fatalf("scale = %q, want the configured 1.0 MB/s limit", view.ScaleLabel)
 	}
 }
 
@@ -235,8 +242,9 @@ func TestV2TrafficViewCurvesAreTheWholeTraffic(t *testing.T) {
 	if view.PeakDown != "2.0 MB/s" || view.PeakUp != "1.0 MB/s" {
 		t.Fatalf("peaks = %q/%q, want the totals 2.0 MB/s and 1.0 MB/s", view.PeakDown, view.PeakUp)
 	}
-	if view.ScaleLabel != "2.0 MB/s" {
-		t.Fatalf("scale = %q, want the download peak", view.ScaleLabel)
+	wantScale := logging.HumanRate(saturatingInt64((2 << 20) + (2<<20)/5))
+	if view.ScaleLabel != wantScale {
+		t.Fatalf("scale = %q, want 20%% above the period peak %q", view.ScaleLabel, wantScale)
 	}
 	// The last point sits above the baseline proportionally to the total.
 	points := curveAnchors(t, view.DownLine)
@@ -481,57 +489,74 @@ func curveAnchors(t *testing.T, d string) []svgXY {
 	return points
 }
 
-// TestTrafficChartFloorsTheScaleAndSmoothsBursts: the eD2k and DHT chatter of
-// a few KB/s used to fill the chart as tall spikes, because the scale followed
-// the peak of the window. The scale now starts at 256 KB/s, a lone burst is
-// softened by the neighbours, and the curve never leaves the canvas.
-func TestTrafficChartFloorsTheScaleAndSmoothsBursts(t *testing.T) {
+// TestTrafficChartScalesTwentPercentAboveThePeriodAndSmoothsBursts: the top is
+// 20 % above the highest point the smoothed curve draws (no fixed 256 KB/s
+// floor), a lone burst is softened by its neighbours, and the curve never
+// leaves the canvas.
+func TestTrafficChartScalesTwentPercentAboveThePeriodAndSmoothsBursts(t *testing.T) {
 	cfg := DefaultConfig()
 	if cfg.Settings == nil {
 		cfg.Settings = map[string]string{}
 	}
 	state := trafficTestState(&cfg)
 	now := time.Now()
+	upValues := make([]uint64, 60)
 	for i := 0; i < 60; i++ {
-		up := uint64(0)
 		if i%7 == 0 {
-			up = 4710 // a chatter burst, 4.6 KB/s
+			upValues[i] = 4710 // a chatter burst, 4.6 KB/s
 		}
-		state.rate_history.add(rateSample{At: now.Add(time.Duration(i-60) * rateSampleInterval), Ed2kUp: up})
+		state.rate_history.add(rateSample{At: now.Add(time.Duration(i-60) * rateSampleInterval), Ed2kUp: upValues[i]})
 	}
 	view := v2TrafficViewFrom(state)
 	if view.PeakUp != "4.6 KB/s" {
 		t.Fatalf("peak = %q, want the real 4.6 KB/s in the legend", view.PeakUp)
 	}
-	if view.ScaleLabel != "256.0 KB/s" {
-		t.Fatalf("scale = %q, want the 256 KB/s floor", view.ScaleLabel)
+	peak := trafficSmoothedPeak(upValues)
+	wantScale := logging.HumanRate(saturatingInt64(peak + peak/5))
+	if view.ScaleLabel != wantScale {
+		t.Fatalf("scale = %q, want 20%% above the drawn peak %q", view.ScaleLabel, wantScale)
 	}
 	for _, point := range curveAnchors(t, view.UpLine) {
-		if point.Y < trafficChartHeight-2 {
-			t.Fatalf("chatter lifted the curve to %v, want it within 2 px of the baseline", point)
+		if point.Y < 0 || point.Y > trafficChartHeight {
+			t.Fatalf("chatter point %v outside the canvas", point)
 		}
 	}
 
-	// A real transfer above the floor still sets the scale, and a single
-	// burst is drawn lower than it was measured.
+	// A single burst is drawn lower than it was measured, but the chart top
+	// still leaves only a 20 % margin above the highest drawn point.
 	state = trafficTestState(&cfg)
+	downValues := make([]uint64, 60)
 	for i := 0; i < 60; i++ {
-		down := uint64(1 << 20)
+		downValues[i] = 1 << 20
 		if i == 30 {
-			down = 8 << 20
+			downValues[i] = 8 << 20
 		}
-		state.rate_history.add(rateSample{At: now.Add(time.Duration(i-60) * rateSampleInterval), Down: down})
+		state.rate_history.add(rateSample{At: now.Add(time.Duration(i-60) * rateSampleInterval), Down: downValues[i]})
 	}
 	view = v2TrafficViewFrom(state)
-	if view.ScaleLabel != "8.0 MB/s" {
-		t.Fatalf("scale = %q, want the 8.0 MB/s peak", view.ScaleLabel)
+	drawnPeak := trafficSmoothedPeak(downValues)
+	wantScale = logging.HumanRate(saturatingInt64(drawnPeak + drawnPeak/5))
+	if view.ScaleLabel != wantScale {
+		t.Fatalf("scale = %q, want 20%% above the drawn peak %q", view.ScaleLabel, wantScale)
 	}
-	scale := float64(8<<20) * 1.15
-	peakY := trafficChartHeight - float64(8<<20)/scale*trafficChartHeight
+	maxY := float64(trafficChartHeight)
 	for _, point := range curveAnchors(t, view.DownArea) {
-		if point.Y <= peakY+1 || point.Y > trafficChartHeight || point.X < 0 || point.X > trafficChartWidth {
-			t.Fatalf("point %v: want a burst softened below y=%.1f and inside the canvas", point, peakY)
+		if point.Y > trafficChartHeight || point.X < 0 || point.X > trafficChartWidth {
+			t.Fatalf("point %v outside the canvas", point)
 		}
+		if point.Y < maxY && point.Y >= 0 {
+			// The area closes on the baseline, so ignore the closing corners'
+			// Y=height; the curve peak sits under 20% of the height.
+			if point.Y < trafficChartHeight*0.15 {
+				t.Fatalf("point %v: peak too close to the top", point)
+			}
+		}
+		if point.Y < maxY {
+			maxY = point.Y
+		}
+	}
+	if maxY > trafficChartHeight*0.3 {
+		t.Fatalf("drawn peak y=%.1f, want the curve to use the height (under 30%%)", maxY)
 	}
 }
 

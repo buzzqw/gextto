@@ -217,22 +217,31 @@ func v2TorrentSpeedViewFrom(samples []torrentRate, now time.Time) v2TorrentSpeed
 		sumDown += sample.Down
 		sumUp += sample.Up
 	}
-	top := uint64(trafficMinScale)
-	if peakDown > top {
-		top = peakDown
-	}
-	if peakUp > top {
-		top = peakUp
-	}
-	scale := float64(top) * 1.15
 	height := float64(trafficChartHeight)
 	xOf := trafficXOf(start)
-	yOf := func(value uint64) float64 { return height - float64(value)/scale*height }
 	ats := make([]time.Time, len(samples))
 	downs := make([]uint64, len(samples))
 	ups := make([]uint64, len(samples))
 	for index, sample := range samples {
 		ats[index], downs[index], ups[index] = sample.At, sample.Down, sample.Up
+	}
+	// Like the Dashboard chart: the top is 20 % above the highest point the
+	// smoothed curve draws, so the graph uses its height instead of staying
+	// low and flat on the old fixed 256 KB/s floor.
+	drawnPeak := max(trafficSmoothedPeak(downs), trafficSmoothedPeak(ups))
+	top := drawnPeak + drawnPeak/5
+	if drawnPeak > 0 && top <= drawnPeak {
+		top = drawnPeak + 1
+	}
+	yOf := func(value uint64) float64 {
+		if top == 0 {
+			return height
+		}
+		y := height - float64(value)/float64(top)*height
+		if y < 0 {
+			return 0
+		}
+		return y
 	}
 	downCurve := trafficCurve(ats, downs, xOf, yOf)
 	upCurve := trafficCurve(ats, ups, xOf, yOf)

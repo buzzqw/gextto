@@ -2096,20 +2096,22 @@ This is the page to look at every day. From the top:
   receiving data first, fastest on top), with the series poster when Gextto
   knows it, the episode, the bar, the speed and the time left. A stalled
   download has an orange bar. **Open Downloads** leads to the full list;
-- **Traffic** — the chart of the last 30 minutes (download and upload as smooth
+- **Traffic** — the chart of the chosen period (download and upload as smooth
   curves with a shaded area below, with the peak and the limit in force; with
   eD2k, aMule as dashed lines; direct HTTP downloads, such as comics, enter the
   download curve and appear in the legend as an *HTTP* entry) and the bandwidth
-  of the last 30 days. The scale
-  starts at 256 KB/s: background traffic of a few KB/s (DHT, eD2k) stays a thin
-  line at the bottom instead of looking like a transfer, and the exact figures
-  stay in the legend. Each point averages about twenty seconds, so a burst of an
-  instant does not turn into a spike. The **30 min**, **24 hours**, **7 days** and
-  **30 days** buttons above the chart change the period: the half hour updates
-  every 5 seconds, the longer periods show 10-minute, hourly and 4-hour
-  averages, with the highest peak of the period in the legend. Gextto keeps this
-  history in the data folder (`traffic_history.json`, at most 30 days, a few
-  hundred KB), so it survives a restart;
+  of the last 30 days. Above the chart, **Interval** is a number field with
+  arrows that can be set to any number of minutes from 5 to 43200 (30 days): up
+  to half an hour the chart uses the in-memory samples and updates every
+  5 seconds; beyond that it shows the averages of the saved history (10-minute,
+  hourly, or days depending on the period), with the highest peak of the period
+  in the legend. The top of the scale is the configured maximum speed when a
+  bandwidth limit is active; without a limit it is 20% above the highest point
+  of the period, so the curve uses the height of the chart instead of staying
+  flat at the bottom. Each point averages about twenty seconds, so a burst of
+  an instant does not turn into a spike. Gextto keeps this history in the data
+  folder (`traffic_history.json`, at most 30 days, a few hundred KB), so it
+  survives a restart;
 - **Health** — one line per area, with a green or orange mark: active RSS feeds
   and releases taken today, **indexers** (one dot per indexer, orange when
   Gextto has paused it after errors), failing **integrations**, the **title

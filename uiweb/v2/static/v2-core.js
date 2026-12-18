@@ -2481,6 +2481,13 @@
   function initLiveMetrics() {
     if (!window.EventSource) return;
     var stream = null;
+    var streamTraffic = "";
+    // The chart interval the user set with the spinner: the SSE traffic
+    // fragment is rendered for that same interval, not always the half hour.
+    function currentTrafficPeriod() {
+      var el = document.getElementById("v2-live-traffic");
+      return el ? (el.getAttribute("data-period") || "30m") : "";
+    }
     // Only the fragments this page actually hosts: the dashboard is the only
     // page with the traffic panel, and the stream used to build and send it
     // everywhere.
@@ -2496,7 +2503,11 @@
     }
     function openStream() {
       if (stream || document.hidden) return;
-      stream = new EventSource("/partial/chrome/sse?parts=" + encodeURIComponent(wantedParts()));
+      var parts = wantedParts();
+      streamTraffic = document.getElementById("v2-live-traffic") ? currentTrafficPeriod() : "";
+      var url = "/partial/chrome/sse?parts=" + encodeURIComponent(parts);
+      if (streamTraffic) url += "&traffic=" + encodeURIComponent(streamTraffic);
+      stream = new EventSource(url);
       stream.addEventListener("chrome-top", function (e) {
         var el = document.getElementById("v2-live-top-metrics");
         if (el) el.outerHTML = e.data;
@@ -2524,15 +2535,25 @@
       stream.addEventListener("chrome-traffic", function (e) {
         // Only the Dashboard hosts this panel; elsewhere it is a no-op.
         var el = document.getElementById("v2-live-traffic");
-        // The longer periods change every 10 minutes and refresh themselves:
-        // the stream carries only the last half hour.
-        if (!el || el.getAttribute("data-period") !== "30m") return;
+        // The longer intervals refresh themselves every 10 minutes: the
+        // stream updates only the charts drawn from the live samples.
+        if (!el || el.getAttribute("data-live") !== "1") return;
         el.outerHTML = e.data;
-        // The period switch inside it is htmx: wire the new node.
+        // The interval spinner inside it is htmx: wire the new node.
         var fresh = document.getElementById("v2-live-traffic");
         if (fresh && window.htmx) window.htmx.process(fresh);
       });
     }
+    // Changing the interval redraws the panel with htmx. When the new interval
+    // is still live, reopen the stream so its frames carry that interval too.
+    function syncTrafficStream() {
+      if (!stream) return;
+      var el = document.getElementById("v2-live-traffic");
+      if (!el || el.getAttribute("data-live") !== "1") return;
+      if (currentTrafficPeriod() !== streamTraffic) { closeStream(); openStream(); }
+    }
+    document.addEventListener("htmx:afterSwap", syncTrafficStream);
+    document.addEventListener("htmx:afterSettle", syncTrafficStream);
     // A hidden tab keeps no stream open: the server stops rendering four
     // fragments every 5 s for a page nobody sees. Coming back opens it again,
     // and the server answers with a fresh frame at once.

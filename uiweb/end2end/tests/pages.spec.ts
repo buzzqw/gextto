@@ -800,15 +800,31 @@ test("il filtro delle notifiche cambia l'elenco senza ricaricare la pagina", asy
   await expect(panel.locator('button[type="submit"]', { hasText: "Filtra" })).toBeFocused();
 });
 
-test("il grafico del traffico passa a 24 ore, 7 e 30 giorni e torna alla mezz'ora", async ({ page }) => {
+test("l'intervallo del grafico del traffico si imposta dallo spinner in minuti", async ({ page }) => {
   await page.goto("/?view=dashboard");
   const traffic = page.locator("#v2-live-traffic");
   await expect(traffic).toHaveAttribute("data-period", "30m");
-  const group = traffic.locator(".traffic-periods");
-  await expect(group).toHaveAttribute("role", "group");
-  await traffic.getByRole("button", { name: "7 giorni" }).click();
+  const input = traffic.locator('input[name="period"]');
+  await expect(input).toHaveAttribute("type", "number");
+  await expect(input).toHaveValue("30");
+  await expect(input).toHaveAttribute("min", "5");
+  await expect(input).toHaveAttribute("max", "43200");
+  await expect(traffic.locator(".traffic-period-label")).toHaveText("Ultimi 30 minuti");
+  // A custom interval: 120 minutes is shown as two hours and redrawn by htmx.
+  await input.fill("120");
+  await traffic.getByRole("button", { name: "Applica" }).click();
+  await expect(page.locator("#v2-live-traffic")).toHaveAttribute("data-period", "120");
+  await expect(page.locator("#v2-live-traffic input[name=period]")).toHaveValue("120");
+  await expect(page.locator("#v2-live-traffic .traffic-period-label")).toHaveText("Ultime 2 ore");
+  // A standard interval keeps its key; 7 days is 10080 minutes.
+  await page.locator("#v2-live-traffic input[name=period]").fill("10080");
+  await page.locator("#v2-live-traffic").getByRole("button", { name: "Applica" }).click();
   await expect(page.locator("#v2-live-traffic")).toHaveAttribute("data-period", "7d");
-  await expect(page.locator("#v2-live-traffic").getByRole("button", { name: "7 giorni" })).toHaveAttribute("aria-pressed", "true");
-  await page.locator("#v2-live-traffic").getByRole("button", { name: "30 min" }).click();
-  await expect(page.locator("#v2-live-traffic")).toHaveAttribute("data-period", "30m");
+  await expect(page.locator("#v2-live-traffic input[name=period]")).toHaveValue("10080");
+  await expect(page.locator("#v2-live-traffic .traffic-period-label")).toHaveText("Ultimi 7 giorni");
+  // An interval up to half an hour is live again.
+  await page.locator("#v2-live-traffic input[name=period]").fill("20");
+  await page.locator("#v2-live-traffic").getByRole("button", { name: "Applica" }).click();
+  await expect(page.locator("#v2-live-traffic")).toHaveAttribute("data-period", "20");
+  await expect(page.locator("#v2-live-traffic")).toHaveAttribute("data-live", "1");
 });

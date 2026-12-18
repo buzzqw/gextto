@@ -1088,7 +1088,7 @@ func V2ChromeSSE(w http.ResponseWriter, r *http.Request, s *AppState) {
 			write("dash", "v2_dash_stats", v2DashStatsFrom(s, chrome))
 		}
 		if wants("traffic") {
-			write("traffic", "v2_live_traffic", v2TrafficViewFrom(s))
+			write("traffic", "v2_live_traffic", v2TrafficViewFor(s, r.URL.Query().Get("traffic")))
 		}
 		flusher.Flush()
 		select {
