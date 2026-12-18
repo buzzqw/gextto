@@ -212,7 +212,6 @@
 <div id="v2-live-traffic" class="traffic" data-period="{{.Period}}" data-live="{{if .Live}}1{{else}}0{{end}}"{{if not .Live}} data-v2-poll hx-get="/dashboard/traffic?period={{.Period}}" hx-trigger="every 600s [window.gexttoCanPoll()], v2wake" hx-swap="outerHTML"{{end}}>
   <form class="traffic-periods" method="get" action="/dashboard/traffic" hx-get="/dashboard/traffic" hx-target="#v2-live-traffic" hx-swap="outerHTML">
     <label>{{tr "Intervallo"}} <input type="number" name="period" min="{{.MinMinutes}}" max="{{.MaxMinutes}}" step="1" value="{{.PeriodMinutes}}" inputmode="numeric" hx-get="/dashboard/traffic" hx-trigger="change" hx-target="#v2-live-traffic" hx-swap="outerHTML" hx-include="this" {{trTitle "Mostra il traffico degli ultimi minuti indicati, da 5 a 43200 (30 giorni). Con un limite di banda attivo il grafico arriva a quella velocità, altrimenti al 20% in più del massimo del periodo."}}> {{tr "minuti"}}</label>
-    <button type="submit" class="btn sm">{{tr "Applica"}}</button>
     <span class="muted traffic-period-label">{{if .PeriodArg}}{{tr .PeriodLabel .PeriodArg}}{{else}}{{tr .PeriodLabel}}{{end}}</span>
   </form>
   <div class="traffic-legend">
