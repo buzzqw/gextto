@@ -245,6 +245,14 @@ type v2TableData struct {
 	Ed2kAvailable bool
 	Ed2kSearch    bool
 	Ed2k          *v2Ed2kSearchView
+	// SwarmAvailable shows the archive's seed/leech box (the engine can
+	// scrape the DHT); Swarm is the box ticked, SwarmAuto a search small
+	// enough to get the counts without it, and SwarmBatches the hashes of
+	// the rows on screen, in the groups the page asks for.
+	SwarmAvailable bool
+	Swarm          bool
+	SwarmAuto      bool
+	SwarmBatches   []string
 	Notice        *v2ActionNotice
 	// SelectName and Bulk are set on the selectable library tables: each row
 	// has a checkbox bound to the Bulk panel's form.
@@ -458,6 +466,20 @@ func v2TableDataFrom(s *AppState, r *http.Request, view string, spec uiTableSpec
 	}
 	if column, ok := v2SortableColumn(columns, data.Sort); ok {
 		v2SortItems(items, column, data.Dir)
+	}
+
+	if view == "archive" || strings.HasPrefix(view, "archive-") {
+		total := len(items)
+		if object, ok := payload.(map[string]any); ok {
+			if value, ok := object["total"].(float64); ok {
+				total = int(value)
+			}
+		}
+		if extended := v2ArchiveSwarmPrepare(s, r, &data, columns, items, total); len(extended) != len(columns) {
+			columns = extended
+			data.Columns = columns
+			data.Colspan++
+		}
 	}
 
 	// One dictionary resolution for the whole body: the cache below is what
@@ -1124,6 +1146,8 @@ func v2FormatCellCached(item map[string]any, column uiColumn, cache *v2RenderCac
 		return template.HTML(`<span title="` + stdhtml.EscapeString(v2String(raw)) + `">` + stdhtml.EscapeString(cache.compactDateTime(v2String(raw))) + `</span>`)
 	case "truncate":
 		return template.HTML(`<span class="cell-truncate" title="` + stdhtml.EscapeString(v2String(raw)) + `">` + stdhtml.EscapeString(v2String(raw)) + `</span>`)
+	case "swarm":
+		return template.HTML(v2SwarmCell(raw))
 	case "folder":
 		full := v2String(raw)
 		if full == "" {

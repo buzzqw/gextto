@@ -956,6 +956,20 @@ lente), copiare il magnet (il magnete) o eliminare la riga (il cestino).
   lenta e parte solo quando premi **Cerca**.
 - **Cerca anche su eD2k** (con aMule attivo) aggiunge sotto i risultati di
   eD2k.
+- **Mostra seed/leech** (con gx-torrent come motore) aggiunge la colonna
+  **Seed/leech** per le righe della pagina mostrata: la tabella compare subito,
+  i numeri arrivano dalla DHT qualche secondo dopo (una pagina intera in circa
+  10 secondi). Una ricerca con 20 risultati o meno li mostra anche senza la
+  casella; aprire o sfogliare l'Archivio non chiede nulla alla rete. Sono stime,
+  mai salvate (restano in memoria 10 minuti):
+
+  | Cella | Significato |
+  |---|---|
+  | ≈ 26 / 4 | circa 26 seed e 4 leech annunciano il torrent sulla DHT; chi usa solo il tracker non è contato |
+  | 0 / 0 | nessuno lo annuncia sulla DHT: il torrent può essere morto, oppure vivere solo sul suo tracker |
+  | ? | la DHT non ha risposto: riapri la pagina più tardi |
+  | — | un link `.torrent` di cui Gextto non conosce ancora l'hash: non c'è niente da contare |
+
 - La scheda **Visti dai feed** raggruppa le release per titolo, con il numero di
   versioni e la migliore risoluzione e punteggio: espandi un gruppo per
   accodarne una.

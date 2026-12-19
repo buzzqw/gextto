@@ -6430,3 +6430,15 @@ eng:
   "Nessun trasferimento negli ultimi %d giorni.": "No transfers in the last %d days."
   "Grafico del traffico totale di download e upload, ultimi %d giorni": "Chart of the total download and upload traffic, last %d days"
   "Valore fuori intervallo: impostato a %d minuti (da 5 a 43200).": "Value out of range: set to %d minutes (from 5 to 43200)."
+
+  # Archive seed/leech column (DHT scrape)
+  "Mostra seed/leech": "Show seed/leech"
+  "Chiede alla DHT quanti seed e leech hanno le righe della pagina mostrata: i valori arrivano qualche secondo dopo la tabella e non vengono salvati. Una ricerca con 20 risultati o meno li mostra anche senza questa casella.": "Asks the DHT how many seeds and leechers the rows of the page shown have: the figures arrive a few seconds after the table and are not saved. A search with 20 results or fewer shows them even without this box."
+  "Seed/leech": "Seed/leech"
+  "Pochi risultati: seed e leech arrivano dalla DHT in qualche secondo. Sono stime e non vengono salvate.": "Few results: seeds and leechers arrive from the DHT in a few seconds. They are estimates and are not saved."
+  "Seed e leech arrivano dalla DHT in qualche secondo. Sono stime e non vengono salvate.": "Seeds and leechers arrive from the DHT in a few seconds. They are estimates and are not saved."
+  "Senza un hash del torrent non c'è niente da contare: succede con i link .torrent che Gextto non ha ancora aperto.": "Without a torrent hash there is nothing to count: this happens with .torrent links Gextto has not opened yet."
+  "Seed e leech in arrivo dalla DHT…": "Seeds and leechers coming from the DHT…"
+  "La DHT non ha risposto: riprova più tardi.": "The DHT did not answer: try again later."
+  "Nessuno annuncia questo torrent sulla DHT: può essere morto, oppure vivere solo sul suo tracker.": "Nobody announces this torrent on the DHT: it may be dead, or live only on its tracker."
+  "Stima dalla DHT: %d seed e %d leech. Non conta chi usa solo il tracker.": "DHT estimate: %d seeds and %d leechers. People who use only the tracker are not counted."

@@ -695,7 +695,9 @@
   // three characters on it is a cheap local FTS query and is fired
   // immediately. An empty term reloads the full first page.
   function archiveLiveAllowed(form, event) {
-    if (event && event.target && event.target.type === "checkbox") return false;
+    // Ticking «Mostra seed/leech» redraws the page at once (the archive is
+    // local, the counts follow); the other boxes wait for Cerca.
+    if (event && event.target && event.target.type === "checkbox" && event.target.name !== "swarm") return false;
     var web = form && form.querySelector ? form.querySelector('input[name="web"]') : null;
     if (web && web.checked) return false;
     // An eD2k search through aMule takes seconds too: only on Cerca.

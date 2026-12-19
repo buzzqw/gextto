@@ -1048,6 +1048,42 @@ func (a *Archive) Browse(query string, limit int) ([]ArchiveEntry, error) {
 	return scanArchiveEntries(rows)
 }
 
+// InfoHashesByID returns the info hash the archive knows for each id, for the
+// rows whose link is a `.torrent` URL: the hash is learned when the file is
+// read, and the browse queries do not carry it. Ids without a valid hash are
+// left out.
+func (a *Archive) InfoHashesByID(ids []int64) (map[int64]string, error) {
+	out := make(map[int64]string, len(ids))
+	if len(ids) == 0 {
+		return out, nil
+	}
+	if len(ids) > 500 {
+		ids = ids[:500]
+	}
+	marks := strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")
+	args := make([]any, len(ids))
+	for i, id := range ids {
+		args[i] = id
+	}
+	rows, err := a.reader().Query("SELECT id, magnet_hash FROM archive WHERE magnet_hash IS NOT NULL AND id IN ("+marks+")", args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		var hash string
+		if err := rows.Scan(&id, &hash); err != nil {
+			return nil, err
+		}
+		hash = strings.ToLower(strings.TrimSpace(hash))
+		if archiveSwarmHashValid(hash) {
+			out[id] = hash
+		}
+	}
+	return out, rows.Err()
+}
+
 // BrowsePage returns one page of archive entries with the total count.
 func (a *Archive) BrowsePage(query string, page, limit int) (*ArchivePage, error) {
 	limit = clampInt(limit, 1, 500)

@@ -287,6 +287,7 @@ func registerV2Routes(s *AppState, mux *http.ServeMux) {
 	// Tabelle generiche (Serie TV, Film, Mancanti, Archivio, Blocklist, Fumetti).
 	v2Handle(s, mux, "GET /partial/series/gaps", V2SeriesGapsListPartial)
 	v2Handle(s, mux, "GET /table", V2Table)
+	v2Handle(s, mux, "GET /archive/swarm", V2ArchiveSwarm)
 	v2Handle(s, mux, "POST /table/action", V2TableAction)
 	v2Handle(s, mux, "POST /table/library", V2TableLibrary)
 	v2Handle(s, mux, "POST /table/gap-search", V2TableGapSearch)

@@ -7085,3 +7085,15 @@ fra:
   "Nessun trasferimento negli ultimi %d giorni.": "Aucun transfert au cours des %d derniers jours."
   "Grafico del traffico totale di download e upload, ultimi %d giorni": "Graphique du trafic total de téléchargement et d'envoi, %d derniers jours"
   "Valore fuori intervallo: impostato a %d minuti (da 5 a 43200).": "Valeur hors plage : réglée sur %d minutes (de 5 à 43200)."
+
+  # Archive seed/leech column (DHT scrape)
+  "Mostra seed/leech": "Afficher seeds/leechers"
+  "Chiede alla DHT quanti seed e leech hanno le righe della pagina mostrata: i valori arrivano qualche secondo dopo la tabella e non vengono salvati. Una ricerca con 20 risultati o meno li mostra anche senza questa casella.": "Demande au DHT combien de seeds et de leechers ont les lignes de la page affichée : les valeurs arrivent quelques secondes après le tableau et ne sont pas enregistrées. Une recherche de 20 résultats ou moins les affiche même sans cette case."
+  "Seed/leech": "Seeds/leechers"
+  "Pochi risultati: seed e leech arrivano dalla DHT in qualche secondo. Sono stime e non vengono salvate.": "Peu de résultats : les seeds et leechers arrivent du DHT en quelques secondes. Ce sont des estimations, non enregistrées."
+  "Seed e leech arrivano dalla DHT in qualche secondo. Sono stime e non vengono salvate.": "Les seeds et leechers arrivent du DHT en quelques secondes. Ce sont des estimations, non enregistrées."
+  "Senza un hash del torrent non c'è niente da contare: succede con i link .torrent che Gextto non ha ancora aperto.": "Sans hash de torrent il n'y a rien à compter : cela arrive avec les liens .torrent que Gextto n'a pas encore ouverts."
+  "Seed e leech in arrivo dalla DHT…": "Seeds et leechers en provenance du DHT…"
+  "La DHT non ha risposto: riprova più tardi.": "Le DHT n'a pas répondu : réessaie plus tard."
+  "Nessuno annuncia questo torrent sulla DHT: può essere morto, oppure vivere solo sul suo tracker.": "Personne n'annonce ce torrent sur le DHT : il est peut-être mort, ou ne vit que sur son tracker."
+  "Stima dalla DHT: %d seed e %d leech. Non conta chi usa solo il tracker.": "Estimation du DHT : %d seeds et %d leechers. Ceux qui n'utilisent que le tracker ne sont pas comptés."

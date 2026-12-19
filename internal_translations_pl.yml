@@ -7033,3 +7033,15 @@ pol:
   "Nessun trasferimento negli ultimi %d giorni.": "Brak transferów w ciągu ostatnich %d dni."
   "Grafico del traffico totale di download e upload, ultimi %d giorni": "Wykres całkowitego ruchu pobierania i wysyłania, ostatnie %d dni"
   "Valore fuori intervallo: impostato a %d minuti (da 5 a 43200).": "Wartość poza zakresem: ustawiono na %d minut (od 5 do 43200)."
+
+  # Archive seed/leech column (DHT scrape)
+  "Mostra seed/leech": "Pokaż seedy/leechy"
+  "Chiede alla DHT quanti seed e leech hanno le righe della pagina mostrata: i valori arrivano qualche secondo dopo la tabella e non vengono salvati. Una ricerca con 20 risultati o meno li mostra anche senza questa casella.": "Pyta DHT, ile seedów i leechów mają wiersze wyświetlanej strony: wartości pojawiają się kilka sekund po tabeli i nie są zapisywane. Wyszukiwanie z 20 wynikami lub mniej pokazuje je także bez tego pola."
+  "Seed/leech": "Seedy/leechy"
+  "Pochi risultati: seed e leech arrivano dalla DHT in qualche secondo. Sono stime e non vengono salvate.": "Mało wyników: seedy i leechy przychodzą z DHT w kilka sekund. To szacunki i nie są zapisywane."
+  "Seed e leech arrivano dalla DHT in qualche secondo. Sono stime e non vengono salvate.": "Seedy i leechy przychodzą z DHT w kilka sekund. To szacunki i nie są zapisywane."
+  "Senza un hash del torrent non c'è niente da contare: succede con i link .torrent che Gextto non ha ancora aperto.": "Bez hasha torrenta nie ma czego liczyć: dzieje się tak z linkami .torrent, których Gextto jeszcze nie otworzył."
+  "Seed e leech in arrivo dalla DHT…": "Seedy i leechy nadchodzą z DHT…"
+  "La DHT non ha risposto: riprova più tardi.": "DHT nie odpowiedziało: spróbuj później."
+  "Nessuno annuncia questo torrent sulla DHT: può essere morto, oppure vivere solo sul suo tracker.": "Nikt nie ogłasza tego torrenta w DHT: może być martwy albo żyć tylko na swoim trackerze."
+  "Stima dalla DHT: %d seed e %d leech. Non conta chi usa solo il tracker.": "Szacunek z DHT: %d seedów i %d leechów. Nie liczy tych, którzy używają tylko trackera."

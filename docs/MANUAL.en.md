@@ -935,6 +935,20 @@ the row (🗑️).
 - **Also search the web** extends the search to indexers and online engines:
   slower, it starts only when you press **Search**.
 - **Also search eD2k** (with aMule active) adds the eD2k results below.
+- **Show seed/leech** (with gx-torrent as the engine) adds the **Seed/leech**
+  column for the rows of the page shown: the table appears at once, the figures
+  arrive from the DHT a few seconds later (a full page in about 10 seconds). A
+  search with 20 results or fewer shows them even without the box; opening or
+  paging through the Archive asks the network nothing. They are estimates, never
+  saved (they stay in memory for 10 minutes):
+
+  | Cell | Meaning |
+  |---|---|
+  | ≈ 26 / 4 | about 26 seeds and 4 leechers announce the torrent on the DHT; who uses only the tracker is not counted |
+  | 0 / 0 | nobody announces it on the DHT: the torrent may be dead, or live only on its tracker |
+  | ? | the DHT did not answer: show the page again later |
+  | — | a `.torrent` link whose hash Gextto does not know yet: there is nothing to count |
+
 - The **Seen in feeds** tab groups releases by title, with the number of
   versions and the best resolution and score: expand a group to queue one.
 

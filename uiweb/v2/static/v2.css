@@ -3472,3 +3472,14 @@ body { -webkit-font-smoothing: antialiased; }
 .v2-profile-question-group ul { max-height: 40vh; overflow-y: auto; margin: 6px 0 12px; padding-left: 0; list-style: none; }
 .v2-profile-question-group li { padding: 2px 0; }
 .v2-profile-question-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin-top: 12px; }
+
+/* Archive seed/leech column: DHT estimates filled in after the table. The
+   figures line up like the other numeric columns; an empty or failed cell
+   stays muted. */
+.swarm-cell {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.swarm-note {
+  margin-top: 6px;
+}

@@ -219,6 +219,9 @@ sudo bash install.sh --uninstall --purge   # cancella anche la cartella dati
 - **Gestione completa delle sorgenti**: indexer Torznab (Jackett, Prowlarr, indexarr), feed RSS pubblici,
   listing HTML e motori web. I gestori vengono interrogati un tracker alla volta per non saturare le richieste,
   con tracciamento di attività ed errori per ciascun feed.
+- **Seed e leech dal vivo nell'Archivio**: ogni release vista nei feed resta cercabile; con gx-torrent
+  l'Archivio chiede alla DHT (BEP 33) quanti seed e leech hanno le righe mostrate, solo quando serve e senza
+  salvarli, così distingui una release viva da una morta prima di accodarla.
 - **Estrazione archivi (RAR)**: estrae automaticamente nella libreria gli archivi non compressi e compressi
   in formato RAR 5 multi-volume, mantenendo i file originali per non interrompere il seed.
 - **eD2k e Kad tramite aMule o emule-qt**: controlla `amuled` via protocollo External Connections,

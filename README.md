@@ -219,6 +219,9 @@ sudo bash install.sh --uninstall --purge   # also remove the data directory
 - **Comprehensive source management**: Torznab indexers (Jackett, Prowlarr, indexarr), public RSS feeds,
   HTML listings and web search. Indexer managers are queried one tracker at a time to prevent rate-limit
   choking, with per-feed activity and failure tracking.
+- **Live swarm counts in the Archive**: Every release seen in the feeds stays searchable; with gx-torrent
+  the Archive asks the DHT (BEP 33) how many seeds and leechers the rows on screen have, on demand and
+  never stored, so you can tell a live release from a dead one before queuing it.
 - **Archive extraction (RAR)**: Automatically unpacks uncompressed and RAR 5 compressed multi-volume
   archives directly into the library, preserving the original archive for continuous seeding.
 - **eD2k and Kad through aMule or emule-qt**: Drives `amuled` via the External Connections protocol,
