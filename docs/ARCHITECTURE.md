@@ -164,7 +164,7 @@ qBittorrent-nox.
 | `emuleqt_managed.go` | emule-qt run by Gextto in Docker: first `preferences.yml`, `docker run` on the host network with the data under `<data>/emuleqt`, restart, daily pull with health check and rollback, stop when another core is chosen. |
 | `ed2k_downloads.go` | aMule's download queue: list for Downloads, add/pause/resume/remove, completion events fed to the torrent event loop with a copy-mode import. |
 | `uiweb_v2_ed2k.go` | the eD2k page: aMule status, servers, Kad, search, pasted links. |
-| `uiweb_v2_archive_swarm.go` | the Archive's seed/leech column: decides when it is shown (the box, or a search with at most 20 results), and answers `GET /archive/swarm` with the DHT estimates of a batch of hashes through the engine's scrape, cached in memory for 10 minutes. |
+| `uiweb_v2_archive_swarm.go` | the Archive's seed/leech column: decides when it is shown (the box, or a search with at most 20 results), and answers `GET /archive/swarm` with the DHT estimates of a batch of hashes through the engine's scrape, cached in memory for 10 minutes; opens the `.torrent` link of a public row to learn its hash, and marks the rows of private trackers (declared by the indexer manager, or learned from a torrent's private flag) with a lock instead of a count. |
 | `indexer_health.go` | indexer health (Prowlarr). |
 | `tmdb.go` / `tvdb.go` | TMDB and TheTVDB metadata. |
 | `series_metadata.go`, `tvdb_metadata.go` | where the series metadata comes from: TMDB when its key is set, otherwise TVDB with the same calls and result shapes. |

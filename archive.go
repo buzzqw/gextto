@@ -1084,6 +1084,25 @@ func (a *Archive) InfoHashesByID(ids []int64) (map[int64]string, error) {
 	return out, rows.Err()
 }
 
+// ListingByID returns the link and source of one archived row.
+func (a *Archive) ListingByID(id int64) (link, source string, err error) {
+	err = a.reader().QueryRow("SELECT magnet, COALESCE(source,'') FROM archive WHERE id=?1", id).Scan(&link, &source)
+	return link, source, err
+}
+
+// SetListingHash records the infohash of a `.torrent`-only row, learned by
+// opening its link; the link stays, so a private passkey or tracker list is
+// not lost. A row that already has a hash, or a hash another row already
+// carries, is left as it is.
+func (a *Archive) SetListingHash(id int64, hash string) error {
+	hash = strings.ToLower(strings.TrimSpace(hash))
+	if !archiveSwarmHashValid(hash) {
+		return fmt.Errorf("invalid infohash")
+	}
+	_, err := a.db.Exec("UPDATE OR IGNORE archive SET magnet_hash=?1 WHERE id=?2 AND COALESCE(magnet_hash,'')=''", hash, id)
+	return err
+}
+
 // BrowsePage returns one page of archive entries with the total count.
 func (a *Archive) BrowsePage(query string, page, limit int) (*ArchivePage, error) {
 	limit = clampInt(limit, 1, 500)

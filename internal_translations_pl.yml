@@ -7045,3 +7045,7 @@ pol:
   "La DHT non ha risposto: riprova più tardi.": "DHT nie odpowiedziało: spróbuj później."
   "Nessuno annuncia questo torrent sulla DHT: può essere morto, oppure vivere solo sul suo tracker.": "Nikt nie ogłasza tego torrenta w DHT: może być martwy albo żyć tylko na swoim trackerze."
   "Stima dalla DHT: %d seed e %d leech. Non conta chi usa solo il tracker.": "Szacunek z DHT: %d seedów i %d leechów. Nie liczy tych, którzy używają tylko trackera."
+  "Gextto apre il link .torrent per leggerne l'hash, poi chiede alla DHT…": "Gextto otwiera link .torrent, aby odczytać jego hash, a potem pyta DHT…"
+  "Torrent di un tracker privato: non usa la DHT, quindi seed e leech li conosce solo il suo tracker. Non è un errore.": "Torrent z prywatnego trackera: nie korzysta z DHT, więc seedów i leecherów zna tylko jego tracker. To nie jest błąd."
+  "Il link .torrent non si è aperto, quindi l'hash non è noto: Gextto riprova tra qualche minuto.": "Link .torrent się nie otworzył, więc hash jest nieznany: Gextto spróbuje ponownie za kilka minut."
+  "🔒 indica un tracker privato: i suoi torrent non usano la DHT, quindi non c'è un numero da mostrare e non è un errore.": "🔒 oznacza prywatny tracker: jego torrenty nie korzystają z DHT, więc nie ma liczby do pokazania i to nie jest błąd."

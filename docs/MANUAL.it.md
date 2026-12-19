@@ -968,7 +968,16 @@ lente), copiare il magnet (il magnete) o eliminare la riga (il cestino).
   | ≈ 26 / 4 | circa 26 seed e 4 leech annunciano il torrent sulla DHT; chi usa solo il tracker non è contato |
   | 0 / 0 | nessuno lo annuncia sulla DHT: il torrent può essere morto, oppure vivere solo sul suo tracker |
   | ? | la DHT non ha risposto: riapri la pagina più tardi |
-  | — | un link `.torrent` di cui Gextto non conosce ancora l'hash: non c'è niente da contare |
+  | 🔒 | torrent di un tracker privato: non usa la DHT, quindi seed e leech li conosce solo il suo tracker. Non è un errore |
+  | — | un link `.torrent` che non si è aperto: Gextto riprova dopo qualche minuto |
+
+  Per le righe che sono solo un link `.torrent` di una sorgente pubblica,
+  Gextto apre il link una volta (al massimo 50 per pagina), ne salva l'hash nella
+  riga e poi chiede alla DHT come per i magnet: la prima volta quelle celle
+  arrivano qualche secondo dopo le altre. Una sorgente è privata quando il
+  gestore degli indexer (indexarr, Jackett, Prowlarr) la dichiara tale, oppure
+  dopo che uno dei suoi torrent è risultato privato: i suoi link non vengono
+  aperti e le sue righe mostrano subito il lucchetto.
 
 - La scheda **Visti dai feed** raggruppa le release per titolo, con il numero di
   versioni e la migliore risoluzione e punteggio: espandi un gruppo per

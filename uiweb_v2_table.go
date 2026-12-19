@@ -253,7 +253,9 @@ type v2TableData struct {
 	Swarm          bool
 	SwarmAuto      bool
 	SwarmBatches   []string
-	Notice        *v2ActionNotice
+	SwarmShown     bool
+	SwarmPrivate   bool
+	Notice         *v2ActionNotice
 	// SelectName and Bulk are set on the selectable library tables: each row
 	// has a checkbox bound to the Bulk panel's form.
 	SelectName string

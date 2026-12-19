@@ -269,3 +269,16 @@ func TestRedactURLSecretsKeepsOffsetsPastInvalidUTF8(t *testing.T) {
 		t.Fatalf("redaction landed in the wrong place: %q", got)
 	}
 }
+
+func TestTorrentPrivate(t *testing.T) {
+	for payload, want := range map[string]bool{
+		"d4:infod6:lengthi1e4:name1:x7:privatei1eee": true,
+		"d4:infod6:lengthi1e4:name1:x7:privatei0eee": false,
+		"d4:infod6:lengthi1e4:name1:xee":             false,
+		"not a torrent":                              false,
+	} {
+		if got := TorrentPrivate([]byte(payload)); got != want {
+			t.Errorf("TorrentPrivate(%q) = %v, want %v", payload, got, want)
+		}
+	}
+}

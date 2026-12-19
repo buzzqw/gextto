@@ -6442,3 +6442,7 @@ eng:
   "La DHT non ha risposto: riprova più tardi.": "The DHT did not answer: try again later."
   "Nessuno annuncia questo torrent sulla DHT: può essere morto, oppure vivere solo sul suo tracker.": "Nobody announces this torrent on the DHT: it may be dead, or live only on its tracker."
   "Stima dalla DHT: %d seed e %d leech. Non conta chi usa solo il tracker.": "DHT estimate: %d seeds and %d leechers. People who use only the tracker are not counted."
+  "Gextto apre il link .torrent per leggerne l'hash, poi chiede alla DHT…": "Gextto opens the .torrent link to read its hash, then asks the DHT…"
+  "Torrent di un tracker privato: non usa la DHT, quindi seed e leech li conosce solo il suo tracker. Non è un errore.": "Torrent from a private tracker: it does not use the DHT, so only its tracker knows its seeds and leechers. This is not an error."
+  "Il link .torrent non si è aperto, quindi l'hash non è noto: Gextto riprova tra qualche minuto.": "The .torrent link did not open, so the hash is unknown: Gextto tries again in a few minutes."
+  "🔒 indica un tracker privato: i suoi torrent non usano la DHT, quindi non c'è un numero da mostrare e non è un errore.": "🔒 marks a private tracker: its torrents do not use the DHT, so there is no figure to show and it is not an error."

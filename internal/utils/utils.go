@@ -612,6 +612,32 @@ func TorrentInfoHash(bytes []byte) (string, bool) {
 	return hex.EncodeToString(sum[:]), true
 }
 
+// TorrentPrivate reports whether a bencoded .torrent sets private=1 in its
+// info dictionary (BEP 27): such a torrent must not be looked up on the DHT.
+func TorrentPrivate(bytes []byte) bool {
+	start, end, ok := bencodeInfoSpan(bytes)
+	if !ok || start >= end || bytes[start] != 'd' {
+		return false
+	}
+	info := bytes[:end]
+	index := start + 1
+	for index < end && info[index] != 'e' {
+		keyEnd, ok := bencodeValueEnd(info, index)
+		if !ok {
+			return false
+		}
+		valueEnd, ok := bencodeValueEnd(info, keyEnd)
+		if !ok || valueEnd > end {
+			return false
+		}
+		if string(info[index:keyEnd]) == "7:private" {
+			return string(info[keyEnd:valueEnd]) == "i1e"
+		}
+		index = valueEnd
+	}
+	return false
+}
+
 // TorrentName returns the name in the info dictionary of a bencoded .torrent
 // file (the folder or file name the torrent creates).
 func TorrentName(bytes []byte) (string, bool) {

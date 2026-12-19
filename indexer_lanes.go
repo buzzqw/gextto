@@ -88,6 +88,9 @@ type managerIndexer struct {
 	title string
 	dedup string
 	caps  *searchCaps
+	// private marks a private or semi-private tracker, as the manager
+	// declares it: its torrents do not use the DHT.
+	private bool
 }
 
 type laneListEntry struct {
@@ -187,6 +190,7 @@ func readManagerIndexers(ctx context.Context, indexer IndexerConfig) ([]managerI
 				Enable         bool   `json:"enable"`
 				Protocol       string `json:"protocol"`
 				DefinitionName string `json:"definitionName"`
+				Privacy        string `json:"privacy"`
 			}
 			if json.Unmarshal(raw, &item) != nil || !item.Enable || failing[item.ID] {
 				continue
@@ -204,7 +208,8 @@ func readManagerIndexers(ctx context.Context, indexer IndexerConfig) ([]managerI
 				dedup: dedup,
 				// The capabilities of this one indexer, not the intersection
 				// over all of them the aggregate has to use.
-				caps: parseProwlarrCaps("[" + string(raw) + "]"),
+				caps:    parseProwlarrCaps("[" + string(raw) + "]"),
+				private: managerPrivacyIsPrivate(item.Privacy),
 			})
 		}
 		return out, nil
@@ -218,6 +223,7 @@ func readManagerIndexers(ctx context.Context, indexer IndexerConfig) ([]managerI
 			ID         string `xml:"id,attr"`
 			Configured string `xml:"configured,attr"`
 			Title      string `xml:"title"`
+			Type       string `xml:"type"`
 		} `xml:"indexer"`
 	}
 	if err := xml.Unmarshal(body, &doc); err != nil {
@@ -228,9 +234,16 @@ func readManagerIndexers(ctx context.Context, indexer IndexerConfig) ([]managerI
 		if item.ID == "" || strings.EqualFold(item.Configured, "false") {
 			continue
 		}
-		out = append(out, managerIndexer{id: item.ID, title: item.Title, dedup: trackerKey(item.ID)})
+		out = append(out, managerIndexer{id: item.ID, title: item.Title, dedup: trackerKey(item.ID), private: managerPrivacyIsPrivate(item.Type)})
 	}
 	return out, nil
+}
+
+// managerPrivacyIsPrivate reads a manager's privacy value: Prowlarr says
+// "private"/"semiPrivate", Jackett and indexarr "private"/"semi-private".
+func managerPrivacyIsPrivate(value string) bool {
+	value = strings.ToLower(strings.TrimSpace(value))
+	return value == "private" || strings.HasPrefix(value, "semi")
 }
 
 type laneHTTPError struct{ status int }

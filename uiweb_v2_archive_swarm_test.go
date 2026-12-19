@@ -1,6 +1,8 @@
 package gextto
 
 import (
+	"crypto/sha1"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/http"
@@ -9,6 +11,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 // swarmTestEngine is an engine that can scrape the DHT; only ScrapeSwarm is
@@ -145,11 +148,17 @@ func TestArchiveSwarmUsesTheHashOfATorrentLink(t *testing.T) {
 	if items[0]["info_hash"] != hash {
 		t.Fatalf("link row hash = %v, want %s", items[0]["info_hash"], hash)
 	}
-	if _, ok := items[1]["info_hash"]; ok {
-		t.Fatal("a row with no known hash got one")
+	// A link with no known hash is opened on demand: the page asks for it by
+	// row id, never by URL.
+	want := fmt.Sprintf("link:%d", id+1)
+	if items[1]["info_hash"] != want {
+		t.Fatalf("link row without hash = %v, want %s", items[1]["info_hash"], want)
 	}
-	if cell := v2SwarmCell(items[1]["info_hash"]); !strings.Contains(cell, "—") {
-		t.Fatalf("a row without hash must show a dash, got %s", cell)
+	if cell := v2SwarmCell(items[1]["info_hash"]); !strings.Contains(cell, fmt.Sprintf(`id="v2-swarm-l%d"`, id+1)) {
+		t.Fatalf("a link row must wait for its cell, got %s", cell)
+	}
+	if len(data.SwarmBatches) != 2 || data.SwarmBatches[1] != fmt.Sprintf("l=%d", id+1) {
+		t.Fatalf("batches = %v, want one of hashes and one of link rows", data.SwarmBatches)
 	}
 }
 
@@ -242,5 +251,172 @@ func TestArchiveSwarmRendersBoxColumnAndLoaders(t *testing.T) {
 		if !strings.Contains(body, want) {
 			t.Fatalf("the archive panel lacks %q", want)
 		}
+	}
+}
+
+// resetArchiveSwarmLinks empties what the link resolution learned.
+func resetArchiveSwarmLinks(t *testing.T) {
+	t.Helper()
+	reset := func() {
+		archiveSwarmMu.Lock()
+		archiveSwarmLinkFailed = map[int64]time.Time{}
+		archiveSwarmLinkHash = map[int64]string{}
+		archiveSwarmLearnedPrivate = map[string]bool{}
+		archiveSwarmMu.Unlock()
+	}
+	reset()
+	t.Cleanup(reset)
+}
+
+// swarmLinkState is an archive with one `.torrent` row from source, whose
+// link serves payload, and a state that may fetch from the test server.
+func swarmLinkState(t *testing.T, source string, payload []byte) (*AppState, *Archive, int64, *swarmTestEngine) {
+	t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/x-bittorrent")
+		_, _ = w.Write(payload)
+	}))
+	t.Cleanup(server.Close)
+	archive := openTestArchive(t)
+	link := server.URL + "/dl/1.torrent"
+	result, err := archive.db.Exec(
+		"INSERT INTO archive(title,magnet,magnet_key,source,quality_score,added_at) VALUES ('Series A S01E01',?1,?2,?3,0,datetime('now'))",
+		link, []byte("key-1"), source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, _ := result.LastInsertId()
+	cfg := DefaultConfig()
+	if cfg.Settings == nil {
+		cfg.Settings = map[string]string{}
+	}
+	cfg.Settings["web_sources_allow_private"] = "true"
+	engine := &swarmTestEngine{seeders: 12, peers: 40}
+	s := &AppState{torrent_engine: engine, archive: archive, engine: NewEngine()}
+	s.config_cache = &ConfigCache{generation: ConfigGeneration(), cfg: &cfg, valid: true}
+	return s, archive, id, engine
+}
+
+// TestArchiveSwarmLinkLearnsItsHash: a public `.torrent` row is opened once,
+// its hash is kept in the row (the link stays) and its cell gets a count.
+func TestArchiveSwarmLinkLearnsItsHash(t *testing.T) {
+	resetArchiveSwarmCache(t)
+	resetArchiveSwarmLinks(t)
+	info := "d6:lengthi1e4:name1:xe"
+	payload := []byte("d4:info" + info + "e")
+	sum := sha1.Sum([]byte(info))
+	hash := hex.EncodeToString(sum[:])
+	s, archive, id, engine := swarmLinkState(t, "indexarr:Public Site", payload)
+
+	w := httptest.NewRecorder()
+	V2ArchiveSwarm(w, httptest.NewRequest(http.MethodGet, fmt.Sprintf("/archive/swarm?l=%d", id), nil), s)
+	body := w.Body.String()
+	if !strings.Contains(body, fmt.Sprintf(`id="v2-swarm-l%d" hx-swap-oob="true"`, id)) || !strings.Contains(body, "≈ 12 / 40") {
+		t.Fatalf("no count for the link row: %s", body)
+	}
+	if engine.calls.Load() != 1 {
+		t.Fatalf("%d scrapes, want 1", engine.calls.Load())
+	}
+	var stored, link string
+	if err := archive.db.QueryRow("SELECT COALESCE(magnet_hash,''), magnet FROM archive WHERE id=?1", id).Scan(&stored, &link); err != nil {
+		t.Fatal(err)
+	}
+	if stored != hash || !strings.HasSuffix(link, "/dl/1.torrent") {
+		t.Fatalf("row hash %q link %q: want the hash kept and the link unchanged", stored, link)
+	}
+}
+
+// TestArchiveSwarmPrivateTorrentShowsALock: a torrent with the private flag is
+// never looked up on the DHT. Its cell is a lock that says why, the hash is not
+// kept (a later page would scrape it), and its source is known private from
+// then on, so its other rows are not opened at all.
+func TestArchiveSwarmPrivateTorrentShowsALock(t *testing.T) {
+	resetArchiveSwarmCache(t)
+	resetArchiveSwarmLinks(t)
+	payload := []byte("d4:infod6:lengthi1e4:name1:x7:privatei1eee")
+	s, archive, id, engine := swarmLinkState(t, "https://feed.example/rss", payload)
+
+	w := httptest.NewRecorder()
+	V2ArchiveSwarm(w, httptest.NewRequest(http.MethodGet, fmt.Sprintf("/archive/swarm?l=%d", id), nil), s)
+	body := w.Body.String()
+	if !strings.Contains(body, "🔒") || !strings.Contains(body, "swarm-private") || !strings.Contains(body, "Non è un errore") {
+		t.Fatalf("a private torrent must show the lock with its reason: %s", body)
+	}
+	if engine.calls.Load() != 0 {
+		t.Fatal("a private torrent was looked up on the DHT")
+	}
+	var stored string
+	_ = archive.db.QueryRow("SELECT COALESCE(magnet_hash,'') FROM archive WHERE id=?1", id).Scan(&stored)
+	if stored != "" {
+		t.Fatalf("the hash of a private torrent was kept: %s", stored)
+	}
+	items := []map[string]any{
+		{"id": float64(id + 1), "source": "https://feed.example/rss", "magnet": "https://feed.example/dl/2.torrent"},
+		{"id": float64(id + 2), "source": "https://feed.example/rss", "magnet": "magnet:?xt=urn:btih:" + strings.Repeat("d", 40)},
+	}
+	data := v2TableData{}
+	v2ArchiveSwarmPrepare(s, swarmTestRequest("swarm=1"), &data, nil, items, 2)
+	for _, item := range items {
+		if item["info_hash"] != archiveSwarmPrivate {
+			t.Fatalf("a row of a source known private = %v, want the lock", item["info_hash"])
+		}
+	}
+	if len(data.SwarmBatches) != 0 || !data.SwarmPrivate || !data.SwarmShown {
+		t.Fatalf("batches %v private %v shown %v: private rows ask nothing, and the note explains the lock", data.SwarmBatches, data.SwarmPrivate, data.SwarmShown)
+	}
+}
+
+// TestArchiveSourcePrivateMatchesSites: an archived source names a site of the
+// indexer manager in several ways; the longest site title it names decides.
+func TestArchiveSourcePrivateMatchesSites(t *testing.T) {
+	resetArchiveSwarmLinks(t)
+	titles := map[string]bool{"torrentgalaxy": false, "mircrew": true, "extto": false, "iptorrents": true, "corsaroblu (account)": true, "corsaroblu": false}
+	for source, want := range map[string]bool{
+		"indexarr:MirCrew":                   true,
+		"indexarr:TorrentGalaxy – MIRCrewRS": false,
+		"ExtTo – MIRCrew":                    false,
+		"Jackett - IPTorrents":               true,
+		"mircrew indexerr":                   true,
+		"indexarr:CorsaroBlu (account)":      true,
+		"indexarr:CorsaroBlu":                false,
+		"https://feed.example/rss":           false,
+		"":                                   false,
+	} {
+		if got := archiveSourcePrivate(titles, source); got != want {
+			t.Errorf("archiveSourcePrivate(%q) = %v, want %v", source, got, want)
+		}
+	}
+}
+
+// TestManagerPrivacyIsPrivate: the managers' privacy words.
+func TestManagerPrivacyIsPrivate(t *testing.T) {
+	for value, want := range map[string]bool{"private": true, "semi-private": true, "semiPrivate": true, "public": false, "": false} {
+		if got := managerPrivacyIsPrivate(value); got != want {
+			t.Errorf("managerPrivacyIsPrivate(%q) = %v, want %v", value, got, want)
+		}
+	}
+}
+
+// TestArchiveSwarmLinkOpenedOnce: a row whose hash the archive cannot keep
+// (another row already carries that torrent) is not opened again: the next
+// page takes the hash learned the first time.
+func TestArchiveSwarmLinkOpenedOnce(t *testing.T) {
+	resetArchiveSwarmCache(t)
+	resetArchiveSwarmLinks(t)
+	info := "d6:lengthi1e4:name1:xe"
+	sum := sha1.Sum([]byte(info))
+	hash := hex.EncodeToString(sum[:])
+	s, archive, id, _ := swarmLinkState(t, "indexarr:Public Site", []byte("d4:info"+info+"e"))
+	if _, err := archive.db.Exec(
+		"INSERT INTO archive(title,magnet,magnet_key,magnet_hash,source,quality_score,added_at) VALUES ('Series A S01E01','magnet:?xt=urn:btih:'||?1,?2,?1,'other',0,datetime('now'))",
+		hash, []byte("key-2")); err != nil {
+		t.Fatal(err)
+	}
+	V2ArchiveSwarm(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, fmt.Sprintf("/archive/swarm?l=%d", id), nil), s)
+	items := []map[string]any{{"id": float64(id), "source": "indexarr:Public Site", "magnet": "http://indexer.example/dl/1.torrent"}}
+	data := v2TableData{}
+	v2ArchiveSwarmPrepare(s, swarmTestRequest("swarm=1"), &data, nil, items, 1)
+	if items[0]["info_hash"] != hash {
+		t.Fatalf("the row = %v, want the hash learned the first time instead of opening the link again", items[0]["info_hash"])
 	}
 }

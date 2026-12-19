@@ -947,7 +947,15 @@ the row (🗑️).
   | ≈ 26 / 4 | about 26 seeds and 4 leechers announce the torrent on the DHT; who uses only the tracker is not counted |
   | 0 / 0 | nobody announces it on the DHT: the torrent may be dead, or live only on its tracker |
   | ? | the DHT did not answer: show the page again later |
-  | — | a `.torrent` link whose hash Gextto does not know yet: there is nothing to count |
+  | 🔒 | a private tracker's torrent: it does not use the DHT, so only its tracker knows its seeds and leechers. It is not an error |
+  | — | a `.torrent` link that did not open: Gextto tries again after a few minutes |
+
+  For rows that are only a `.torrent` link from a public source, Gextto opens
+  the link once (at most 50 per page), keeps its hash in the row and then asks
+  the DHT as for magnets: the first time those cells arrive a few seconds after
+  the others. A source is private when the indexer manager (indexarr, Jackett,
+  Prowlarr) declares it so, or once one of its torrents turned out private: its
+  links are not opened and its rows show the lock at once.
 
 - The **Seen in feeds** tab groups releases by title, with the number of
   versions and the best resolution and score: expand a group to queue one.
