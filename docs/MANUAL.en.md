@@ -945,7 +945,7 @@ the row (🗑️).
   | Cell | Meaning |
   |---|---|
   | ≈ 26 / 4 | about 26 seeds and 4 leechers announce the torrent on the DHT; who uses only the tracker is not counted |
-  | 0 / 0 | nobody announces it on the DHT: the torrent may be dead, or live only on its tracker |
+  | - / - | nobody announces it on the DHT: whether it has seeds and leechers is unknown, the torrent may be dead or live only on its tracker |
   | ? | the DHT did not answer: show the page again later |
   | 🔒 | a private tracker's torrent: it does not use the DHT, so only its tracker knows its seeds and leechers. It is not an error |
   | — | a `.torrent` link that did not open: Gextto tries again after a few minutes |

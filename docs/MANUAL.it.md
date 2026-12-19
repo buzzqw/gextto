@@ -966,7 +966,7 @@ lente), copiare il magnet (il magnete) o eliminare la riga (il cestino).
   | Cella | Significato |
   |---|---|
   | ≈ 26 / 4 | circa 26 seed e 4 leech annunciano il torrent sulla DHT; chi usa solo il tracker non è contato |
-  | 0 / 0 | nessuno lo annuncia sulla DHT: il torrent può essere morto, oppure vivere solo sul suo tracker |
+  | - / - | nessuno lo annuncia sulla DHT: non si sa se ha seed e leech, il torrent può essere morto oppure vivere solo sul suo tracker |
   | ? | la DHT non ha risposto: riapri la pagina più tardi |
   | 🔒 | torrent di un tracker privato: non usa la DHT, quindi seed e leech li conosce solo il suo tracker. Non è un errore |
   | — | un link `.torrent` che non si è aperto: Gextto riprova dopo qualche minuto |

@@ -352,7 +352,7 @@ func writeArchiveSwarmCount(b *strings.Builder, key string, noProber bool, count
 		fmt.Fprintf(b, `<span class="swarm-cell muted" id="v2-swarm-%s" hx-swap-oob="true" title="%s">?</span>`,
 			key, stdhtml.EscapeString(tr("La DHT non ha risposto: riprova più tardi.")))
 	case count.seeders == 0 && count.peers == 0:
-		fmt.Fprintf(b, `<span class="swarm-cell muted" id="v2-swarm-%s" hx-swap-oob="true" title="%s">0 / 0</span>`,
+		fmt.Fprintf(b, `<span class="swarm-cell muted" id="v2-swarm-%s" hx-swap-oob="true" title="%s">- / -</span>`,
 			key, stdhtml.EscapeString(tr("Nessuno annuncia questo torrent sulla DHT: può essere morto, oppure vivere solo sul suo tracker.")))
 	default:
 		fmt.Fprintf(b, `<span class="swarm-cell" id="v2-swarm-%s" hx-swap-oob="true" title="%s">≈ %d / %d</span>`,

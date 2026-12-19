@@ -420,3 +420,14 @@ func TestArchiveSwarmLinkOpenedOnce(t *testing.T) {
 		t.Fatalf("the row = %v, want the hash learned the first time instead of opening the link again", items[0]["info_hash"])
 	}
 }
+
+// TestArchiveSwarmNobodyAnnouncingIsADash: a DHT that knows no peer does not
+// prove the swarm is empty (a tracker-only torrent looks the same), so the cell
+// says «unknown», not a zero count.
+func TestArchiveSwarmNobodyAnnouncingIsADash(t *testing.T) {
+	var b strings.Builder
+	writeArchiveSwarmCount(&b, strings.Repeat("e", 40), false, archiveSwarmCount{}, func(s string) string { return s })
+	if !strings.Contains(b.String(), ">- / -</span>") || strings.Contains(b.String(), "0 / 0") {
+		t.Fatalf("an empty DHT answer must show «- / -»: %s", b.String())
+	}
+}
