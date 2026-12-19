@@ -2350,6 +2350,11 @@ html.settings-only-modified .settings-panel:not(:has(.setting-modified-row)):not
    and a long source ends with an ellipsis instead of running over the score. */
 .archive-table th:last-child, .archive-table td:last-child { width: 12.5rem; }
 .archive-table td:nth-child(2) { overflow: hidden; text-overflow: ellipsis; }
+/* The Seed/leech column, when shown, sits fifth before the actions: a fixed
+   width for «≈ 170 / 33», or the fixed layout splits the free space between it
+   and the title. Without it the fifth column is the actions and keeps its own. */
+.archive-table th:nth-child(5):not(:last-child),
+.archive-table td:nth-child(5):not(:last-child) { width: 7.5rem; }
 /* On a phone the archive table is wider than the screen: with its fixed layout
    and no minimum width the title column collapsed to one character per line
    (a single row grew to a page). Keep the columns readable and let the wrap
