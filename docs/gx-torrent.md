@@ -1823,7 +1823,10 @@ RPC server is disabled.
     table, and the closest nodes answer within about two seconds. The routing
     table is usually full (500 nodes), so the nodes met on the way are kept as
     **transient contacts** (at most 1,024, two minutes each) outside the table,
-    whose replies are still matched. `GET /api/v1/scrape?hash=` gives the same
+    whose replies are still matched. The **peer lookup** of a download and the
+    BEP 44 `get` walk the same way (at most 64 and 32 queries; eight lookups at
+    once, the rest wait), and a download is announced when its lookup ends,
+    to the eight closest nodes that answered (BEP 5). `GET /api/v1/scrape?hash=` gives the same
     estimate for a torrent the session does not hold: Gextto uses it for the
     Archive's **Seed/leech** column and before queuing a release whose seeders
     the indexer did not report. The filters are added to the normal answer, as

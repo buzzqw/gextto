@@ -203,6 +203,10 @@ type DHT struct {
 	scrapeRequest chan scrapeRequest
 	scrapeDone    chan InfoHash
 	scrapes       map[InfoHash]*scrapeCollector
+	// Peer lookups walking towards their swarm, and those waiting for a
+	// slot (run-loop owned, see peer_walk.go).
+	peerWalks       map[InfoHash]*peerWalk
+	peerWalkWaiting map[InfoHash]struct{}
 	// BEP 44 outbound client state (run-loop owned). bep44s is keyed by the
 	// lookup id; bep44Seq hands out ids.
 	bep44Request chan bep44LookupRequest
@@ -283,6 +287,8 @@ func makeNode(cfg Config) *DHT {
 	node.scrapeRequest = make(chan scrapeRequest, 4)
 	node.scrapeDone = make(chan InfoHash, 4)
 	node.scrapes = make(map[InfoHash]*scrapeCollector)
+	node.peerWalks = make(map[InfoHash]*peerWalk)
+	node.peerWalkWaiting = make(map[InfoHash]struct{})
 	node.bep44Request = make(chan bep44LookupRequest, 4)
 	node.bep44Done = make(chan uint64, 4)
 	node.sampleRequest = make(chan sampleRequest, 16)
@@ -382,20 +388,11 @@ func (d *DHT) Port() int {
 	return <-d.portRequest
 }
 
-// getPeers asks the closest nodes for infoHash's peers, falling back to
-// the bootstrap routers on an empty table.
+// getPeers looks up infoHash's peers: a closest-first walk towards the nodes
+// that store the swarm (peer_walk.go), started from the closest nodes of the
+// table or, on an empty table, from the bootstrap routers.
 func (d *DHT) getPeers(infoHash InfoHash) {
-	closest := d.routingTable.lookupFiltered(infoHash)
-	if len(closest) == 0 {
-		for _, s := range d.routers() {
-			if r, e := d.routingTable.getOrCreateNode("", s, d.config.UDPProto); e == nil {
-				d.getPeersFrom(r, infoHash)
-			}
-		}
-	}
-	for _, r := range closest {
-		d.getPeersFrom(r, infoHash)
-	}
+	d.startPeerWalk(infoHash, time.Now())
 }
 
 // findNode searches the table (or the routers, when empty) for id.
@@ -564,6 +561,7 @@ func (d *DHT) loop() {
 		case ih := <-d.removeInfoHash:
 			d.peerStore.removeLocalDownload(ih)
 			delete(d.peerPulls, ih)
+			delete(d.peerWalkWaiting, ih)
 		case req := <-d.scrapeRequest:
 			d.startScrape(req)
 		case ih := <-d.scrapeDone:
@@ -598,6 +596,7 @@ func (d *DHT) loop() {
 			d.publishTableView(now)
 		case now := <-peerPullTicker.C:
 			d.runPeerPullTick(now)
+			d.runPeerWalkTick(now)
 		case <-secretRotateTicker.C:
 			d.tokenSecrets = []string{d.newTokenSecret(), d.tokenSecrets[0]}
 		case d.portRequest <- d.config.Port:
@@ -866,7 +865,7 @@ func (d *DHT) handleResponsePacket(p packetType, r responseType) {
 	}
 	if !existed {
 		if tn := d.routingTable.transientNode(addr, time.Now()); tn != nil {
-			d.absorbTransientReply(tn, r)
+			d.absorbTransientReply(tn, p, r)
 			return
 		}
 		d.DebugLogger.Debugf("DHT: Received reply from a host we don't know: %v", p.raddr)
@@ -891,22 +890,33 @@ func (d *DHT) handleResponsePacket(p packetType, r responseType) {
 	}
 }
 
-// absorbTransientReply handles the reply of a contact a scrape reached while
-// the table was full: only the scrape it answers learns from it. The node
-// does not enter the table and the reply does not move our identity (BEP 42)
-// or the neighborhood.
-func (d *DHT) absorbTransientReply(node *remoteNode, r responseType) {
+// absorbTransientReply handles the reply of a contact a walk (scrape, peer
+// lookup, BEP 44 get) reached while the table was full: only the walk it
+// answers learns from it. The node does not enter the table and the reply
+// does not move our identity (BEP 42) or the neighborhood.
+func (d *DHT) absorbTransientReply(node *remoteNode, p packetType, r responseType) {
 	query, ok := node.pendingQueries[r.T]
-	if !ok || query.Type != "get_peers" || !query.scrape {
+	if !ok || (query.Type != "get_peers" && query.Type != "get") {
 		return
 	}
 	delete(node.pendingQueries, r.T)
 	if node.id == "" {
 		node.id = r.R.Id
 	}
+	if query.Type == "get" {
+		d.handleBep44Reply(node, p, query)
+		return
+	}
 	totalRecvGetPeersReply.Add(1)
-	d.collectScrape(query.ih, r.R)
-	d.followScrape(node, query.ih, d.nodeResponseFields(r.R.Nodes, r.R.Nodes6))
+	if query.scrape {
+		d.collectScrape(query.ih, r.R)
+		d.followScrape(node, query.ih, d.nodeResponseFields(r.R.Nodes, r.R.Nodes6))
+		return
+	}
+	if r.R.Values != nil {
+		d.publishPeers(query.ih, node, r.R.Values)
+	}
+	d.followPeerWalk(node, query.ih, r.R)
 }
 
 // absorbReply folds one answered query into the node: reachability,
@@ -1126,7 +1136,10 @@ func tagPendingQuery(r *remoteNode, transId string, ih InfoHash) {
 }
 
 func (d *DHT) announcePeer(address net.UDPAddr, ih InfoHash, port int, token string) {
-	r, err := d.routingTable.getOrCreateNode("", address.String(), d.config.UDPProto)
+	// A transient contact when the table is full: the closest nodes a walk
+	// reached are rarely in the table, and refusing them left the swarm
+	// without our announce.
+	r, err := d.routingTable.lookupContact("", address.String(), d.config.UDPProto, time.Now())
 	if err != nil {
 		d.DebugLogger.Debugf("announcePeer error: %v", err)
 		return
@@ -1382,12 +1395,14 @@ func (d *DHT) processGetPeerResults(node *remoteNode, resp responseType) {
 		d.collectScrape(query.ih, resp.R)
 		d.followScrape(node, query.ih, d.nodeResponseFields(resp.R.Nodes, resp.R.Nodes6))
 	}
-	port := d.peerStore.hasLocalDownload(query.ih)
-	if port != 0 {
-		d.announcePeer(node.address, query.ih, port, resp.R.Token)
-	}
 	if resp.R.Values != nil {
 		d.publishPeers(query.ih, node, resp.R.Values)
+	}
+	// A reply to a walking lookup advances the walk, which announces to the
+	// closest nodes when it ends; any other reply announces right away.
+	walking := !query.scrape && d.followPeerWalk(node, query.ih, resp.R)
+	if port := d.peerStore.hasLocalDownload(query.ih); port != 0 && !walking {
+		d.announcePeer(node.address, query.ih, port, resp.R.Token)
 	}
 	// Read the "nodes" (IPv4) and/or "nodes6" (IPv6) fields according to the
 	// configured protocol. Each field is parsed and resolved with its own

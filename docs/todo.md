@@ -18,7 +18,7 @@ here.
 The four sections are the triage: **Now** (clear value, low cost), **Measure**
 (clear value, but a number or a refactor comes first), **Plan** (medium value: a
 product decision or a UX improvement), **Later** (foundations and large
-features). 1 + 6 + 7 + 3 = 17 items.
+features). 1 + 5 + 7 + 3 = 16 items.
 
 ## Now
 
@@ -29,7 +29,6 @@ features). 1 + 6 + 7 + 3 = 17 items.
 - **Engine and daemon — session connection budget with many torrents**: the automatic cap raises the shared budget to the 15-connection floor for every torrent, so 233 seeding torrents are allowed about 3,500 connections against a 300 budget (the stall report behind Rookparcel #30 came from idle connections saturating a session limit). Gate: a measurement of CPU and peer count with many seeded torrents, then a decision on sharing below the floor and on freeing idle connections across torrents.
 - **Engine — disk write pacing**: the write ring lets the network run ahead of a slow disk; on a memory card or USB stick a batched write paced to the measured disk rate (and fetching in order while the disk is the limit) would keep the transfer from stalling and dropping peers. Gate: a before/after measurement on a slow disk and a decision on whether the sequential switch belongs with it.
 - **Benchmark — refresh the whole client table**: the other clients' images, the kernel and Docker have moved on since the published full round, so a round of gx-torrent alone can no longer replace its rows in `docs/measurements.md`. Gate: a quiet night with the media server's library scan out of the small hours, a full round of every client, and every table replaced.
-- **Engine — peer and BEP 44 lookups with a full routing table**: the table is full (500 nodes) most of the time and refuses every new address, so a `get_peers` for a download or a BEP 44 `get` can only ask the nodes it already knows and rarely reaches the ones that store the swarm (the torrents in the session show no peer from the DHT); the scrape solved the same problem with transient contacts and a closest-first walk. Gate: a before/after count of the peers the DHT finds for live torrents, then the same walk for `get_peers` and `bep44_client.go`, within the peer-pull rate limits.
 - **Archive — DHT crawler as a source** *(decision)*: a crawl (BEP 51 samples, `get_peers` straight to the sampling node, peers geolocated, BEP 9 metadata read only from the first 16 KiB block) found about 850 Italian releases a day, but how many are not already in the Archive is unknown. Gate: a night-long crawl comparing its Italian finds with the Archive and with the episodes Wanted is missing; build it as an Archive source, marked less trusted, only if it finds what the feeds do not.
 - **Persistence — transactions**: replace the remaining whole-library read-modify-write paths with patch transactions or revisions. Gate: concurrent save tests beyond the series/movie endpoints.
 

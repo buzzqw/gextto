@@ -23,6 +23,10 @@ const (
 	bep44LookupMaxNodes = 32
 	// bep44LookupFanout is how many of the closest nodes seed a lookup.
 	bep44LookupFanout = 8
+	// bep44WalkFanout is how many new gets a reply may start: the lookup
+	// walks closest-first towards the target instead of asking every node a
+	// reply names, which spent its budget one hop away.
+	bep44WalkFanout = 2
 	// bep44PutNodes is how many of the closest nodes receive a put (BEP 44:
 	// the item is stored on the K closest nodes to its target).
 	bep44PutNodes = 8
@@ -60,11 +64,10 @@ type bep44Result struct {
 type bep44Lookup struct {
 	id      uint64
 	req     bep44LookupRequest
-	queried map[string]bool       // node address -> already queried
 	tokens  map[string]bep44Token // node address -> write token from a get reply
 	best    *StoredItem
-	sent    int
 	putSent int
+	walkFront
 }
 
 // GetImmutable fetches the immutable BEP 44 item whose target is given.
@@ -150,27 +153,18 @@ func (d *DHT) bep44Lookup(req bep44LookupRequest) (*StoredItem, error) {
 func (d *DHT) startBep44(req bep44LookupRequest) {
 	d.bep44Seq++
 	lk := &bep44Lookup{
-		id:      d.bep44Seq,
-		req:     req,
-		queried: map[string]bool{},
-		tokens:  map[string]bep44Token{},
+		id:        d.bep44Seq,
+		req:       req,
+		tokens:    map[string]bep44Token{},
+		walkFront: walkFront{asked: map[string]bool{}},
 	}
 	d.bep44s[lk.id] = lk
 
-	closest := d.routingTable.lookupFiltered(InfoHash(string(req.target[:])))
-	for i, r := range closest {
+	for i, r := range d.walkStart(InfoHash(string(req.target[:])), time.Now()) {
 		if i >= bep44LookupFanout {
 			break
 		}
 		d.bep44SendGet(lk, r)
-	}
-	if len(closest) == 0 {
-		// Fall back to the bootstrap routers.
-		for _, s := range d.routers() {
-			if r, err := d.routingTable.getOrCreateNode("", s, d.config.UDPProto); err == nil {
-				d.bep44SendGet(lk, r)
-			}
-		}
 	}
 
 	go func() {
@@ -215,12 +209,14 @@ func (d *DHT) bep44SendGet(lk *bep44Lookup, r *remoteNode) {
 	if r == nil {
 		return
 	}
-	key := r.address.String()
-	if lk.queried[key] || lk.sent >= bep44LookupMaxNodes {
+	if !lk.claim(r.address.String(), bep44LookupMaxNodes) {
 		return
 	}
-	lk.queried[key] = true
-	lk.sent++
+	d.bep44Get(lk, r)
+}
+
+// bep44Get sends the get itself; the caller has claimed the node.
+func (d *DHT) bep44Get(lk *bep44Lookup, r *remoteNode) {
 	transId := r.newQuery("get")
 	if q, ok := r.pendingQueries[transId]; ok {
 		q.bep44 = lk.id
@@ -293,8 +289,11 @@ func (d *DHT) handleBep44Reply(node *remoteNode, p packetType, q *queryType) {
 			}
 		}
 	}
-	d.bep44Traverse(lk, rmap, "nodes", "udp4")
-	d.bep44Traverse(lk, rmap, "nodes6", "udp6")
+	nodes, _ := rmap["nodes"].(string)
+	nodes6, _ := rmap["nodes6"].(string)
+	d.advance(&lk.walkFront, node, InfoHash(string(lk.req.target[:])), d.nodeResponseFields(nodes, nodes6), bep44WalkFanout, bep44LookupMaxNodes, func(next *remoteNode) {
+		d.bep44Get(lk, next)
+	})
 }
 
 // bep44PutClosest sends the put of a publish to the bep44PutNodes nodes closest
@@ -317,19 +316,6 @@ func (d *DHT) bep44PutClosest(lk *bep44Lookup) {
 			break
 		}
 		d.bep44SendPut(lk, tok.node, tok.token)
-	}
-}
-
-// bep44Traverse sends a get to the nodes a reply returned.
-func (d *DHT) bep44Traverse(lk *bep44Lookup, rmap map[string]interface{}, field, proto string) {
-	raw, ok := rmap[field].(string)
-	if !ok || raw == "" {
-		return
-	}
-	for _, addr := range parseNodesString(raw, proto, d.DebugLogger) {
-		if r, err := d.routingTable.getOrCreateNode("", addr, proto); err == nil {
-			d.bep44SendGet(lk, r)
-		}
 	}
 }
 

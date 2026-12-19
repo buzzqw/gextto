@@ -189,6 +189,18 @@ The DHT lives in `internal/dht` (a module of its own). Features:
   official BEP vectors are verified in `bep44_test.go`. Items are paired with an
   expiry heap, so pruning and eviction at the 2048-item cap cost O(log n) under
   the lock instead of two full map scans;
+- **closest-first walks** (`peer_walk.go`, `scrape_client.go`, `bep44_client.go`):
+  a peer lookup, a scrape and a BEP 44 get share one walk (`walkFront`): start
+  from the closest nodes of the table (`walkStart`, unfiltered, congested nodes
+  skipped, routers as a fallback), keep the nodes replies name as candidates
+  sorted by distance, ask the two closest unasked ones per reply, each node
+  once, within a budget (64 for a peer lookup, 72 for a scrape, 32 for a get).
+  A peer lookup runs at most 8 at once (the rest wait), stops early after six
+  replies with peers, and after 4 s announces a local download to the 8
+  closest nodes that answered with a token (BEP 5). With the table full the
+  nodes met on the way are transient contacts, and so is an announce target.
+  Before, a lookup asked the 8 closest table nodes and followed their
+  referrals only while `NumTargetPeers` wanted more, which the engine sets to 0;
 - **rate limit for other people's queries only** (`dht.go`, `admitPacket`): the
   inbound packet limit (`Config.RateLimit`, 100 a second) is spent by packets
   from nodes we have no query in flight to; a reply to one of our own queries

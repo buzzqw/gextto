@@ -80,7 +80,7 @@ func TestBEP44HandleGetReplyImmutable(t *testing.T) {
 	encoded, _ := encodeBencodeValue("Hello World!")
 	lk := &bep44Lookup{
 		id: 1, req: bep44LookupRequest{target: ImmutableTarget(encoded)},
-		queried: map[string]bool{}, tokens: map[string]bep44Token{},
+		walkFront: walkFront{asked: map[string]bool{}}, tokens: map[string]bep44Token{},
 	}
 	d.bep44s[1] = lk
 
@@ -95,7 +95,7 @@ func TestBEP44HandleGetReplyImmutable(t *testing.T) {
 	}
 
 	// A value that does not hash to the target is rejected.
-	lk2 := &bep44Lookup{id: 2, req: bep44LookupRequest{target: ImmutableTarget([]byte("other"))}, queried: map[string]bool{}, tokens: map[string]bep44Token{}}
+	lk2 := &bep44Lookup{id: 2, req: bep44LookupRequest{target: ImmutableTarget([]byte("other"))}, walkFront: walkFront{asked: map[string]bool{}}, tokens: map[string]bep44Token{}}
 	d.bep44s[2] = lk2
 	d.handleBep44Reply(node, reply(t, map[string]interface{}{"v": "Hello World!"}), &queryType{Type: "get", bep44: 2})
 	if lk2.best != nil {
@@ -116,7 +116,7 @@ func TestBEP44HandleGetReplyMutable(t *testing.T) {
 
 	lk := &bep44Lookup{
 		id: 1, req: bep44LookupRequest{target: MutableTarget(pub, salt), mutable: true, pub: pub, salt: salt},
-		queried: map[string]bool{}, tokens: map[string]bep44Token{},
+		walkFront: walkFront{asked: map[string]bool{}}, tokens: map[string]bep44Token{},
 	}
 	d.bep44s[1] = lk
 	node := newRemoteNode(net.UDPAddr{IP: net.IPv4(127, 0, 0, 2), Port: 9}, "n", &d.DebugLogger)
@@ -131,7 +131,7 @@ func TestBEP44HandleGetReplyMutable(t *testing.T) {
 	// A wrong signature (or a wrong key) is rejected.
 	lk2 := &bep44Lookup{
 		id: 2, req: bep44LookupRequest{target: MutableTarget(pub, salt), mutable: true, pub: pub, salt: salt},
-		queried: map[string]bool{}, tokens: map[string]bep44Token{},
+		walkFront: walkFront{asked: map[string]bool{}}, tokens: map[string]bep44Token{},
 	}
 	d.bep44s[2] = lk2
 	d.handleBep44Reply(node, reply(t, map[string]interface{}{
@@ -159,7 +159,7 @@ func TestBEP44HandleGetReplyPublishes(t *testing.T) {
 			target: target, mutable: true, pub: pub, salt: salt, result: resC,
 			publish: &StoredItem{Target: target, Value: map[string]interface{}{"ih": strings.Repeat("q", 20)}, Seq: 1, PublicKey: pub, Signature: SignMutable(priv, 1, encoded, salt)},
 		},
-		queried: map[string]bool{}, tokens: map[string]bep44Token{},
+		walkFront: walkFront{asked: map[string]bool{}}, tokens: map[string]bep44Token{},
 	}
 	d.bep44s[1] = lk
 
@@ -211,5 +211,63 @@ func TestBEP44Finish(t *testing.T) {
 	}
 	if _, ok := d.bep44s[2]; ok {
 		t.Fatal("the lookup was not dropped")
+	}
+}
+
+// getQueryTo returns the transaction of the BEP 44 get last written to addr.
+func getQueryTo(t *testing.T, conn *fakeConn, addr string) string {
+	t.Helper()
+	for i := len(conn.writes) - 1; i >= 0; i-- {
+		if conn.addrs[i].String() != addr {
+			continue
+		}
+		v, err := decodeBencode(conn.writes[i])
+		if err != nil {
+			continue
+		}
+		if m, _ := v.(map[string]interface{}); m["q"] == "get" {
+			tid, _ := m["t"].(string)
+			return tid
+		}
+	}
+	t.Fatalf("no get was sent to %s", addr)
+	return ""
+}
+
+// TestBEP44GetWalksPastAFullTable: an item is stored on the nodes closest to
+// its target, rarely in our table. With the table full a get must still reach
+// the closer node a reply names, as a transient contact, and take its value.
+func TestBEP44GetWalksPastAFullTable(t *testing.T) {
+	d, conn := newClientTestDHT(t)
+	d.stop = make(chan bool)
+	defer close(d.stop)
+	value := "hello"
+	target := ImmutableTarget([]byte("5:hello"))
+	far := strings.Repeat("\xf0", 20)
+	near := string(target[:19]) + "\xff"
+	d.insertTestNode(t, "192.0.2.1:6881", far, "udp4")
+	d.routingTable.maxNodes = 1
+
+	lk := &bep44Lookup{}
+	d.startBep44(bep44LookupRequest{target: target, timeout: time.Hour, result: make(chan bep44Result, 1)})
+	for _, l := range d.bep44s {
+		lk = l
+	}
+	answer := func(addr, id string, r map[string]interface{}, tid string) {
+		r["id"] = id
+		b, err := encodeBencodeValue(replyMessage{T: tid, Y: "r", R: r})
+		if err != nil {
+			t.Fatal(err)
+		}
+		host, _ := net.ResolveUDPAddr("udp4", addr)
+		d.handleResponsePacket(packetType{b: b, raddr: *host}, responseType{T: tid, Y: "r", R: getPeersResponse{Id: id}})
+	}
+	answer("192.0.2.1:6881", far, map[string]interface{}{"nodes": near + encodeCompactPeerAddr("192.0.2.2:6881")}, getQueryTo(t, conn, "192.0.2.1:6881"))
+	answer("192.0.2.2:6881", near, map[string]interface{}{"v": value}, getQueryTo(t, conn, "192.0.2.2:6881"))
+	if lk.best == nil {
+		t.Fatal("the value of a node outside the full table was lost")
+	}
+	if d.routingTable.length() != 1 {
+		t.Fatalf("the table grew to %d nodes past its limit", d.routingTable.length())
 	}
 }
