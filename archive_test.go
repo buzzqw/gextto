@@ -1090,3 +1090,31 @@ func TestArchiveReadHandleUsesAnEscapedSQLitePath(t *testing.T) {
 		t.Fatalf("Count = %d, err=%v; want an empty archive", count, err)
 	}
 }
+
+// TestArchiveBrowsePageOrderedSortsTheWholeResult: a sort by score orders the
+// whole result, so the best release of 3 pages is on page 1; only the fixed
+// clauses reach the SQL, anything else keeps the newest first.
+func TestArchiveBrowsePageOrderedSortsTheWholeResult(t *testing.T) {
+	archive := openTestArchive(t)
+	for i, score := range []int{10, 300, 50} {
+		if _, err := archive.db.Exec(
+			"INSERT INTO archive(title,magnet,magnet_key,source,quality_score,added_at) VALUES (?1,?2,?3,'feed',?4,datetime('now', ?5))",
+			fmt.Sprintf("Series A S01E0%d", i+1), fmt.Sprintf("magnet:?xt=urn:btih:%040d", i+1), []byte(fmt.Sprintf("key-%d", i)), score, fmt.Sprintf("-%d minutes", 10-i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, query := range []string{"", "series"} {
+		top, err := archive.BrowsePageOrdered(query, 1, 1, "quality_score", "desc")
+		if err != nil || len(top.Items) != 1 || top.Items[0].QualityScore != 300 {
+			t.Fatalf("query %q: best first = %+v (%v), want score 300", query, top, err)
+		}
+		low, _ := archive.BrowsePageOrdered(query, 1, 1, "quality_score", "asc")
+		if low.Items[0].QualityScore != 10 {
+			t.Fatalf("query %q: lowest first = %d, want 10", query, low.Items[0].QualityScore)
+		}
+		newest, _ := archive.BrowsePageOrdered(query, 1, 1, "title; DROP TABLE archive", "desc")
+		if newest.Items[0].QualityScore != 50 {
+			t.Fatalf("query %q: an unknown sort must keep the newest first, got score %d", query, newest.Items[0].QualityScore)
+		}
+	}
+}

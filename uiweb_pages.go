@@ -1875,8 +1875,8 @@ func uiTableSpecFor(view string) (uiTableSpec, bool) {
 			ColumnsJSON: uiJSON([]uiColumn{
 				{Key: "title", Label: "Titolo", Format: "truncate"},
 				{Key: "source", Label: "Sorgente", Format: "source"},
-				{Key: "quality_score", Label: "Punteggio", Format: "number"},
-				{Key: "added_at", Label: "Aggiunto", Format: "date"},
+				{Key: "quality_score", Label: "Punteggio", Format: "number", Sortable: true},
+				{Key: "added_at", Label: "Aggiunto", Format: "date", Sortable: true},
 			}),
 			Empty:       "Archivio vuoto.",
 			Search:      true,

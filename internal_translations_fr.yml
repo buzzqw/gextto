@@ -7097,6 +7097,7 @@ fra:
   "La DHT non ha risposto: riprova più tardi.": "Le DHT n'a pas répondu : réessaie plus tard."
   "Nessuno annuncia questo torrent sulla DHT: può essere morto, oppure vivere solo sul suo tracker.": "Personne n'annonce ce torrent sur le DHT : il est peut-être mort, ou ne vit que sur son tracker."
   "Stima dalla DHT: %d seed e %d leech. Non conta chi usa solo il tracker.": "Estimation du DHT : %d seeds et %d leechers. Ceux qui n'utilisent que le tracker ne sont pas comptés."
+  "Ordina le righe di questa pagina per numero di seed, poi di leech: i valori ci sono solo per la pagina mostrata. Le righe senza un numero vanno in fondo.": "Trie les lignes de cette page par nombre de seeders, puis de leechers : les valeurs n'existent que pour la page affichée. Les lignes sans nombre vont à la fin."
   "Gextto apre il link .torrent per leggerne l'hash, poi chiede alla DHT…": "Gextto ouvre le lien .torrent pour lire son hash, puis interroge la DHT…"
   "Torrent di un tracker privato: non usa la DHT, quindi seed e leech li conosce solo il suo tracker. Non è un errore.": "Torrent d'un tracker privé : il n'utilise pas la DHT, seuls son tracker connaît donc ses seeders et leechers. Ce n'est pas une erreur."
   "Il link .torrent non si è aperto, quindi l'hash non è noto: Gextto riprova tra qualche minuto.": "Le lien .torrent ne s'est pas ouvert, le hash est donc inconnu : Gextto réessaie dans quelques minutes."

@@ -957,6 +957,13 @@ the row (🗑️).
   Prowlarr) declares it so, or once one of its torrents turned out private: its
   links are not opened and its rows show the lock at once.
 
+  A click on the **Seed/leech** header sorts the rows of the page by number of
+  seeds (then leechers), highest first; a second click reverses it. The figures
+  exist only for the page shown, so the order applies to that page and updates
+  itself as the values arrive; rows without a number go to the bottom.
+  **Score** and **Added** instead sort the whole search result, not just the
+  page.
+
 - The **Seen in feeds** tab groups releases by title, with the number of
   versions and the best resolution and score: expand a group to queue one.
 

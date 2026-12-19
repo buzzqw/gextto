@@ -7104,6 +7104,7 @@ deu:
   "La DHT non ha risposto: riprova più tardi.": "Das DHT hat nicht geantwortet: Versuche es später erneut."
   "Nessuno annuncia questo torrent sulla DHT: può essere morto, oppure vivere solo sul suo tracker.": "Niemand kündigt diesen Torrent im DHT an: Er ist vielleicht tot oder lebt nur auf seinem Tracker."
   "Stima dalla DHT: %d seed e %d leech. Non conta chi usa solo il tracker.": "Schätzung aus dem DHT: %d Seeder und %d Leecher. Wer nur den Tracker nutzt, wird nicht gezählt."
+  "Ordina le righe di questa pagina per numero di seed, poi di leech: i valori ci sono solo per la pagina mostrata. Le righe senza un numero vanno in fondo.": "Sortiert die Zeilen dieser Seite nach Anzahl der Seeder, dann der Leecher: Die Werte gibt es nur für die angezeigte Seite. Zeilen ohne Zahl kommen ans Ende."
   "Gextto apre il link .torrent per leggerne l'hash, poi chiede alla DHT…": "Gextto öffnet den .torrent-Link, um seinen Hash zu lesen, und fragt dann das DHT…"
   "Torrent di un tracker privato: non usa la DHT, quindi seed e leech li conosce solo il suo tracker. Non è un errore.": "Torrent eines privaten Trackers: Er nutzt das DHT nicht, daher kennt nur sein Tracker Seeder und Leecher. Das ist kein Fehler."
   "Il link .torrent non si è aperto, quindi l'hash non è noto: Gextto riprova tra qualche minuto.": "Der .torrent-Link ließ sich nicht öffnen, daher ist der Hash unbekannt: Gextto versucht es in einigen Minuten erneut."

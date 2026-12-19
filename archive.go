@@ -1105,6 +1105,29 @@ func (a *Archive) SetListingHash(id int64, hash string) error {
 
 // BrowsePage returns one page of archive entries with the total count.
 func (a *Archive) BrowsePage(query string, page, limit int) (*ArchivePage, error) {
+	return a.BrowsePageOrdered(query, page, limit, "", "")
+}
+
+// archiveOrderSQL is the ORDER BY of a page sorted by key ("quality_score",
+// "added_at") in dir ("asc", "desc"); the newest first otherwise. Only these
+// fixed clauses reach the SQL. prefix qualifies the columns in a join.
+func archiveOrderSQL(prefix, key, dir string) string {
+	direction := "DESC"
+	if dir == "asc" {
+		direction = "ASC"
+	}
+	switch key {
+	case "quality_score":
+		return "COALESCE(" + prefix + "quality_score,0) " + direction + "," + prefix + "added_at DESC," + prefix + "id DESC"
+	case "added_at":
+		return prefix + "added_at " + direction + "," + prefix + "id " + direction
+	}
+	return prefix + "added_at DESC"
+}
+
+// BrowsePageOrdered is BrowsePage sorted over the whole result, not one page:
+// by score or by date (see archiveOrderSQL).
+func (a *Archive) BrowsePageOrdered(query string, page, limit int, sortKey, dir string) (*ArchivePage, error) {
 	limit = clampInt(limit, 1, 500)
 	if page < 1 {
 		page = 1
@@ -1133,7 +1156,7 @@ func (a *Archive) BrowsePage(query string, page, limit int) (*ArchivePage, error
 			return nil, err
 		}
 		pages, offset := pageOf(total)
-		rows, err := a.reader().Query("SELECT archive.id,archive.title,archive.magnet,COALESCE(archive.source,'archive'),COALESCE(archive.quality_score,0),archive.added_at FROM archive JOIN archive_fts ON archive_fts.rowid=archive.id WHERE archive_fts MATCH ?1 ORDER BY archive.added_at DESC LIMIT ?2 OFFSET ?3", term, limit, offset)
+		rows, err := a.reader().Query("SELECT archive.id,archive.title,archive.magnet,COALESCE(archive.source,'archive'),COALESCE(archive.quality_score,0),archive.added_at FROM archive JOIN archive_fts ON archive_fts.rowid=archive.id WHERE archive_fts MATCH ?1 ORDER BY "+archiveOrderSQL("archive.", sortKey, dir)+" LIMIT ?2 OFFSET ?3", term, limit, offset)
 		if err != nil {
 			return nil, err
 		}
@@ -1165,8 +1188,8 @@ func (a *Archive) BrowsePage(query string, page, limit int) (*ArchivePage, error
 	filterBinds = append(filterBinds, limit, offset)
 	count := len(filterBinds)
 	sql := fmt.Sprintf(
-		"SELECT id,title,magnet,COALESCE(source,'archive'),COALESCE(quality_score,0),added_at FROM archive%s ORDER BY added_at DESC LIMIT ?%d OFFSET ?%d",
-		whereSQL, count-1, count,
+		"SELECT id,title,magnet,COALESCE(source,'archive'),COALESCE(quality_score,0),added_at FROM archive%s ORDER BY %s LIMIT ?%d OFFSET ?%d",
+		whereSQL, archiveOrderSQL("", sortKey, dir), count-1, count,
 	)
 	rows, err := a.reader().Query(sql, filterBinds...)
 	if err != nil {

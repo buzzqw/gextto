@@ -979,6 +979,13 @@ lente), copiare il magnet (il magnete) o eliminare la riga (il cestino).
   dopo che uno dei suoi torrent è risultato privato: i suoi link non vengono
   aperti e le sue righe mostrano subito il lucchetto.
 
+  Un clic sull'intestazione **Seed/leech** ordina le righe della pagina per
+  numero di seed (poi di leech), dal più alto; un secondo clic inverte. I numeri
+  esistono solo per la pagina mostrata, quindi l'ordine vale per quella pagina e
+  si aggiorna da solo mentre i valori arrivano; le righe senza un numero vanno in
+  fondo. **Punteggio** e **Aggiunto** invece si ordinano su tutti i risultati
+  della ricerca, non solo sulla pagina.
+
 - La scheda **Visti dai feed** raggruppa le release per titolo, con il numero di
   versioni e la migliore risoluzione e punteggio: espandi un gruppo per
   accodarne una.

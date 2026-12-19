@@ -373,6 +373,67 @@
   // The page's own controls initialise on the same event and one of them sets
   // the switches above this row: the reveal runs just after them, so the focus
   // it takes is the last one.
+  // Archive seed/leech column: the counts exist only for the page shown and
+  // arrive after the table, so this column is sorted in the browser, on the
+  // rows of the page, and sorted again as the counts arrive. Seeds first, then
+  // leechers; a row without a number («- / -», «?», the lock, a dash, or a
+  // count still on its way) goes to the bottom in either direction.
+  function swarmSortValue(cell) {
+    var text = cell ? cell.textContent : "";
+    var match = /(\d+)\s*\/\s*(\d+)/.exec(text);
+    if (!match) return null;
+    return [parseInt(match[1], 10), parseInt(match[2], 10)];
+  }
+  function sortSwarmColumn(table) {
+    var direction = table.getAttribute("data-v2-swarm-sorted");
+    var header = table.querySelector("th [data-v2-swarm-sort]");
+    var body = table.tBodies && table.tBodies[0];
+    if (!direction || !header || !body) return;
+    var index = header.closest("th").cellIndex;
+    var rows = Array.prototype.slice.call(body.rows).filter(function (row) { return row.cells.length > index; });
+    rows.forEach(function (row, position) { if (!row.hasAttribute("data-v2-swarm-order")) row.setAttribute("data-v2-swarm-order", position); });
+    var sign = direction === "descending" ? -1 : 1;
+    rows.sort(function (a, b) {
+      var left = swarmSortValue(a.cells[index]), right = swarmSortValue(b.cells[index]);
+      if (left && !right) return -1;
+      if (!left && right) return 1;
+      if (left && right) {
+        if (left[0] !== right[0]) return sign * (left[0] - right[0]);
+        if (left[1] !== right[1]) return sign * (left[1] - right[1]);
+      }
+      return parseInt(a.getAttribute("data-v2-swarm-order"), 10) - parseInt(b.getAttribute("data-v2-swarm-order"), 10);
+    });
+    rows.forEach(function (row) { body.appendChild(row); });
+  }
+  document.addEventListener("click", function (event) {
+    var button = event.target.closest && event.target.closest("[data-v2-swarm-sort]");
+    if (!button) return;
+    var th = button.closest("th");
+    var table = button.closest("table");
+    if (!th || !table) return;
+    var next = th.getAttribute("aria-sort") === "descending" ? "ascending" : "descending";
+    Array.prototype.forEach.call(table.querySelectorAll("thead th[aria-sort]"), function (other) { other.removeAttribute("aria-sort"); });
+    Array.prototype.forEach.call(table.querySelectorAll("thead .table-sort-button:not([data-v2-swarm-sort])"), function (other) {
+      // The server's own sort arrow no longer describes the rows.
+      var last = other.lastChild;
+      if (last && last.nodeType === 3) last.textContent = last.textContent.replace(/ [▲▼]$/, "");
+    });
+    th.setAttribute("aria-sort", next);
+    var arrow = button.querySelector(".swarm-sort-arrow");
+    if (arrow) arrow.textContent = next === "descending" ? " ▼" : " ▲";
+    table.setAttribute("data-v2-swarm-sorted", next);
+    sortSwarmColumn(table);
+  });
+  var swarmResort = null;
+  // A batch of counts swaps its cells out of band and settles on its hidden
+  // loader: sort again every table the operator sorted by this column.
+  document.addEventListener("htmx:afterSettle", function () {
+    var tables = document.querySelectorAll("table[data-v2-swarm-sorted]");
+    if (!tables.length) return;
+    clearTimeout(swarmResort);
+    swarmResort = setTimeout(function () { Array.prototype.forEach.call(tables, sortSwarmColumn); }, 50);
+  });
+
   document.addEventListener("DOMContentLoaded", function () {
     window.setTimeout(function () { revealHighlightedSetting(document); }, 0);
   });

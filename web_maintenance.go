@@ -1441,7 +1441,7 @@ func ArchiveEntries(w http.ResponseWriter, r *http.Request, s *AppState) {
 			}
 		}
 	}
-	result, err := s.archive.BrowsePage(term, page, limit)
+	result, err := s.archive.BrowsePageOrdered(term, page, limit, queryParam(r, "sort"), queryParam(r, "dir"))
 	if err != nil {
 		jsonError(w, http.StatusInternalServerError, err.Error())
 		return

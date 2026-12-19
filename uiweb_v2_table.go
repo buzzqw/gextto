@@ -344,6 +344,14 @@ func v2TableDataFrom(s *AppState, r *http.Request, view string, spec uiTableSpec
 		query.Set("page", strconv.Itoa(page))
 		query.Set("limit", strconv.Itoa(spec.PageSize))
 	}
+	// The Archive is paged by the server: a sort by score or date has to
+	// order the whole result there, not just the 100 rows of a page.
+	if spec.Endpoint == "/api/archive" {
+		if key := r.FormValue("sort"); key == "quality_score" || key == "added_at" {
+			query.Set("sort", key)
+			query.Set("dir", r.FormValue("dir"))
+		}
+	}
 	web := r.FormValue("web") == "1" || strings.EqualFold(r.FormValue("web"), "true")
 	if web {
 		query.Set("web", "1")
