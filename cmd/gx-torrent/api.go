@@ -498,6 +498,11 @@ func addRequestFromForm(r *http.Request) addRequest {
 	return req
 }
 
+// dhtScrapeWindow is how long a DHT scrape collects answers. The scrape walks
+// to the nodes that store the swarm in about two seconds; three leave room for
+// a slow hop and keep Gextto's Archive column and queue check quick.
+const dhtScrapeWindow = 3 * time.Second
+
 // handleScrapeHash asks the DHT how many peers an info hash has, for a torrent
 // the session does not hold: Gextto uses it before a release takes a slot, so a
 // release whose seeder count the indexer left unknown starts on a real number.
@@ -517,7 +522,7 @@ func (d *Daemon) handleScrapeHash(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, errors.New("the torrent session is not open"))
 		return
 	}
-	seeders, peers, err := session.DHTScrape(ih, 6*time.Second)
+	seeders, peers, err := session.DHTScrape(ih, dhtScrapeWindow)
 	if err != nil {
 		writeError(w, http.StatusServiceUnavailable, err)
 		return
@@ -1052,7 +1057,7 @@ func (d *Daemon) handleInspect(w http.ResponseWriter, r *http.Request) {
 		}
 		writeJSON(w, http.StatusOK, out)
 	case "dhtscrape":
-		seeders, peers, err := t.DHTScrape(6 * time.Second)
+		seeders, peers, err := t.DHTScrape(dhtScrapeWindow)
 		if err != nil {
 			writeError(w, http.StatusServiceUnavailable, err)
 			return

@@ -2,6 +2,7 @@ package dht
 
 import (
 	"errors"
+	"sort"
 	"time"
 )
 
@@ -21,10 +22,36 @@ type scrapeRequest struct {
 	result  chan SwarmEstimate
 }
 
+const (
+	// scrapeMaxQueries bounds the queries of one scrape. The nodes that
+	// store a swarm sit three or four hops away from our table; a walk of
+	// eight closest-first fronts reaches them in about 70 queries.
+	scrapeMaxQueries = 72
+	// scrapeFanout is how many new queries a reply may start: the walk
+	// keeps a front of about eight queries in flight, always the closest
+	// candidates first, instead of asking every node a reply names.
+	scrapeFanout = 2
+	// scrapeMaxCandidates bounds the nodes waiting to be asked; the
+	// farthest are dropped first.
+	scrapeMaxCandidates = 128
+)
+
 type scrapeCollector struct {
 	seeds   [][]byte
 	peers   [][]byte
 	results []chan SwarmEstimate
+	// asked holds the addresses already queried, sent how many queries went
+	// out: the walk asks each node once and stops at scrapeMaxQueries.
+	asked map[string]bool
+	sent  int
+	// candidates are the nodes replies named and nobody asked yet.
+	candidates []scrapeCandidate
+}
+
+// scrapeCandidate is a node a reply named, with its distance to the swarm.
+type scrapeCandidate struct {
+	id, address, proto string
+	distance           string
 }
 
 // Scrape queries the DHT for the approximate swarm size of an infohash (BEP 33)
@@ -64,20 +91,31 @@ func (d *DHT) startScrape(req scrapeRequest) {
 		c.results = append(c.results, req.result)
 		return
 	}
-	c := &scrapeCollector{results: []chan SwarmEstimate{req.result}}
+	c := &scrapeCollector{results: []chan SwarmEstimate{req.result}, asked: map[string]bool{}}
 	d.scrapes[req.ih] = c
 
-	closest := d.routingTable.lookupFiltered(req.ih)
+	// The closest nodes of the table, even those asked about this swarm a
+	// moment ago: the recent-contact filter spares a node the repeated
+	// queries of a peer lookup, but it left a scrape repeated within 15 s
+	// with nobody to start from. Only the congested nodes are skipped.
+	var closest []*remoteNode
+	for _, r := range d.routingTable.lookup(req.ih) {
+		if len(r.pendingQueries) <= maxNodePendingQueries {
+			closest = append(closest, r)
+		}
+	}
 	if len(closest) == 0 {
-		// Fall back to the bootstrap routers.
+		// Fall back to the bootstrap routers, as transient contacts when
+		// the table is full: a full table refused them too.
+		now := time.Now()
 		for _, s := range d.routers() {
-			if r, e := d.routingTable.getOrCreateNode("", s, d.config.UDPProto); e == nil {
+			if r, e := d.routingTable.lookupContact("", s, d.config.UDPProto, now); e == nil {
 				closest = append(closest, r)
 			}
 		}
 	}
 	for _, r := range closest {
-		d.getPeersFromScrape(r, req.ih)
+		d.sendScrapeQuery(c, r, req.ih)
 	}
 
 	go func() {
@@ -124,6 +162,83 @@ func (d *DHT) collectScrape(ih InfoHash, resp getPeersResponse) {
 	}
 	if len(resp.BFpe) == 256 {
 		c.peers = append(c.peers, []byte(resp.BFpe))
+	}
+}
+
+// sendScrapeQuery asks r for the swarm's filters, once per node and within
+// the scrape's query budget.
+func (d *DHT) sendScrapeQuery(c *scrapeCollector, r *remoteNode, ih InfoHash) {
+	if r == nil || c.sent >= scrapeMaxQueries {
+		return
+	}
+	addr := r.address.String()
+	if c.asked[addr] {
+		return
+	}
+	c.asked[addr] = true
+	c.sent++
+	d.getPeersFromScrape(r, ih)
+}
+
+// followScrape walks a scrape towards the swarm. The nodes that store it are
+// the closest to its info hash in the whole network, rarely the closest in our
+// own table, so the scrape walks like a Kademlia lookup: the nodes a reply
+// names join the candidates, and the reply asks the scrapeFanout closest ones
+// not yet asked, with scrape=1. Following them with a plain get_peers, as
+// before, never collected the filters of the nodes that know the swarm, and
+// asking every node named spent the budget one hop away from the target; both
+// answered zero for almost every swarm. The routing table is usually full,
+// so the nodes met on the way are kept as transient contacts (lookupContact)
+// instead of being refused.
+func (d *DHT) followScrape(node *remoteNode, ih InfoHash, fields []nodesField) {
+	c, ok := d.scrapes[ih]
+	if !ok {
+		return
+	}
+	for _, field := range fields {
+		if field.raw == "" {
+			continue
+		}
+		for id, address := range parseNodesString(field.raw, field.proto, d.DebugLogger) {
+			if id == d.nodeId || c.asked[address] || address == node.address.String() {
+				continue
+			}
+			c.addCandidate(scrapeCandidate{id: id, address: address, proto: field.proto, distance: hashDistance(ih, InfoHash(id))})
+		}
+	}
+	now := time.Now()
+	for started := 0; started < scrapeFanout && c.sent < scrapeMaxQueries && len(c.candidates) > 0; {
+		next := c.candidates[0]
+		c.candidates = c.candidates[1:]
+		if c.asked[next.address] {
+			continue
+		}
+		r, err := d.routingTable.lookupContact(next.id, next.address, next.proto, now)
+		if err != nil {
+			continue
+		}
+		d.sendScrapeQuery(c, r, ih)
+		started++
+	}
+}
+
+// addCandidate keeps the candidates sorted closest first, without duplicates,
+// and at most scrapeMaxCandidates long.
+func (c *scrapeCollector) addCandidate(n scrapeCandidate) {
+	i := sort.Search(len(c.candidates), func(i int) bool { return c.candidates[i].distance >= n.distance })
+	for j := i; j < len(c.candidates) && c.candidates[j].distance == n.distance; j++ {
+		if c.candidates[j].address == n.address {
+			return
+		}
+	}
+	if i >= scrapeMaxCandidates {
+		return
+	}
+	c.candidates = append(c.candidates, scrapeCandidate{})
+	copy(c.candidates[i+1:], c.candidates[i:])
+	c.candidates[i] = n
+	if len(c.candidates) > scrapeMaxCandidates {
+		c.candidates = c.candidates[:scrapeMaxCandidates]
 	}
 }
 

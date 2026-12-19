@@ -579,14 +579,10 @@ func (d *DHT) loop() {
 
 		case p := <-socketChan:
 			totalRecv.Add(1)
-			if d.config.RateLimit > 0 && tokenBucket <= 0 {
-				// TODO In the future it might be better to avoid dropping things like ping replies.
-				totalDroppedPackets.Add(1)
-			} else {
+			if d.admitPacket(p.raddr, &tokenBucket) {
 				d.processPacket(p)
-				if d.config.RateLimit > 0 {
-					tokenBucket--
-				}
+			} else {
+				totalDroppedPackets.Add(1)
 			}
 			bytesArena.Push(p.b)
 
@@ -610,6 +606,41 @@ func (d *DHT) loop() {
 			d.persistRoutingTable()
 		}
 	}
+}
+
+// admitPacket applies the rate limit to an inbound packet and spends a token
+// for it. The limit protects the node from other people's queries; a packet
+// from a node we are waiting on is the answer to one of our own queries, and
+// dropping it only made our lookups and scrapes fail when they were busiest:
+// it passes and costs no token.
+func (d *DHT) admitPacket(from net.UDPAddr, tokenBucket *int64) bool {
+	if d.config.RateLimit <= 0 {
+		return true
+	}
+	if d.awaitsReplyFrom(from) {
+		return true
+	}
+	if *tokenBucket <= 0 {
+		return false
+	}
+	*tokenBucket--
+	return true
+}
+
+// awaitsReplyFrom tells whether we have a query in flight to addr, in the
+// table or among the transient contacts of a lookup. The per-host throttle
+// still applies to such a node in processPacket.
+// It runs for every inbound packet, so it reads the address book directly:
+// the socket's address is already resolved, and its string is the book's key.
+func (d *DHT) awaitsReplyFrom(addr net.UDPAddr) bool {
+	key := addr.String()
+	if node := d.routingTable.addresses[key]; node != nil {
+		return len(node.pendingQueries) > 0
+	}
+	if tn := d.routingTable.transient[key]; tn.node != nil {
+		return len(tn.node.pendingQueries) > 0
+	}
+	return false
 }
 
 // servePeersRequests drains the queued peer searches, de-dupes them by info
@@ -655,6 +686,7 @@ drained:
 // runCleanupTick publishes the table metrics, expires peer confirmations,
 // pings the stale set off-loop, and re-bootstraps a thin table.
 func (d *DHT) runCleanupTick() {
+	d.routingTable.pruneTransient(time.Now())
 	ms, ins := d.tableMetrics()
 	subnetShareMax.Store(int64(ms))
 	nodesInsecureID.Store(int64(ins))
@@ -833,6 +865,10 @@ func (d *DHT) handleResponsePacket(p packetType, r responseType) {
 		return
 	}
 	if !existed {
+		if tn := d.routingTable.transientNode(addr, time.Now()); tn != nil {
+			d.absorbTransientReply(tn, r)
+			return
+		}
 		d.DebugLogger.Debugf("DHT: Received reply from a host we don't know: %v", p.raddr)
 		if d.routingTable.length() < d.config.MaxNodes {
 			d.ping(addr)
@@ -853,6 +889,24 @@ func (d *DHT) handleResponsePacket(p packetType, r responseType) {
 	} else {
 		d.DebugLogger.Debugf("DHT: Unknown query id: %v", r.T)
 	}
+}
+
+// absorbTransientReply handles the reply of a contact a scrape reached while
+// the table was full: only the scrape it answers learns from it. The node
+// does not enter the table and the reply does not move our identity (BEP 42)
+// or the neighborhood.
+func (d *DHT) absorbTransientReply(node *remoteNode, r responseType) {
+	query, ok := node.pendingQueries[r.T]
+	if !ok || query.Type != "get_peers" || !query.scrape {
+		return
+	}
+	delete(node.pendingQueries, r.T)
+	if node.id == "" {
+		node.id = r.R.Id
+	}
+	totalRecvGetPeersReply.Add(1)
+	d.collectScrape(query.ih, r.R)
+	d.followScrape(node, query.ih, d.nodeResponseFields(r.R.Nodes, r.R.Nodes6))
 }
 
 // absorbReply folds one answered query into the node: reachability,
@@ -1323,7 +1377,10 @@ func (d *DHT) processGetPeerResults(node *remoteNode, resp responseType) {
 
 	query, _ := node.pendingQueries[resp.T]
 	if query.scrape {
+		// A scrape walks on with scrape=1 (followScrape) and does not start
+		// a plain peer lookup: its own replies already carry the contacts.
 		d.collectScrape(query.ih, resp.R)
+		d.followScrape(node, query.ih, d.nodeResponseFields(resp.R.Nodes, resp.R.Nodes6))
 	}
 	port := d.peerStore.hasLocalDownload(query.ih)
 	if port != 0 {
@@ -1335,9 +1392,9 @@ func (d *DHT) processGetPeerResults(node *remoteNode, resp responseType) {
 	// Read the "nodes" (IPv4) and/or "nodes6" (IPv6) fields according to the
 	// configured protocol. Each field is parsed and resolved with its own
 	// family, so an IPv6 contact is never resolved with "udp4".
-	// Read the "nodes" (IPv4) and/or "nodes6" (IPv6) fields according to the
-	// configured protocol. Each field is parsed and resolved with its own
-	// family, so an IPv6 contact is never resolved with "udp4".
+	if query.scrape {
+		return
+	}
 	for _, field := range d.nodeResponseFields(resp.R.Nodes, resp.R.Nodes6) {
 		d.absorbDiscoveredNodes(node, query, field)
 	}

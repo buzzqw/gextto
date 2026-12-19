@@ -49,7 +49,83 @@ type routingTable struct {
 	// filter refuses an address before it enters the table.
 	filter func(net.IP) bool
 
+	// transient holds the contacts a lookup reaches while the table is
+	// full: a full table refuses new addresses, and a lookup that may only
+	// ask the nodes it already knows never gets near a far info hash. They
+	// stay out of the tree and the address book, so the table and its
+	// eviction policy are untouched, and live transientTTL at most.
+	transient map[string]transientContact
+
 	log *DebugLogger
+}
+
+// transientContact is a lookup contact kept outside the table.
+type transientContact struct {
+	node  *remoteNode
+	added time.Time
+}
+
+const (
+	// maxTransientNodes bounds the contacts kept outside the table: a few
+	// dozen concurrent scrapes of at most scrapeMaxQueries each.
+	maxTransientNodes = 1024
+	// transientTTL is how long a transient contact waits for its reply.
+	transientTTL = 2 * time.Minute
+)
+
+// lookupContact returns the node for hostPort, adding it to the table when
+// there is room and keeping it as a transient contact when the table is full.
+// Every other refusal (filtered, invalid address) stands.
+func (r *routingTable) lookupContact(id, hostPort, proto string, now time.Time) (*remoteNode, error) {
+	node, err := r.getOrCreateNode(id, hostPort, proto)
+	if err == nil || !errors.Is(err, errRoutingTableFull) {
+		return node, err
+	}
+	_, addr, _, err := r.hostPortToNode(hostPort, proto)
+	if err != nil {
+		return nil, err
+	}
+	if c, ok := r.transient[addr]; ok && now.Sub(c.added) < transientTTL {
+		return c.node, nil
+	}
+	if len(r.transient) >= maxTransientNodes {
+		r.pruneTransient(now)
+		if len(r.transient) >= maxTransientNodes {
+			return nil, errRoutingTableFull
+		}
+	}
+	udpAddr, err := net.ResolveUDPAddr(proto, addr)
+	if err != nil {
+		return nil, err
+	}
+	if r.transient == nil {
+		r.transient = make(map[string]transientContact)
+	}
+	node = newRemoteNode(*udpAddr, id, r.log)
+	r.transient[addr] = transientContact{node: node, added: now}
+	return node, nil
+}
+
+// transientNode returns the live transient contact at addr, or nil.
+func (r *routingTable) transientNode(addr string, now time.Time) *remoteNode {
+	c, ok := r.transient[addr]
+	if !ok {
+		return nil
+	}
+	if now.Sub(c.added) >= transientTTL {
+		delete(r.transient, addr)
+		return nil
+	}
+	return c.node
+}
+
+// pruneTransient drops the transient contacts past their time.
+func (r *routingTable) pruneTransient(now time.Time) {
+	for addr, c := range r.transient {
+		if now.Sub(c.added) >= transientTTL {
+			delete(r.transient, addr)
+		}
+	}
 }
 
 // hasSubnetSlot tells whether node holds a tree slot (the invariant the

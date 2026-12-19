@@ -189,6 +189,11 @@ The DHT lives in `internal/dht` (a module of its own). Features:
   official BEP vectors are verified in `bep44_test.go`. Items are paired with an
   expiry heap, so pruning and eviction at the 2048-item cap cost O(log n) under
   the lock instead of two full map scans;
+- **rate limit for other people's queries only** (`dht.go`, `admitPacket`): the
+  inbound packet limit (`Config.RateLimit`, 100 a second) is spent by packets
+  from nodes we have no query in flight to; a reply to one of our own queries
+  passes and costs no token (a direct read of the address book, ~150 ns), so a
+  busy moment no longer drops the answers our lookups and scrapes wait for;
 - **bounded outbound queries** (`dht.go`, `krpc.go`, `scrape_client.go`): discovering
   nodes in a `find_node` reply no longer sends one `get_peers` per active download
   per node. It marks the info hashes that need peers; a 500 ms tick drains at most
@@ -217,8 +222,15 @@ The DHT lives in `internal/dht` (a module of its own). Features:
   verified) and `peer_store.go` (unique IPs per info-hash with a seed flag). A
   `get_peers` with `scrape=1` responds with **`BFpe`/`BFsd`** (256 bytes); `noseed=1`
   filters the seeds; `announce_peer` with `seed=1` marks the peer. Client side
-  `scrape_client.go` (`DHT.Scrape`) queries the closest nodes, aggregates the filters
-  and estimates (`EstimateScrape`); the engine exposes it with `Session.DHTScrape` /
+  `scrape_client.go` (`DHT.Scrape`) starts from the closest nodes of the table
+  (unfiltered: a scrape repeated within 15 s still has a start), then walks
+  closest-first (`followScrape`: candidates sorted by distance, `scrapeFanout`
+  new queries per reply, `scrapeMaxQueries` 72 in all) with `scrape=1` on every
+  hop, aggregates the filters and estimates (`EstimateScrape`). When the table
+  is full the nodes met on the way become **transient contacts**
+  (`routingTable.lookupContact`, at most 1,024 for two minutes, outside the tree
+  and the address book); `handleResponsePacket` matches their replies through
+  `absorbTransientReply`, which feeds the scrape only; the engine exposes it with `Session.DHTScrape` /
   `Torrent.DHTScrape`, the daemon with `GET /api/v1/torrents/{hash}/dhtscrape` and the
   page with the **DHT swarm** button (`GET /ui/dhtscrape`).
 - **IP filter** (`Config.IPFilter`): the session's blocklist reaches the node,

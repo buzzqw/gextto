@@ -1154,7 +1154,7 @@ func (d *Daemon) handleUIDhtScrape(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "torrent not found", http.StatusNotFound)
 		return
 	}
-	seeders, peers, err := t.DHTScrape(6 * time.Second)
+	seeders, peers, err := t.DHTScrape(dhtScrapeWindow)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusServiceUnavailable)
 		return

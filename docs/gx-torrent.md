@@ -1815,8 +1815,18 @@ RPC server is disabled.
     basis of **BEP 46**: a magnet `xs=urn:btpk:<pubkey>` (+ `s=<salt>`)
     resolves the info hash from the mutable item at addition.
   - **BEP 33** (DHT scrape): a `get_peers` with `scrape=1` receives the Bloom
-    filters (`BFpe`/`BFsd`) and estimates seed/peer of the swarm from them; the client queries
-    the closest nodes and aggregates. The filters are added to the normal answer, as
+    filters (`BFpe`/`BFsd`) and estimates seed/peer of the swarm from them. The
+    client walks like a Kademlia lookup towards the nodes that store the swarm
+    (closest candidates first, two new queries per reply, at most 72 queries),
+    keeping `scrape=1` on every hop, and aggregates the filters it collects in a
+    3-second window: the swarm usually sits three or four hops away from the
+    table, and the closest nodes answer within about two seconds. The routing
+    table is usually full (500 nodes), so the nodes met on the way are kept as
+    **transient contacts** (at most 1,024, two minutes each) outside the table,
+    whose replies are still matched. `GET /api/v1/scrape?hash=` gives the same
+    estimate for a torrent the session does not hold: Gextto uses it for the
+    Archive's **Seed/leech** column and before queuing a release whose seeders
+    the indexer did not report. The filters are added to the normal answer, as
     the BEP asks: the same reply carries the peers (`values`) or the closest
     nodes, so a scrape costs no extra round trip. A plain `get_peers`
     reply carries up to eight contacts, and consecutive replies continue

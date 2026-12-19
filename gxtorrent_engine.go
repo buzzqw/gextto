@@ -424,13 +424,18 @@ func (e *gxTorrentEngine) PortCheck() (map[string]any, error) {
 
 // ScrapeSwarm asks the daemon's DHT how many peers an info hash has. The
 // timeout is its own and short: the answer only refines a decision the queue is
-// about to take, so a slow DHT must not hold the cycle.
+// about to take, so a slow DHT must not hold the cycle. It must outlast the
+// daemon's scrape window (3 s): the 2 s it used to wait always gave up before
+// the answer came.
+// gxScrapeTimeout is how long Gextto waits for one scrape of the daemon.
+const gxScrapeTimeout = 4 * time.Second
+
 func (e *gxTorrentEngine) ScrapeSwarm(hash string) (int, int, error) {
 	hash = strings.ToLower(strings.TrimSpace(hash))
 	if len(hash) != 40 {
 		return 0, 0, fmt.Errorf("not an info hash: %q", hash)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), gxScrapeTimeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, e.settings.BaseURL+"/api/v1/scrape?hash="+url.QueryEscape(hash), nil)
 	if err != nil {
