@@ -1022,3 +1022,72 @@ func TestEnforceSeedPolicyWarnsOnceWhenLibraryCopyUnverified(t *testing.T) {
 		t.Fatalf("stale warning entries left after torrent removed: %v", warnings)
 	}
 }
+
+// archivePackSetup turns the seed-test release into an in-progress pack (the
+// shape that routes the end of seeding through the trash of the download copy)
+// and configures a trash folder.
+func archivePackSetup(t *testing.T, db *Database, cfg *Config) {
+	t.Helper()
+	title := "Show"
+	season := int64(1)
+	episode := int64(1)
+	pack := &models.Release{
+		Title:        "Show.S01.IN.CORSO.1080p",
+		Magnet:       "magnet:?xt=urn:btih:" + seedTestHash,
+		Kind:         "series",
+		Series:       &title,
+		Season:       &season,
+		Episode:      &episode,
+		IsPack:       true,
+		EpisodeRange: []int64{1, 2},
+	}
+	if err := db.RegisterTorrentScored(pack, 100); err != nil {
+		t.Fatal(err)
+	}
+	trash := filepath.Join(t.TempDir(), "trash")
+	cfg.TrashPath = &trash
+	cfg.CleanupAction = "move"
+	cfg.Transfer.AutoRemoveCompleted = true
+}
+
+func TestTrashAfterSeedingMovesTheDownloadCopy(t *testing.T) {
+	db, cfg, view, source, processed := seedTestSetup(t)
+	archivePackSetup(t, db, cfg)
+
+	session := &stubTorrentSession{list: []models.TorrentView{view}}
+	RemoveSeededCompleted(cfg, session, db, map[string]struct{}{})
+	if len(session.removed) != 1 {
+		t.Fatalf("removed = %v, want the torrent to leave the session", session.removed)
+	}
+	if _, err := os.Stat(source); !os.IsNotExist(err) {
+		t.Fatalf("the download copy should have moved to the trash: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(*cfg.TrashPath, filepath.Base(source))); err != nil {
+		t.Fatalf("trash copy missing: %v", err)
+	}
+	if _, err := os.Stat(processed); err != nil {
+		t.Fatalf("library copy must stay: %v", err)
+	}
+}
+
+// TestTrashAfterSeedingSkipsAnAlreadyGoneSource: the download copy can already
+// be in the trash (an earlier pass moved it): the seed cleanup must not report a
+// failed rename as an error for a file that is simply not there any more.
+func TestTrashAfterSeedingSkipsAnAlreadyGoneSource(t *testing.T) {
+	db, cfg, view, source, _ := seedTestSetup(t)
+	archivePackSetup(t, db, cfg)
+	if err := os.Remove(source); err != nil {
+		t.Fatal(err)
+	}
+
+	captured := captureLog(t)
+	session := &stubTorrentSession{list: []models.TorrentView{view}}
+	RemoveSeededCompleted(cfg, session, db, map[string]struct{}{})
+	if len(session.removed) != 1 || session.removed[0] != seedTestHash {
+		t.Fatalf("torrent was not removed from the session: %v", session.removed)
+	}
+	logged := captured.String()
+	if strings.Contains(logged, "Could not move the download copy") {
+		t.Fatalf("an already-gone source was logged as an error:\n%s", logged)
+	}
+}

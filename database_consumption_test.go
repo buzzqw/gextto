@@ -61,7 +61,7 @@ func TestArchiveGapsCacheAndAirDates(t *testing.T) {
 		t.Fatalf("gaps = %v, want only S01E01", gaps)
 	}
 	// A raw write on the connection must invalidate the cache.
-	if _, err := db.db.Exec("INSERT INTO episodes(series_id,season,episode) VALUES (1,1,1)"); err != nil {
+	if _, err := db.db.Exec("INSERT INTO episodes(series_id,season,episode,downloaded_at) VALUES (1,1,1,datetime('now'))"); err != nil {
 		t.Fatal(err)
 	}
 	gaps, err = db.ArchiveGaps()

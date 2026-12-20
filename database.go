@@ -3723,20 +3723,30 @@ func (d *Database) computeArchiveGaps() ([]SeriesGap, map[airDateKey]string, err
 	// be two scans, one of them an aggregate that SQLite had to sort.
 	seasonTargets := make(map[seasonTargetKey]int64)
 	present := make(map[seasonTargetKey]map[int64]struct{})
-	rows, err := d.db.Query("SELECT s.name,e.season,e.episode FROM episodes e JOIN series s ON s.id=e.series_id")
+	// Only an episode that is actually in the library counts as present: a
+	// placeholder row written when a release was approved (or a leftover of a
+	// multi-episode release that delivered fewer episodes) must not hide the
+	// gap, or the episode is never searched again. Active downloads are
+	// excluded separately, from torrent_meta (activeDownloadEpisodes). The row
+	// itself still sets the season target: it names an episode that exists.
+	rows, err := d.db.Query("SELECT s.name,e.season,e.episode,CASE WHEN e.downloaded_at IS NOT NULL OR COALESCE(e.archive_path,'')<>'' THEN 1 ELSE 0 END FROM episodes e JOIN series s ON s.id=e.series_id")
 	if err != nil {
 		return nil, nil, err
 	}
 	for rows.Next() {
 		var name string
 		var season, episode int64
-		if err := rows.Scan(&name, &season, &episode); err != nil {
+		var archived int
+		if err := rows.Scan(&name, &season, &episode, &archived); err != nil {
 			rows.Close()
 			return nil, nil, err
 		}
 		key := seasonTargetKey{Series: name, Season: season}
 		if existing, ok := seasonTargets[key]; !ok || episode > existing {
 			seasonTargets[key] = episode
+		}
+		if archived == 0 {
+			continue
 		}
 		episodes := present[key]
 		if episodes == nil {
@@ -4081,7 +4091,9 @@ func (d *Database) ArchiveGapsForSeries(seriesName string) ([][2]int64, error) {
 	}
 	packRows.Close()
 	present := make(map[[2]int64]struct{})
-	episodeRows, err := d.db.Query("SELECT season,episode FROM episodes WHERE series_id=(SELECT id FROM series WHERE name=?1)", seriesName)
+	// As in computeArchiveGaps: a placeholder row without a file is not an
+	// episode already in the library.
+	episodeRows, err := d.db.Query("SELECT season,episode FROM episodes WHERE series_id=(SELECT id FROM series WHERE name=?1) AND (downloaded_at IS NOT NULL OR COALESCE(archive_path,'')<>'')", seriesName)
 	if err != nil {
 		return nil, err
 	}
@@ -6319,6 +6331,12 @@ func (d *Database) MarkReleaseCompleted(release *models.Release, path string, si
 	if _, err := tx.Exec("UPDATE torrent_meta SET status='completed',completed_at=?1,processed_path=?2,error='',updated_at=?1 WHERE hash=?3", now, path, hash); err != nil {
 		return err
 	}
+	// A release that declared more episodes than it delivered (an in-progress
+	// season pack whose file list holds only the aired ones) leaves placeholders
+	// for the others: they are missing, not downloaded.
+	if err := d.clearPlaceholders(tx, release); err != nil {
+		return err
+	}
 	if err := tx.Commit(); err != nil {
 		return err
 	}
@@ -6414,6 +6432,11 @@ func (d *Database) MarkPackCompleted(release *models.Release, episodes []PackEpi
 		}
 	}
 	if _, err := tx.Exec("UPDATE torrent_meta SET status='completed',completed_at=?1,processed_path=?2,error='',updated_at=?1 WHERE hash=?3", now, path, hash); err != nil {
+		return err
+	}
+	// Drop the placeholders of the episodes the pack declared but did not
+	// deliver: they are still missing.
+	if err := d.clearPlaceholders(tx, release); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {

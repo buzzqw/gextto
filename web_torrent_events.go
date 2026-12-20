@@ -2065,7 +2065,19 @@ func tevTrashSeededFolder(cfg *Config, torrents TorrentSession, db *Database, to
 	if processed != nil && strings.TrimSpace(*processed) != "" {
 		libraryNote = "the library copy stays in " + *processed
 	}
+	// The source can already be gone (moved to the trash by an earlier pass,
+	// or cleaned up by hand): nothing to move, and not an error.
+	if _, statErr := os.Lstat(source); errors.Is(statErr, os.ErrNotExist) {
+		logging.Debug("the download copy is already gone; nothing to move to the trash",
+			"hash", torrent.Hash, "name", torrent.Name, "source", source)
+		return
+	}
 	if target, moveErr := MoveToTrash(source, *cfg.TrashPath); moveErr != nil {
+		if errors.Is(moveErr, os.ErrNotExist) {
+			logging.Debug("the download copy is already gone; nothing to move to the trash",
+				"hash", torrent.Hash, "name", torrent.Name, "source", source)
+			return
+		}
 		logging.Error(fmt.Sprintf("❌ Could not move the download copy of «%s» to the trash after seeding (%s); %s", torrent.Name, source, libraryNote), "hash", torrent.Hash, "error", moveErr)
 	} else {
 		logging.Info(fmt.Sprintf("🗑️ «%s» has finished seeding (%s): the download copy moved to %s, %s", torrent.Name, reason, target, libraryNote), "hash", torrent.Hash)

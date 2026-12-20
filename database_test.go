@@ -750,7 +750,14 @@ func TestTorrentMetadataRoundTripsAndCompletionUpdatesNormalizedState(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertEqual(t, gaps, []SeriesGap{{Series: "Example", Season: 1, Episode: 2}})
+	// Approved-but-not-downloaded placeholders are not in the library yet: only
+	// an archived episode closes its gap (active downloads are excluded by
+	// torrent_meta, not by the placeholder row).
+	assertEqual(t, gaps, []SeriesGap{
+		{Series: "Example", Season: 1, Episode: 1},
+		{Series: "Example", Season: 1, Episode: 2},
+		{Series: "Example", Season: 1, Episode: 3},
+	})
 	if err := db.SaveSeriesMetadata("Example", [][2]int64{{1, 5}}); err != nil {
 		t.Fatal(err)
 	}
@@ -759,7 +766,9 @@ func TestTorrentMetadataRoundTripsAndCompletionUpdatesNormalizedState(t *testing
 		t.Fatal(err)
 	}
 	assertEqual(t, gaps, []SeriesGap{
+		{Series: "Example", Season: 1, Episode: 1},
 		{Series: "Example", Season: 1, Episode: 2},
+		{Series: "Example", Season: 1, Episode: 3},
 		{Series: "Example", Season: 1, Episode: 4},
 		{Series: "Example", Season: 1, Episode: 5},
 	})
@@ -926,7 +935,8 @@ func TestSeasonPackRegistersAllEpisodesAndRollsBackAsOneRelease(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertEqual(t, len(gaps), 0)
+	// The pack is queued, not downloaded: its placeholders do not close gaps.
+	assertEqual(t, len(gaps), 3)
 	if err := db.RollbackRelease(&pack); err != nil {
 		t.Fatal(err)
 	}
@@ -1029,6 +1039,90 @@ func TestSpecialEpisodeZeroDoesNotCoverTheSeason(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertEqual(t, len(gaps), 3)
+}
+
+// TestGapNotHiddenByUndeliveredPackPlaceholder pins the reported bug: an
+// in-progress pack (S03 06/08) declared E01-E06 and inserted a placeholder row
+// for every one of them, but its torrent held only E01. The placeholder of E02
+// counted the episode as present in the gap calculation, so Gextto skipped its
+// releases as "later episodes are already in the library and this one is not a
+// known gap". Only an archived episode (or an active download) closes a gap.
+func TestGapNotHiddenByUndeliveredPackPlaceholder(t *testing.T) {
+	db := newTestDB(t)
+	if _, err := db.db.Exec("INSERT INTO series(id,name) VALUES (1,'Example')"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SaveSeriesMetadata("Example", [][2]int64{{3, 8}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, episode := range []int{1, 3, 4, 5, 6, 7, 8} {
+		path := fmt.Sprintf("/nas/Example.S03E%02d.mkv", episode)
+		if _, err := db.db.Exec("INSERT INTO episodes(series_id,season,episode,title,downloaded_at,archive_path) VALUES (1,3,?,?,datetime('now'),?)",
+			episode, fmt.Sprintf("Example S03E%02d", episode), path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := db.db.Exec("INSERT INTO episodes(series_id,season,episode,title,magnet_link) VALUES (1,3,2,'Example S03 pack','magnet:?xt=urn:btih:abcdefabcdefabcdefabcdefabcdefabcdefabcd')"); err != nil {
+		t.Fatal(err)
+	}
+
+	gaps, err := db.ArchiveGaps()
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertEqual(t, gaps, []SeriesGap{{Series: "Example", Season: 3, Episode: 2}})
+
+	seriesGaps, err := db.ArchiveGapsForSeries("Example")
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertEqual(t, seriesGaps, [][2]int64{{3, 2}})
+
+	// A real active download of E02 still hides it without a file on disk.
+	if _, err := db.db.Exec("INSERT INTO torrent_meta(hash,series_name,season,episode,status,created_at,updated_at) VALUES ('1111111111111111111111111111111111111111','Example',3,2,'queued',datetime('now'),datetime('now'))"); err != nil {
+		t.Fatal(err)
+	}
+	gaps, err = db.ArchiveGaps()
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertEqual(t, len(gaps), 0)
+}
+
+// TestPackCompletionClearsUndeliveredEpisodePlaceholders: when an in-progress
+// pack completes with fewer episodes than it declared, the placeholders of the
+// episodes it did not deliver are removed so they do not linger in the database.
+func TestPackCompletionClearsUndeliveredEpisodePlaceholders(t *testing.T) {
+	db := newTestDB(t)
+	pack := testRelease()
+	pack.Title = "Example.S01.E01-E02.1080p"
+	pack.Magnet = "magnet:?xt=urn:btih:abcdefabcdefabcdefabcdefabcdefabcdefabcd"
+	pack.Episode = int64Ptr(1)
+	pack.IsPack = true
+	pack.EpisodeRange = []int64{1, 2}
+	approved, reason, err := db.CheckSeries(&pack)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertEqual(t, approved, true)
+	assertEqual(t, reason, "approved")
+
+	// The torrent held only S01E01.
+	if err := db.MarkPackCompleted(&pack, []PackEpisode{{Season: 1, Episode: 1, Path: "/nas/e1.mkv", SizeBytes: 10, Score: 100}}, "/nas", 10); err != nil {
+		t.Fatal(err)
+	}
+	var downloaded sql.NullString
+	var archive string
+	if err := db.db.QueryRow("SELECT downloaded_at, COALESCE(archive_path,'') FROM episodes WHERE series_id=(SELECT id FROM series WHERE name='Example') AND season=1 AND episode=1").Scan(&downloaded, &archive); err != nil {
+		t.Fatal(err)
+	}
+	assertTrue(t, downloaded.Valid, "the delivered episode must be marked downloaded")
+	assertEqual(t, archive, "/nas/e1.mkv")
+	var remaining int64
+	if err := db.db.QueryRow("SELECT COUNT(*) FROM episodes WHERE series_id=(SELECT id FROM series WHERE name='Example') AND season=1 AND episode=2").Scan(&remaining); err != nil {
+		t.Fatal(err)
+	}
+	assertEqual(t, remaining, int64(0))
 }
 
 // TestForcedGapSurfacesAnEpisodeCoveredByAPack: an explicit re-download request
