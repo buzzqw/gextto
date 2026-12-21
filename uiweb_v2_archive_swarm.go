@@ -347,6 +347,10 @@ func V2ArchiveSwarm(w http.ResponseWriter, r *http.Request, s *AppState) {
 // writeArchiveSwarmCount writes the out-of-band cell of one count; key is the
 // hash, or "l<id>" for a row that was a link.
 func writeArchiveSwarmCount(b *strings.Builder, key string, noProber bool, count archiveSwarmCount, tr func(string) string) {
+	// The key is a validated hex hash or "l" plus an integer id: escaping it
+	// changes nothing, and keeps the request value out of the HTML even if a
+	// future caller forgets the validation.
+	key = stdhtml.EscapeString(key)
 	switch {
 	case noProber || count.failed:
 		fmt.Fprintf(b, `<span class="swarm-cell muted" id="v2-swarm-%s" hx-swap-oob="true" title="%s">?</span>`,
