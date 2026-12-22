@@ -534,7 +534,11 @@ onda che non sono in libreria, raggruppate per serie e per stagione:
   chiude presto: appena finisce puoi già usare **Aggiungi le migliori puntate
   mancanti**, mentre la ricerca eD2k e le copie **fuori profilo** continuano in
   un riquadro a parte qui sotto, con il loro avanzamento, **Annulla** e
-  **Scarica** per ogni copia; così eD2k non fa più aspettare i risultati veloci;
+  **Scarica** per ogni copia; così eD2k non fa più aspettare i risultati veloci.
+  La ricerca eD2k parte già appena archivio e feed hanno finito, mentre gli
+  indexer continuano a rispondere: i suoi tempi si sovrappongono alla ricerca
+  veloce. Le puntate che nel frattempo gli indexer trovano nel profilo non
+  restano nel riquadro eD2k;
 - **Aggiungi le migliori puntate mancanti** compare sopra i risultati e mette in
   scarico la copia migliore di ogni puntata trovata, scegliendola tra quelle nel
   profilo o come **ultima risorsa** nella lingua richiesta: prima le copie che

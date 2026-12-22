@@ -18,7 +18,7 @@ here.
 The four sections are the triage: **Now** (clear value, low cost), **Measure**
 (clear value, but a number or a refactor comes first), **Plan** (medium value: a
 product decision or a UX improvement), **Later** (foundations and large
-features). 1 + 5 + 8 + 3 = 17 items.
+features). 1 + 5 + 7 + 3 = 16 items.
 
 ## Now
 
@@ -41,10 +41,6 @@ features). 1 + 5 + 8 + 3 = 17 items.
 - **Gextto UI — operational state that is easy to misread**: starting a cycle only shows a toast that expires, and the two log viewers refresh differently. Gate: the operator picks which of the two remaining indicators to land first.
 - **Archive — file list and size on demand**: a row has no file list or size, so a fake (an `.exe` or a `.rar` in place of the video), a sample or a pack is visible only after queuing. Gate: fetch the metadata (BEP 9) through the engine when a row is opened in «Why not this one?» or queued by hand, and decide which checks it feeds.
 - **Access — defaults for a trusted LAN** *(decision)*: login is off by default and, with the local bypass on, every private address has full privileges; the December 2026 audit added launch warnings and the Host allowlist but left the defaults unchanged. Gate: decide whether the first-start wizard should ask, and whether the bypass should become read-only.
-- **Missing search — overlap the slow job with the fast search**: start the slow job as soon as the archive and feed phase leaves a gap instead of waiting for the indexers, so the eD2k wait overlaps the online search; hide the slow rows of gaps the indexers fill and avoid offering two bulk picks for the same episode. Gate: decide the background budget against the automatic cycle's searches and how the slow job reads the final gaps once the fast search ends.
-
-## Later
-
 - **Upgrades — season budget and pack preference**: per-series auto/singles/wait-for-pack strategies are available; the remaining work is to cap episode-by-episode upgrade cost, prefer a full-season replacement when enough episodes would change, and accept a partial pack only when it covers every known gap. Gate: a coverage model shared by approval, inspection, staging and upgrade preview.
 - **Movies — editions**: model director's cuts, extended editions and different-language cuts as distinct versions of the same movie instead of forcing them into one upgrade ladder. Gate: metadata and database migration, library naming rules and a decision on whether to keep multiple editions side by side.
 - **gx-torrent — repository of its own** *(decision)*: gx-torrent lives inside a repository that presents itself as a media-acquisition tool, and the engine under `internal/` cannot be imported by other Go projects, so the standalone client is hard to find and to adopt. Gate: a review of the standalone interface for wording that only makes sense to its author; then a public repository with its own README and releases, mirrored from this one, and only if it draws users a real split of the module (engine as a public package, shared packages such as `rss`, `torznab` and `settings` moved or exported, Gextto pinning a gx-torrent version).

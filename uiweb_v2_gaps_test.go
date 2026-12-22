@@ -10,6 +10,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/buzzqw/gextto/internal/models"
 )
@@ -856,5 +857,34 @@ func TestSlowSourcesClassifyLastResortAndOutside(t *testing.T) {
 	picks, _ := v2BestGapPicks(rows, [][2]int64{{1, 1}}, false)
 	if len(picks) != 1 || picks[0].Result.Release.Title != ita.Title {
 		t.Fatalf("picks = %+v, want only the last resort in the requested language", picks)
+	}
+}
+
+// TestSlowSearchGateKeepsOnlyTheFinalGaps: a slow job started while the fast
+// search is still running keeps its rows private; when the fast search releases
+// the gate it drops the gaps the indexers filled and adds the outside-profile
+// rows the fast phase collected.
+func TestSlowSearchGateKeepsOnlyTheFinalGaps(t *testing.T) {
+	state := newCycleState(t)
+	cfg := *state.cfg
+	cfg.Settings["ed2k_fallback"] = "false"
+	series := &SeriesConfig{Name: "Test Show", Quality: "720p-1080p", Language: "ita", Seasons: "1+"}
+	gate := newGapSlowGate()
+	extra := gapTestRelease("Test Show S01E02 720p WEB x264-GRP", strings.Repeat("c", 40), 1, 2, 500, 10, false)
+	extra.OutsideProfile = true
+	go func() {
+		time.Sleep(20 * time.Millisecond)
+		gate.release([][2]int64{{1, 2}}, []gh2EpisodeResult{{
+			Release: extra, Origin: episodeOriginFeed, Season: 1, Episode: 2,
+		}})
+	}()
+	outcome := searchSeriesSlowEpisodesGated(context.Background(), state, &cfg, series, 0,
+		[][2]int64{{1, 1}, {1, 2}}, nil, gate, nil)
+	if len(outcome.Gaps) != 1 || outcome.Gaps[0] != [2]int64{1, 2} || outcome.TotalMissing != 1 {
+		t.Fatalf("gaps = %v total = %d, want only S01E02", outcome.Gaps, outcome.TotalMissing)
+	}
+	if len(outcome.Results) != 1 || outcome.Results[0].Episode != 2 ||
+		!outcome.Results[0].Release.OutsideProfile || outcome.Results[0].Release.Title != extra.Title {
+		t.Fatalf("results = %+v, want the outside-profile copy of S01E02 only", outcome.Results)
 	}
 }

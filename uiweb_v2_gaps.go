@@ -599,7 +599,25 @@ func V2SeriesGapsSearch(w http.ResponseWriter, r *http.Request, s *AppState) {
 			view.Error = "Ricerca non avviata."
 		} else if created {
 			if err := s.jobs.Start(job.ID, func(ctx context.Context, jobID string) {
-				outcome := searchSeriesEpisodesFast(ctx, s, cfg, series, upgradeSeason, func(update missingSearchUpdate) {
+				gate := newGapSlowGate()
+				slowJobID := ""
+				finalized := false
+				defer func() {
+					if finalized {
+						return
+					}
+					if slowJobID != "" {
+						s.jobs.Cancel(slowJobID)
+					}
+					gate.release(nil, nil)
+				}()
+				onLocal := func(localSlowGaps [][2]int64) {
+					if slowJobID != "" || s.engine == nil || !ed2kFallbackEligible(cfg) || len(localSlowGaps) == 0 {
+						return
+					}
+					slowJobID = startEarlyGapSlowSearchJob(s, cfg, series, upgradeSeason, localSlowGaps, gate, filter, slot, redirect, jobID)
+				}
+				outcome := searchSeriesEpisodesFastWithLocal(ctx, s, cfg, series, upgradeSeason, onLocal, func(update missingSearchUpdate) {
 					progress := 0.0
 					if update.Total > 0 {
 						progress = float64(update.Done) / float64(update.Total)
@@ -623,6 +641,11 @@ func V2SeriesGapsSearch(w http.ResponseWriter, r *http.Request, s *AppState) {
 				fastOutcome := outcome
 				fastOutcome.Results = fastRows
 				if ctx.Err() != nil {
+					if slowJobID != "" {
+						s.jobs.Cancel(slowJobID)
+					}
+					gate.release(nil, nil)
+					finalized = true
 					// The operator stopped the search: keep what it had already
 					// found, so the results they were reading do not vanish.
 					partial := v2GapSearchResultFromOutcome(fastOutcome, redirect, series.Name)
@@ -633,7 +656,24 @@ func V2SeriesGapsSearch(w http.ResponseWriter, r *http.Request, s *AppState) {
 					return
 				}
 				result := v2GapSearchResultFromOutcome(fastOutcome, redirect, series.Name)
-				result.SlowJobID = startGapSlowSearchJob(s, cfg, series, upgradeSeason, outcome.SlowGaps, extras, filter, slot, redirect)
+				finalSlowID := slowJobID
+				switch {
+				case finalSlowID != "" && len(outcome.SlowGaps) == 0 && len(extras) == 0:
+					// The indexers filled every gap the local phase had left:
+					// the early slow job has nothing left to show.
+					s.jobs.Cancel(finalSlowID)
+					gate.release(nil, nil)
+					finalized = true
+					finalSlowID = ""
+				case finalSlowID != "":
+					gate.release(outcome.SlowGaps, extras)
+					finalized = true
+				default:
+					gate.release(nil, nil)
+					finalSlowID = startGapSlowSearchJob(s, cfg, series, upgradeSeason, outcome.SlowGaps, extras, filter, slot, redirect)
+					finalized = true
+				}
+				result.SlowJobID = finalSlowID
 				s.jobs.SetResult(jobID, result)
 				s.jobs.SetProgress(jobID, 1, "done")
 			}); err != nil {
@@ -672,27 +712,49 @@ func startGapSlowSearchJob(s *AppState, cfg *Config, series *SeriesConfig, upgra
 	if len(extras) == 0 && !needED2K {
 		return ""
 	}
-	gapsCopy := append([][2]int64(nil), slowGaps...)
-	sort.Slice(gapsCopy, func(i, j int) bool {
-		if gapsCopy[i][0] != gapsCopy[j][0] {
-			return gapsCopy[i][0] < gapsCopy[j][0]
-		}
-		return gapsCopy[i][1] < gapsCopy[j][1]
-	})
-	extrasCopy := append([]gh2EpisodeResult(nil), extras...)
+	gapsCopy := sortedGapPairs(slowGaps)
 	seriesCopy := *series
 	key := fmt.Sprintf("%s:%s:%d:%v", gapSlowSearchKind, strings.ToLower(seriesCopy.Name), upgradeSeason, gapsCopy)
+	return runGapSlowSearchJob(s, cfg, &seriesCopy, upgradeSeason, gapsCopy, extras, filter, slot, redirect, nil, key)
+}
+
+// startEarlyGapSlowSearchJob starts the eD2k part of the slow search while the
+// fast search is still asking the indexers, with its own gate: until the fast
+// search releases the gate the slow job keeps its rows private.
+func startEarlyGapSlowSearchJob(s *AppState, cfg *Config, series *SeriesConfig, upgradeSeason int64, slowGaps [][2]int64, gate *gapSlowGate, filter, slot, redirect, fastJobID string) string {
+	gapsCopy := sortedGapPairs(slowGaps)
+	seriesCopy := *series
+	key := fmt.Sprintf("%s:early:%s", gapSlowSearchKind, fastJobID)
+	return runGapSlowSearchJob(s, cfg, &seriesCopy, upgradeSeason, gapsCopy, nil, filter, slot, redirect, gate, key)
+}
+
+func sortedGapPairs(gaps [][2]int64) [][2]int64 {
+	copied := append([][2]int64(nil), gaps...)
+	sort.Slice(copied, func(i, j int) bool {
+		if copied[i][0] != copied[j][0] {
+			return copied[i][0] < copied[j][0]
+		}
+		return copied[i][1] < copied[j][1]
+	})
+	return copied
+}
+
+func runGapSlowSearchJob(s *AppState, cfg *Config, series *SeriesConfig, upgradeSeason int64, slowGaps [][2]int64, extras []gh2EpisodeResult, filter, slot, redirect string, gate *gapSlowGate, key string) string {
+	extrasCopy := append([]gh2EpisodeResult(nil), extras...)
 	job, created := s.jobs.Create(gapSlowSearchKind, key)
 	if job == nil {
+		if gate != nil {
+			gate.release(nil, nil)
+		}
 		return ""
 	}
 	if created {
 		if err := s.jobs.Start(job.ID, func(ctx context.Context, jobID string) {
-			outcome := searchSeriesSlowEpisodes(ctx, s, cfg, &seriesCopy, upgradeSeason, gapsCopy, extrasCopy, func(update missingSearchUpdate) {
+			outcome := searchSeriesSlowEpisodesGated(ctx, s, cfg, series, upgradeSeason, slowGaps, extrasCopy, gate, func(update missingSearchUpdate) {
 				s.jobs.SetProgress(jobID, 0, update.Phase)
 				s.jobs.SetResult(jobID, v2GapSearchProgressFromUpdate(update))
 			})
-			result := v2GapSearchResultFromOutcome(outcome, redirect, seriesCopy.Name)
+			result := v2GapSearchResultFromOutcome(outcome, redirect, series.Name)
 			result.Filter = filter
 			result.Slot = slot
 			if ctx.Err() != nil {
@@ -704,8 +766,13 @@ func startGapSlowSearchJob(s *AppState, cfg *Config, series *SeriesConfig, upgra
 			s.jobs.SetProgress(jobID, 1, "done")
 		}); err != nil {
 			s.jobs.Fail(job.ID, err)
+			if gate != nil {
+				gate.release(nil, nil)
+			}
 			return ""
 		}
+	} else if gate != nil {
+		gate.release(nil, nil)
 	}
 	return job.ID
 }

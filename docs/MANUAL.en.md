@@ -527,7 +527,10 @@ not in the library, grouped by series and season:
   episodes** is available, while the eD2k search and the **outside-profile**
   copies keep running in a separate box below, with their own progress,
   **Cancel** and **Download** on every copy; so eD2k no longer holds back the
-  fast results;
+  fast results. The eD2k search starts as soon as the archive and feed phase is
+  done, while the indexers are still answering: its wait overlaps the fast
+  search. The episodes the indexers find within the profile in the meantime are
+  dropped from the eD2k box;
 - **Add the best missing episodes** appears above the results and queues the
   best copy of every episode found, chosen among the copies within the profile
   or as a **last resort** in the requested language: first the copies someone

@@ -742,7 +742,7 @@ func searchMissingEpisodes(ctx context.Context, s *AppState, cfg *Config, series
 // (resolution, source, HDR, audio, the minimum score gap); a missing one of
 // that season lists what it would list in the missing search.
 func searchSeriesEpisodes(ctx context.Context, s *AppState, cfg *Config, series *SeriesConfig, upgradeSeason int64, progress missingSearchProgress) missingSearchOutcome {
-	return searchSeriesEpisodesMode(ctx, s, cfg, series, upgradeSeason, true, progress)
+	return searchSeriesEpisodesMode(ctx, s, cfg, series, upgradeSeason, true, nil, progress)
 }
 
 // searchSeriesEpisodesFast is the fast half of the whole-series search: the
@@ -751,10 +751,18 @@ func searchSeriesEpisodes(ctx context.Context, s *AppState, cfg *Config, series 
 // available at once; the slow half (eD2k and the outside-profile copies) runs
 // in the separate job built from its SlowGaps.
 func searchSeriesEpisodesFast(ctx context.Context, s *AppState, cfg *Config, series *SeriesConfig, upgradeSeason int64, progress missingSearchProgress) missingSearchOutcome {
-	return searchSeriesEpisodesMode(ctx, s, cfg, series, upgradeSeason, false, progress)
+	return searchSeriesEpisodesMode(ctx, s, cfg, series, upgradeSeason, false, nil, progress)
 }
 
-func searchSeriesEpisodesMode(ctx context.Context, s *AppState, cfg *Config, series *SeriesConfig, upgradeSeason int64, includeED2K bool, progress missingSearchProgress) missingSearchOutcome {
+// searchSeriesEpisodesFastWithLocal is searchSeriesEpisodesFast and calls
+// onLocal as soon as the archive and feed phase finishes, with the gaps the
+// profile has not filled yet: the interface starts the slow eD2k job there, so
+// its wait overlaps the online indexer searches.
+func searchSeriesEpisodesFastWithLocal(ctx context.Context, s *AppState, cfg *Config, series *SeriesConfig, upgradeSeason int64, onLocal func([][2]int64), progress missingSearchProgress) missingSearchOutcome {
+	return searchSeriesEpisodesMode(ctx, s, cfg, series, upgradeSeason, false, onLocal, progress)
+}
+
+func searchSeriesEpisodesMode(ctx context.Context, s *AppState, cfg *Config, series *SeriesConfig, upgradeSeason int64, includeED2K bool, onLocal func([][2]int64), progress missingSearchProgress) missingSearchOutcome {
 	outcome := missingSearchOutcome{UpgradeSeason: upgradeSeason}
 	// The interface follows the plan while the search runs: what has answered,
 	// what is being interrogated now and what still has to be asked.
@@ -843,6 +851,18 @@ func searchSeriesEpisodesMode(ctx context.Context, s *AppState, cfg *Config, ser
 		reporter.results(index, listed)
 	}
 	reporter.finish("local", localFound, true)
+	if onLocal != nil {
+		localSlow := make([][2]int64, 0)
+		for index, gap := range gaps {
+			if _, inHand := owned[gap]; inHand {
+				continue
+			}
+			if len(accepted[index]) == 0 {
+				localSlow = append(localSlow, gap)
+			}
+		}
+		onLocal(localSlow)
+	}
 	searchedGaps := make([]bool, len(gaps))
 	if s.engine == nil {
 		// Nothing to ask online (dry run or a deliberately engine-less daemon):
@@ -1113,14 +1133,90 @@ func slowDisplayedSources(sources []episodeSource, cfg *Config, series *SeriesCo
 	return kept
 }
 
+// gapSlowGate carries the final gaps and the outside-profile extras from the
+// fast job to a slow job started while the fast search is still running. Until
+// the fast job finishes the slow job keeps its results for itself; when the
+// gate opens it drops the rows of gaps the indexers filled and adds the extras
+// the indexer phase found.
+type gapSlowGate struct {
+	ready chan struct{}
+	once  sync.Once
+	mu    sync.Mutex
+	// allowed is nil until the gate opens.
+	allowed map[[2]int64]bool
+	extras  []gh2EpisodeResult
+}
+
+func newGapSlowGate() *gapSlowGate {
+	return &gapSlowGate{ready: make(chan struct{})}
+}
+
+func (g *gapSlowGate) release(gaps [][2]int64, extras []gh2EpisodeResult) {
+	if g == nil {
+		return
+	}
+	g.once.Do(func() {
+		allowed := make(map[[2]int64]bool, len(gaps))
+		for _, gap := range gaps {
+			allowed[gap] = true
+		}
+		g.mu.Lock()
+		g.allowed = allowed
+		g.extras = append([]gh2EpisodeResult(nil), extras...)
+		g.mu.Unlock()
+		close(g.ready)
+	})
+}
+
+func (g *gapSlowGate) opened() bool {
+	if g == nil {
+		return true
+	}
+	select {
+	case <-g.ready:
+		return true
+	default:
+		return false
+	}
+}
+
+func (g *gapSlowGate) wait(ctx context.Context) (map[[2]int64]bool, []gh2EpisodeResult, bool) {
+	if g == nil {
+		return nil, nil, true
+	}
+	select {
+	case <-g.ready:
+	case <-ctx.Done():
+		return nil, nil, false
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.allowed, append([]gh2EpisodeResult(nil), g.extras...), true
+}
+
 // searchSeriesSlowEpisodes is the slow half of the whole-series search: the
 // outside-profile copies the fast search found are published at once, then
 // eD2k/Kad answers for the seasons of the gaps that still have no copy the
 // profile can confirm. It runs in its own background job, so the fast results
 // and their bulk action never wait for aMule.
 func searchSeriesSlowEpisodes(ctx context.Context, s *AppState, cfg *Config, series *SeriesConfig, upgradeSeason int64, slowGaps [][2]int64, extras []gh2EpisodeResult, progress missingSearchProgress) missingSearchOutcome {
+	return searchSeriesSlowEpisodesGated(ctx, s, cfg, series, upgradeSeason, slowGaps, extras, nil, progress)
+}
+
+// searchSeriesSlowEpisodesGated is searchSeriesSlowEpisodes with an optional
+// gate for the slow job started before the fast search ends. While the gate is
+// closed no live update is emitted; when it opens the job keeps only the final
+// gaps, adds the extras the fast search found and publishes the current state.
+func searchSeriesSlowEpisodesGated(ctx context.Context, s *AppState, cfg *Config, series *SeriesConfig, upgradeSeason int64, slowGaps [][2]int64, extras []gh2EpisodeResult, gate *gapSlowGate, progress missingSearchProgress) missingSearchOutcome {
 	outcome := missingSearchOutcome{UpgradeSeason: upgradeSeason, Gaps: slowGaps, TotalMissing: len(slowGaps)}
-	reporter := newMissingSearchReporter(progress, cfg)
+	gateOpen := gate == nil
+	emit := func(update missingSearchUpdate) {
+		if progress == nil || !gateOpen {
+			return
+		}
+		progress(update)
+	}
+	reporter := newMissingSearchReporter(emit, cfg)
 	seasons := make([]int64, 0)
 	seenSeason := map[int64]bool{}
 	if s.engine != nil && ed2kFallbackEligible(cfg) {
@@ -1144,20 +1240,89 @@ func searchSeriesSlowEpisodes(ctx context.Context, s *AppState, cfg *Config, ser
 	for index, gap := range slowGaps {
 		gapIndex[gap] = index
 	}
-	for _, extra := range extras {
-		if index, ok := gapIndex[[2]int64{extra.Season, extra.Episode}]; ok {
-			perGap[index] = append(perGap[index], episodeSource{Release: extra.Release, Origin: extra.Origin})
+	allowed := map[[2]int64]bool{}
+	if gate == nil {
+		for _, gap := range slowGaps {
+			allowed[gap] = true
+		}
+	} else {
+		allowed = nil
+	}
+	if gate == nil {
+		for _, extra := range extras {
+			if index, ok := gapIndex[[2]int64{extra.Season, extra.Episode}]; ok {
+				perGap[index] = append(perGap[index], episodeSource{Release: extra.Release, Origin: extra.Origin})
+			}
 		}
 	}
+	resultGaps := slowGaps
 	listed := func(index int) []episodeSource {
+		if allowed != nil && !allowed[slowGaps[index]] {
+			return nil
+		}
 		return slowDisplayedSources(perGap[index], cfg, series)
 	}
-	for index := range slowGaps {
-		reporter.results(index, listed(index))
+	publishAll := func() {
+		for index := range slowGaps {
+			reporter.results(index, listed(index))
+		}
+	}
+	if gate == nil {
+		publishAll()
+	}
+	// adopt reads the gate once the fast search has released it: it filters the
+	// gaps and adds the outside-profile rows the fast phase collected.
+	adopt := func(wait bool) bool {
+		if gate == nil || allowed != nil {
+			return true
+		}
+		if !wait && !gate.opened() {
+			return false
+		}
+		finalAllowed, extraRows, ok := gate.wait(ctx)
+		if !ok {
+			return false
+		}
+		allowed = finalAllowed
+		resultGaps = make([][2]int64, 0, len(slowGaps))
+		for _, gap := range slowGaps {
+			if allowed[gap] {
+				resultGaps = append(resultGaps, gap)
+			}
+		}
+		for _, extra := range extraRows {
+			key := [2]int64{extra.Season, extra.Episode}
+			if !allowed[key] {
+				continue
+			}
+			if index, ok := gapIndex[key]; ok {
+				perGap[index] = append(perGap[index], episodeSource{Release: extra.Release, Origin: extra.Origin})
+			}
+		}
+		gateOpen = true
+		reporter.setPhase("ed2k")
+		publishAll()
+		return true
+	}
+	if gate != nil {
+		adopt(false)
 	}
 	for _, season := range seasons {
 		if ctx.Err() != nil {
 			break
+		}
+		if gate != nil && allowed != nil {
+			needed := false
+			for _, gap := range slowGaps {
+				if gap[0] == season && allowed[gap] {
+					needed = true
+					break
+				}
+			}
+			if !needed {
+				reporter.finish(missingSearchSeasonUnit(season), 0, true)
+				continue
+			}
 		}
 		unitID := missingSearchSeasonUnit(season)
 		reporter.start(unitID)
@@ -1167,20 +1332,41 @@ func searchSeriesSlowEpisodes(ctx context.Context, s *AppState, cfg *Config, ser
 			if gap[0] != season {
 				continue
 			}
+			if allowed != nil && !allowed[gap] {
+				continue
+			}
 			for _, release := range candidates {
 				if gh2ReleaseMatchesSeriesEpisode(&release, series, season, gap[1]) {
 					perGap[index] = append(perGap[index], episodeSource{Release: release, Origin: episodeOriginED2K})
 				}
 			}
-			list := listed(index)
-			added += len(list)
-			reporter.results(index, list)
+			if gateOpen {
+				list := listed(index)
+				added += len(list)
+				reporter.results(index, list)
+			} else {
+				added += len(slowDisplayedSources(perGap[index], cfg, series))
+			}
 		}
 		reporter.finish(unitID, added, ctx.Err() == nil)
+		if gate != nil && allowed == nil {
+			adopt(false)
+		}
+	}
+	if gate != nil && allowed == nil {
+		adopt(true)
+	}
+	if ctx.Err() != nil && allowed == nil {
+		// The fast search was cancelled before its gate opened: this slow job is
+		// cancelled with it and must not publish a partial list it cannot trust.
+		gateOpen = true
+		allowed = map[[2]int64]bool{}
+		resultGaps = nil
 	}
 	cancelled := ctx.Err() != nil
 	results := []gh2EpisodeResult{}
-	for index, gap := range slowGaps {
+	for _, gap := range resultGaps {
+		index := gapIndex[gap]
 		for _, result := range listed(index) {
 			results = append(results, gh2EpisodeResult{
 				Release: result.Release,
@@ -1231,12 +1417,14 @@ func searchSeriesSlowEpisodes(ctx context.Context, s *AppState, cfg *Config, ser
 	}
 	if upgradeSeason > 0 {
 		logging.Info(fmt.Sprintf("🔎 eD2k and outside-profile search for %s season %d: %s for %s",
-			series.Name, upgradeSeason, countLabel(len(results), "result", "results"), countLabel(len(slowGaps), "episode", "episodes")))
+			series.Name, upgradeSeason, countLabel(len(results), "result", "results"), countLabel(len(resultGaps), "episode", "episodes")))
 	} else {
 		logging.Info(fmt.Sprintf("🔎 eD2k and outside-profile search for the missing episodes of %s: %s for %s",
-			series.Name, countLabel(len(results), "result", "results"), countLabel(len(slowGaps), "episode", "episodes")))
+			series.Name, countLabel(len(results), "result", "results"), countLabel(len(resultGaps), "episode", "episodes")))
 	}
-	outcome.Searched = len(slowGaps)
+	outcome.Gaps = resultGaps
+	outcome.TotalMissing = len(resultGaps)
+	outcome.Searched = len(resultGaps)
 	outcome.Complete = !cancelled
 	outcome.Results = results
 	outcome.MetadataReady = true
