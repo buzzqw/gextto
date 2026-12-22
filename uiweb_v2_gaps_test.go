@@ -689,3 +689,172 @@ func TestGapDownloadBestLogCountsEpisodesFilled(t *testing.T) {
 		t.Fatalf("the log does not name both episodes:\n%s", out)
 	}
 }
+
+// TestGapSearchSplitsTheSlowTab: the fast job finishes with the copies the
+// profile can confirm (or take as a last resort) and the bulk action, and links
+// the separate slow job that carries the outside-profile copies and the eD2k
+// search. The fast panel never waits for the slow job and never mixes its rows
+// into the results.
+func TestGapSearchSplitsTheSlowTab(t *testing.T) {
+	state := newCycleState(t)
+	t.Cleanup(state.jobs.Close)
+	if err := CompleteSetup(state.cfg); err != nil {
+		t.Fatalf("complete setup: %v", err)
+	}
+	cfg := *state.cfg
+	cfg.Series = []SeriesConfig{{Name: "Test Show", Quality: "720p-1080p", Language: "ita", Seasons: "1+"}}
+	cfg.Settings["ed2k_fallback"] = "false"
+	state.config_cache = &ConfigCache{generation: ConfigGeneration(), cfg: &cfg, valid: true}
+
+	if _, err := state.db.db.Exec("INSERT INTO series (name, seasons, quality, language, enabled) VALUES ('Test Show','1+','720p-1080p','ita',1)"); err != nil {
+		t.Fatalf("insert series: %v", err)
+	}
+	if _, err := state.db.db.Exec("INSERT INTO series_metadata (series_name, season, episode_count, updated_at) VALUES ('Test Show',1,2,'2020-01-01')"); err != nil {
+		t.Fatalf("insert metadata: %v", err)
+	}
+	rows := []struct {
+		title string
+		hash  string
+	}{
+		{"Test Show S01E01 720p WEB x264-GRP", strings.Repeat("a", 40)},
+		{"Test Show S01E02 720p iTALiAN x264", strings.Repeat("b", 40)},
+	}
+	for _, row := range rows {
+		if _, err := state.db.db.Exec(`INSERT INTO series_feed_seen
+			(title,name,season,episode,resolution,codec,audio,quality_score,magnet,source,found_at)
+			VALUES (?, 'Test Show',1,1,'720p','x264','ac3',10,?,'test','2020-01-01')`,
+			row.title, "magnet:?xt=urn:btih:"+row.hash); err != nil {
+			t.Fatalf("insert feed row: %v", err)
+		}
+	}
+	// The second row is episode 2 with the same metadata.
+	if _, err := state.db.db.Exec("UPDATE series_feed_seen SET episode=2, title=? WHERE magnet=?",
+		rows[1].title, "magnet:?xt=urn:btih:"+rows[1].hash); err != nil {
+		t.Fatalf("update episode: %v", err)
+	}
+
+	server := httptest.NewServer(Router(state))
+	t.Cleanup(server.Close)
+
+	resp, err := http.PostForm(server.URL+"/series/gaps/search", url.Values{"series": {"Test Show"}, "slot": {"0"}})
+	if err != nil {
+		t.Fatalf("post search: %v", err)
+	}
+	_, _ = io.Copy(io.Discard, resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("search answered %s", resp.Status)
+	}
+	fastJobs := state.jobs.List("missing-search", "")
+	if len(fastJobs) != 1 {
+		t.Fatalf("fast jobs = %d, want one", len(fastJobs))
+	}
+	waitJobState(t, state.jobs, fastJobs[0].ID, JobSucceeded)
+	fastJob, _ := state.jobs.Get(fastJobs[0].ID)
+	fast, ok := fastJob.Result.(v2GapSearchResult)
+	if !ok {
+		t.Fatalf("fast result type = %T", fastJob.Result)
+	}
+	if fast.SlowJobID == "" {
+		t.Fatal("the fast search did not link the slow job")
+	}
+	if len(fast.Sources.Results) != 1 || fast.Sources.Results[0].Episode != "S01E02" {
+		t.Fatalf("fast results = %+v, want the in-profile S01E02 only", fast.Sources.Results)
+	}
+	if fast.ExtrasCount != 0 || fast.Picks != 1 {
+		t.Fatalf("fast extras=%d picks=%d, want 0 and 1", fast.ExtrasCount, fast.Picks)
+	}
+
+	waitJobState(t, state.jobs, fast.SlowJobID, JobSucceeded)
+	slowJob, _ := state.jobs.Get(fast.SlowJobID)
+	slow, ok := slowJob.Result.(v2GapSearchResult)
+	if !ok {
+		t.Fatalf("slow result type = %T", slowJob.Result)
+	}
+	if len(slow.Sources.Results) != 0 || slow.Results != 0 {
+		t.Fatalf("slow results = %+v, want none out of the profile", slow.Sources.Results)
+	}
+	if slow.ExtrasCount != 1 || len(slow.Sources.Extras) != 1 || slow.Picks != 0 {
+		t.Fatalf("slow extras=%d groups=%d picks=%d, want the S01E01 outside copy and no bulk pick",
+			slow.ExtrasCount, len(slow.Sources.Extras), slow.Picks)
+	}
+	if !strings.Contains(slow.Sources.Extras[0].Best.Title, "S01E01") {
+		t.Fatalf("slow extras = %+v, want S01E01", slow.Sources.Extras)
+	}
+
+	// The slow status endpoint renders its own tab, with the outside copy and
+	// without a bulk action.
+	code, body := v2Request(t, server, http.MethodGet,
+		"/series/gaps/search/status?job="+url.QueryEscape(fast.SlowJobID)+"&slot=0&slow=1&initial=1", nil)
+	if code != http.StatusOK || !strings.Contains(body, "Test Show S01E01 720p WEB x264-GRP") ||
+		!strings.Contains(body, "Extra fuori profilo") {
+		t.Fatalf("slow status -> %d: %s", code, body)
+	}
+	if strings.Contains(body, "Aggiungi le migliori puntate mancanti") {
+		t.Fatalf("the slow tab must not offer the bulk action for an outside copy:\n%s", body)
+	}
+
+	// The fast final fragment links the slow tab and does not contain its rows.
+	code, body = v2Request(t, server, http.MethodGet,
+		"/series/gaps/search/status?job="+url.QueryEscape(fastJobs[0].ID)+"&slot=0", nil)
+	if code != http.StatusOK || !strings.Contains(body, fast.SlowJobID) ||
+		!strings.Contains(body, "Ricerca eD2k e copie fuori profilo") {
+		t.Fatalf("fast status -> %d: %s", code, body)
+	}
+	if strings.Contains(body, "Test Show S01E01 720p WEB x264-GRP") {
+		t.Fatalf("the outside copy must not be in the fast panel:\n%s", body)
+	}
+}
+
+// TestSlowSourcesClassifyLastResortAndOutside: the slow plane reads the eD2k
+// candidates with the same rules as the search: a copy in the requested
+// language is a last resort (eligible for the bulk action), a copy whose name
+// declares no language stays outside the profile and is downloaded one by one.
+func TestSlowSourcesClassifyLastResortAndOutside(t *testing.T) {
+	cfg := DefaultConfig()
+	series := &SeriesConfig{Name: "Show", Quality: "720p-1080p", Language: "ita", Seasons: "1+"}
+	seasonOne, episodeOne := int64(1), int64(1)
+	ita := models.Release{
+		Title:    "Show.S01E01.ITA.WEBRip.x264-GRP.mkv",
+		Kind:     "series",
+		Ed2kLink: "ed2k://|file|Show.S01E01.ITA.WEBRip.x264-GRP.mkv|1000000|0123456789ABCDEF0123456789ABCDEF|/",
+		Quality:  models.Quality{Resolution: "unknown", Language: "ita", Languages: []string{"ita"}},
+		Season:   &seasonOne,
+		Episode:  &episodeOne,
+		Seeders:  10,
+		Peers:    12,
+	}
+	outside := models.Release{
+		Title:    "Show.S01E01.WEB.x264-OTHER.mkv",
+		Kind:     "series",
+		Ed2kLink: "ed2k://|file|Show.S01E01.WEB.x264-OTHER.mkv|1000000|FEDCBA9876543210FEDCBA9876543210|/",
+		Quality:  models.Quality{Resolution: "unknown", Language: "unknown"},
+		Season:   &seasonOne,
+		Episode:  &episodeOne,
+	}
+	listed := slowDisplayedSources([]episodeSource{
+		{Release: ita, Origin: episodeOriginED2K},
+		{Release: outside, Origin: episodeOriginED2K},
+	}, &cfg, series)
+	if len(listed) != 2 {
+		t.Fatalf("listed = %+v, want both copies", listed)
+	}
+	byTitle := map[string]episodeSource{}
+	for _, result := range listed {
+		byTitle[result.Release.Title] = result
+	}
+	if !byTitle[ita.Title].Release.LastResort || byTitle[ita.Title].Release.OutsideProfile {
+		t.Fatalf("the Italian copy = %+v, want the last resort", byTitle[ita.Title].Release)
+	}
+	if !byTitle[outside.Title].Release.OutsideProfile || byTitle[outside.Title].Release.LastResort {
+		t.Fatalf("the undeclared copy = %+v, want outside the profile", byTitle[outside.Title].Release)
+	}
+	rows := []gh2EpisodeResult{}
+	for _, result := range listed {
+		rows = append(rows, gh2EpisodeResult{Release: result.Release, Origin: result.Origin, Season: 1, Episode: 1})
+	}
+	picks, _ := v2BestGapPicks(rows, [][2]int64{{1, 1}}, false)
+	if len(picks) != 1 || picks[0].Result.Release.Title != ita.Title {
+		t.Fatalf("picks = %+v, want only the last resort in the requested language", picks)
+	}
+}

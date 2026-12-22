@@ -530,7 +530,11 @@ onda che non sono in libreria, raggruppate per serie e per stagione:
   segnalati come parziali, e l'aggiunta in blocco non viene offerta su una
   ricerca incompleta. Alla fine elenca i risultati con **Scarica**. Non scarica
   nulla da sola, e la lista resta aperta dopo ogni download: puoi prenderne più
-  di uno senza rifare la ricerca;
+  di uno senza rifare la ricerca. La ricerca di archivio, feed e indexer si
+  chiude presto: appena finisce puoi già usare **Aggiungi le migliori puntate
+  mancanti**, mentre la ricerca eD2k e le copie **fuori profilo** continuano in
+  un riquadro a parte qui sotto, con il loro avanzamento, **Annulla** e
+  **Scarica** per ogni copia; così eD2k non fa più aspettare i risultati veloci;
 - **Aggiungi le migliori puntate mancanti** compare sopra i risultati e mette in
   scarico la copia migliore di ogni puntata trovata, scegliendola tra quelle nel
   profilo o come **ultima risorsa** nella lingua richiesta: prima le copie che
@@ -581,15 +585,15 @@ riprovata; per provarla prima, toglila dalla blocklist.
 Quando una ricerca trova file il cui nome non dichiara la lingua — su eD2k
 capita spesso, per esempio `Serie.2x05.Il.Titolo.Della.Puntata.WEB.x264-GRUPPO.mkv`
 senza ITA né ENG — il profilo della serie non può confermarli, ma non vengono
-più buttati via: sono in una sezione **Extra fuori profilo** in fondo al riquadro, con il badge
-**fuori profilo**, e si scaricano uno per uno con **Scarica**: sotto i risultati
-quando la ricerca è finita, sotto il piano e **Annulla** mentre è in corso. Anche i risultati sono raggruppati per puntata: una riga con la
-copia migliore e le altre dietro **N altre copie**, che si aprono solo quando le
-chiedi. **Aggiungi le migliori puntate mancanti** non li prende mai, nemmeno
-quando per una puntata non c'è altro: si scaricano solo uno per uno con
-**Scarica**, come nella ricerca automatica. Anche la ricerca di una singola
-puntata li elenca. I file che dichiarano una lingua diversa da quella chiesta
-restano fuori.
+più buttati via: sono nel riquadro **Ricerca eD2k e copie fuori profilo** sotto i
+risultati veloci, insieme ai risultati della ricerca eD2k, con il badge
+**fuori profilo**, e si scaricano uno per uno con **Scarica**. Anche i risultati
+sono raggruppati per puntata: una riga con la copia migliore e le altre dietro
+**N altre copie**, che si aprono solo quando le chiedi. **Aggiungi le migliori
+puntate mancanti** non li prende mai, nemmeno quando per una puntata non c'è
+altro: si scaricano solo uno per uno con **Scarica**, come nella ricerca
+automatica. Anche la ricerca di una singola puntata li elenca. I file che
+dichiarano una lingua diversa da quella chiesta restano fuori.
 
 Non devi fare tutto a mano: nei cicli automatici Gextto cerca i mancanti da
 solo, prima nell'archivio locale e poi online, e — se lo attivi — chiede a eD2k

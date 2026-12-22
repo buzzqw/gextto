@@ -522,7 +522,12 @@ not in the library, grouped by series and season:
   found so far stay, marked as partial, and the bulk action is not offered on an
   unfinished search. At the end it lists the results with **Download**. It
   downloads nothing on its own, and the list stays open after each download:
-  you can take more than one without running the search again;
+  you can take more than one without running the search again. The archive,
+  feed and indexer search ends early: as soon as it does, **Add the best missing
+  episodes** is available, while the eD2k search and the **outside-profile**
+  copies keep running in a separate box below, with their own progress,
+  **Cancel** and **Download** on every copy; so eD2k no longer holds back the
+  fast results;
 - **Add the best missing episodes** appears above the results and queues the
   best copy of every episode found, chosen among the copies within the profile
   or as a **last resort** in the requested language: first the copies someone
@@ -574,15 +579,15 @@ tried again; to try it sooner, remove it from the blocklist.
 When a search finds files whose name does not declare the language — common on
 eD2k, for example `Series.2x05.The.Episode.Title.WEB.x264-GROUP.mkv` with
 neither ITA nor ENG — the series profile cannot confirm them, but they are no
-longer thrown away: they are in an **Outside-profile extras** section at the bottom of
-the panel, with the **outside profile** badge, and are downloaded one by one
-with **Download**: below the results once the search is over, below the plan and
-**Cancel** while it runs. The results are grouped by episode too: one row with
-the best copy and the others behind **N other copies**, which open only when
-you ask for them. **Add the best missing episodes** never takes them, not even
-when an episode has nothing else: they are downloaded only one by one with
-**Download**, as in the automatic search. The single-episode search lists them
-too. Files that declare a language other than the one requested stay out.
+longer thrown away: they are in the **eD2k search and outside-profile copies**
+box below the fast results, together with the eD2k search results, with the
+**outside profile** badge, and are downloaded one by one with **Download**. The
+results are grouped by episode too: one row with the best copy and the others
+behind **N other copies**, which open only when you ask for them. **Add the
+best missing episodes** never takes them, not even when an episode has nothing
+else: they are downloaded only one by one with **Download**, as in the
+automatic search. The single-episode search lists them too. Files that declare
+a language other than the one requested stay out.
 
 You do not have to do it all by hand: in the automatic cycles Gextto searches
 for missing episodes on its own, first in the local archive and then online,

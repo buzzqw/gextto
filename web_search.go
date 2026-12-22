@@ -350,6 +350,10 @@ type missingSearchOutcome struct {
 	UpgradeSeason int64
 	Results       []gh2EpisodeResult
 	Gaps          [][2]int64
+	// SlowGaps are the gaps with no copy the profile can confirm: the slow
+	// job runs the eD2k search and lists the outside-profile copies for them,
+	// without holding back the fast search.
+	SlowGaps      [][2]int64
 	TotalMissing  int
 	Searched      int
 	Complete      bool
@@ -738,6 +742,19 @@ func searchMissingEpisodes(ctx context.Context, s *AppState, cfg *Config, series
 // (resolution, source, HDR, audio, the minimum score gap); a missing one of
 // that season lists what it would list in the missing search.
 func searchSeriesEpisodes(ctx context.Context, s *AppState, cfg *Config, series *SeriesConfig, upgradeSeason int64, progress missingSearchProgress) missingSearchOutcome {
+	return searchSeriesEpisodesMode(ctx, s, cfg, series, upgradeSeason, true, progress)
+}
+
+// searchSeriesEpisodesFast is the fast half of the whole-series search: the
+// archive, the feeds and the indexers, without the eD2k season queries. The
+// interface runs it as its own job so the fast results and the bulk action are
+// available at once; the slow half (eD2k and the outside-profile copies) runs
+// in the separate job built from its SlowGaps.
+func searchSeriesEpisodesFast(ctx context.Context, s *AppState, cfg *Config, series *SeriesConfig, upgradeSeason int64, progress missingSearchProgress) missingSearchOutcome {
+	return searchSeriesEpisodesMode(ctx, s, cfg, series, upgradeSeason, false, progress)
+}
+
+func searchSeriesEpisodesMode(ctx context.Context, s *AppState, cfg *Config, series *SeriesConfig, upgradeSeason int64, includeED2K bool, progress missingSearchProgress) missingSearchOutcome {
 	outcome := missingSearchOutcome{UpgradeSeason: upgradeSeason}
 	// The interface follows the plan while the search runs: what has answered,
 	// what is being interrogated now and what still has to be asked.
@@ -903,6 +920,18 @@ func searchSeriesEpisodes(ctx context.Context, s *AppState, cfg *Config, series 
 		wg.Wait()
 	}
 	cancelled := ctx.Err() != nil
+	// The gaps the profile could not fill are the slow plane's work: eD2k and
+	// the outside-profile copies the interface shows in its own tab.
+	slowGaps := make([][2]int64, 0)
+	for index, gap := range gaps {
+		if _, inHand := owned[gap]; inHand {
+			continue
+		}
+		if len(accepted[index]) == 0 {
+			slowGaps = append(slowGaps, gap)
+		}
+	}
+	outcome.SlowGaps = slowGaps
 	results := []gh2EpisodeResult{}
 	// Nothing usable from the torrent plane for some gaps: ask eD2k/Kad too, on
 	// the same explicit switch as the automatic fallback. The check uses the
@@ -912,7 +941,7 @@ func searchSeriesEpisodes(ctx context.Context, s *AppState, cfg *Config, series 
 	//
 	// A caller that has already given up does not start it: aMule answers one
 	// season at a time and the wait is minutes.
-	if ed2kFallbackEligible(cfg) && !cancelled {
+	if includeED2K && ed2kFallbackEligible(cfg) && !cancelled {
 		searched := map[int64]bool{}
 		for _, gap := range gaps {
 			if ctx.Err() != nil {
@@ -1053,6 +1082,164 @@ func searchSeriesEpisodes(ctx context.Context, s *AppState, cfg *Config, series 
 	seasonMetadata, _ := s.db.SeriesSeasonCounts(series.Name)
 	outcome.Results = results
 	outcome.MetadataReady = len(seasonMetadata) > 0 || len(allGaps) > 0
+	return outcome
+}
+
+// slowDisplayedSources is the list of the slow plane for one gap: the copies
+// within the profile as normal results, the last resort in the requested
+// language, and the copies whose name declares no language marked as outside
+// the profile. It is the same classification the search uses, applied to the
+// outside-profile rows and the eD2k candidates together.
+func slowDisplayedSources(sources []episodeSource, cfg *Config, series *SeriesConfig) []episodeSource {
+	kept := make([]episodeSource, 0, len(sources))
+	seen := map[string]struct{}{}
+	add := func(list []episodeSource) {
+		for _, result := range list {
+			key, ok := releaseDedupKey(&result.Release)
+			if !ok {
+				continue
+			}
+			key += ":" + result.Origin
+			if _, exists := seen[key]; exists {
+				continue
+			}
+			seen[key] = struct{}{}
+			kept = append(kept, result)
+		}
+	}
+	add(finalizeEpisodeSearchResults(sources, cfg, series))
+	add(lastResortEpisodeSources(sources, cfg, series))
+	add(outsideProfileEpisodeSources(sources, cfg, series))
+	return kept
+}
+
+// searchSeriesSlowEpisodes is the slow half of the whole-series search: the
+// outside-profile copies the fast search found are published at once, then
+// eD2k/Kad answers for the seasons of the gaps that still have no copy the
+// profile can confirm. It runs in its own background job, so the fast results
+// and their bulk action never wait for aMule.
+func searchSeriesSlowEpisodes(ctx context.Context, s *AppState, cfg *Config, series *SeriesConfig, upgradeSeason int64, slowGaps [][2]int64, extras []gh2EpisodeResult, progress missingSearchProgress) missingSearchOutcome {
+	outcome := missingSearchOutcome{UpgradeSeason: upgradeSeason, Gaps: slowGaps, TotalMissing: len(slowGaps)}
+	reporter := newMissingSearchReporter(progress, cfg)
+	seasons := make([]int64, 0)
+	seenSeason := map[int64]bool{}
+	if s.engine != nil && ed2kFallbackEligible(cfg) {
+		for _, gap := range slowGaps {
+			if !seenSeason[gap[0]] {
+				seenSeason[gap[0]] = true
+				seasons = append(seasons, gap[0])
+			}
+		}
+	}
+	units := make([]missingSearchUnit, 0, len(seasons))
+	for _, season := range seasons {
+		units = append(units, missingSearchUnit{ID: missingSearchSeasonUnit(season), Kind: "ed2k", Season: season, State: "pending"})
+	}
+	reporter.plan(slowGaps, units)
+	if len(seasons) > 0 {
+		reporter.setPhase("ed2k")
+	}
+	perGap := make([][]episodeSource, len(slowGaps))
+	gapIndex := map[[2]int64]int{}
+	for index, gap := range slowGaps {
+		gapIndex[gap] = index
+	}
+	for _, extra := range extras {
+		if index, ok := gapIndex[[2]int64{extra.Season, extra.Episode}]; ok {
+			perGap[index] = append(perGap[index], episodeSource{Release: extra.Release, Origin: extra.Origin})
+		}
+	}
+	listed := func(index int) []episodeSource {
+		return slowDisplayedSources(perGap[index], cfg, series)
+	}
+	for index := range slowGaps {
+		reporter.results(index, listed(index))
+	}
+	for _, season := range seasons {
+		if ctx.Err() != nil {
+			break
+		}
+		unitID := missingSearchSeasonUnit(season)
+		reporter.start(unitID)
+		candidates := ed2kManualSeasonFallback(ctx, s.engine, cfg, series, season)
+		added := 0
+		for index, gap := range slowGaps {
+			if gap[0] != season {
+				continue
+			}
+			for _, release := range candidates {
+				if gh2ReleaseMatchesSeriesEpisode(&release, series, season, gap[1]) {
+					perGap[index] = append(perGap[index], episodeSource{Release: release, Origin: episodeOriginED2K})
+				}
+			}
+			list := listed(index)
+			added += len(list)
+			reporter.results(index, list)
+		}
+		reporter.finish(unitID, added, ctx.Err() == nil)
+	}
+	cancelled := ctx.Err() != nil
+	results := []gh2EpisodeResult{}
+	for index, gap := range slowGaps {
+		for _, result := range listed(index) {
+			results = append(results, gh2EpisodeResult{
+				Release: result.Release,
+				Origin:  result.Origin,
+				Season:  gap[0],
+				Episode: gap[1],
+			})
+		}
+	}
+	seen := map[string]struct{}{}
+	deduped := make([]gh2EpisodeResult, 0, len(results))
+	for _, result := range results {
+		key, ok := releaseDedupKey(&result.Release)
+		if !ok {
+			continue
+		}
+		key += ":" + result.Origin
+		if _, exists := seen[key]; exists {
+			continue
+		}
+		seen[key] = struct{}{}
+		deduped = append(deduped, result)
+	}
+	results = deduped
+	for index := range results {
+		results[index].Release.Score = cfg.ReleaseScore(&results[index].Release)
+	}
+	sort.SliceStable(results, func(i, j int) bool {
+		return results[i].Release.Score > results[j].Release.Score
+	})
+	reporter.final(results)
+	if len(results) > 0 {
+		releases := make([]models.Release, 0, len(results))
+		for _, result := range results {
+			releases = append(releases, result.Release)
+		}
+		if s.archive != nil {
+			if err := s.archive.SaveBatch(releases, cfg); err != nil {
+				logging.Warn("failed to save eD2k search results to archive",
+					"series", series.Name, "error", err)
+			}
+		}
+		if s.db != nil {
+			if err := s.db.RecordSeenBatch(releases, cfg); err != nil {
+				logging.Warn("eD2k search seen recording failed", "error", err)
+			}
+		}
+	}
+	if upgradeSeason > 0 {
+		logging.Info(fmt.Sprintf("🔎 eD2k and outside-profile search for %s season %d: %s for %s",
+			series.Name, upgradeSeason, countLabel(len(results), "result", "results"), countLabel(len(slowGaps), "episode", "episodes")))
+	} else {
+		logging.Info(fmt.Sprintf("🔎 eD2k and outside-profile search for the missing episodes of %s: %s for %s",
+			series.Name, countLabel(len(results), "result", "results"), countLabel(len(slowGaps), "episode", "episodes")))
+	}
+	outcome.Searched = len(slowGaps)
+	outcome.Complete = !cancelled
+	outcome.Results = results
+	outcome.MetadataReady = true
 	return outcome
 }
 

@@ -119,6 +119,11 @@ func v2GapsViewFrom(gaps []libraryGap, filter string) v2GapsView {
 	return view
 }
 
+// gapSlowSearchKind is the job kind of the slow half of the missing search:
+// the eD2k season queries and the outside-profile copies, shown in their own
+// tab so the fast results and the bulk action never wait for aMule.
+const gapSlowSearchKind = "missing-ed2k"
+
 // v2GapSearchUnit is one step of the search plan as the panel prints it.
 type v2GapSearchUnit struct {
 	// Code is the display code ("S03E07", "S03") of an episode or season step.
@@ -200,6 +205,10 @@ type v2GapSearchResult struct {
 	// Unshared counts the releases the bulk action leaves out because the
 	// indexer says nobody shares them.
 	Unshared int
+	// SlowJobID is the separate background job of the eD2k search and the
+	// outside-profile copies for the gaps the fast search could not fill. Empty
+	// when there is nothing for the slow plane to do.
+	SlowJobID string
 }
 
 // v2GapSearchUnitFrom turns one step of the plan into what the panel prints.
@@ -590,27 +599,42 @@ func V2SeriesGapsSearch(w http.ResponseWriter, r *http.Request, s *AppState) {
 			view.Error = "Ricerca non avviata."
 		} else if created {
 			if err := s.jobs.Start(job.ID, func(ctx context.Context, jobID string) {
-				outcome := searchSeriesEpisodes(ctx, s, cfg, series, upgradeSeason, func(update missingSearchUpdate) {
+				outcome := searchSeriesEpisodesFast(ctx, s, cfg, series, upgradeSeason, func(update missingSearchUpdate) {
 					progress := 0.0
-					if update.Phase == "ed2k" {
-						progress = 0.99
-					} else if update.Total > 0 {
+					if update.Total > 0 {
 						progress = float64(update.Done) / float64(update.Total)
 					}
 					s.jobs.SetProgress(jobID, progress, update.Phase)
 					s.jobs.SetResult(jobID, v2GapSearchProgressFromUpdate(update))
 				})
+				// The copies whose language the profile cannot confirm go to
+				// the slow tab; the fast results keep the ones it can confirm
+				// or take as a last resort, so the bulk action is available
+				// while the eD2k search is still running in its own job.
+				fastRows := make([]gh2EpisodeResult, 0, len(outcome.Results))
+				extras := make([]gh2EpisodeResult, 0)
+				for _, result := range outcome.Results {
+					if result.Release.OutsideProfile {
+						extras = append(extras, result)
+						continue
+					}
+					fastRows = append(fastRows, result)
+				}
+				fastOutcome := outcome
+				fastOutcome.Results = fastRows
 				if ctx.Err() != nil {
 					// The operator stopped the search: keep what it had already
 					// found, so the results they were reading do not vanish.
-					partial := v2GapSearchResultFromOutcome(outcome, redirect, series.Name)
+					partial := v2GapSearchResultFromOutcome(fastOutcome, redirect, series.Name)
 					partial.Stopped = true
 					partial.picks, partial.Picks = nil, 0
 					partial.Unshared = 0
 					s.jobs.SetResult(jobID, partial)
 					return
 				}
-				s.jobs.SetResult(jobID, v2GapSearchResultFromOutcome(outcome, redirect, series.Name))
+				result := v2GapSearchResultFromOutcome(fastOutcome, redirect, series.Name)
+				result.SlowJobID = startGapSlowSearchJob(s, cfg, series, upgradeSeason, outcome.SlowGaps, extras, filter, slot, redirect)
+				s.jobs.SetResult(jobID, result)
 				s.jobs.SetProgress(jobID, 1, "done")
 			}); err != nil {
 				s.jobs.Fail(job.ID, err)
@@ -629,7 +653,7 @@ func V2SeriesGapsSearch(w http.ResponseWriter, r *http.Request, s *AppState) {
 			if current.State == JobRunning {
 				if progress, ok := current.Result.(v2GapSearchProgress); ok {
 					view.Progress = progress
-					v2GapSearchApplyLive(&view, progress)
+					v2GapSearchApplyLive(&view, progress, false)
 				}
 			}
 		}
@@ -637,17 +661,72 @@ func V2SeriesGapsSearch(w http.ResponseWriter, r *http.Request, s *AppState) {
 	v2Render(w, http.StatusOK, "v2_gap_search_result", view, s)
 }
 
+// startGapSlowSearchJob starts the slow half of a missing search as its own
+// background job: the outside-profile copies the fast search found and, when
+// the eD2k fallback is enabled, one eD2k query per season of the gaps the
+// profile could not fill. It returns the job id, or "" when there is nothing
+// for the slow plane to do. A running job for the same series and gaps is
+// reused rather than started twice.
+func startGapSlowSearchJob(s *AppState, cfg *Config, series *SeriesConfig, upgradeSeason int64, slowGaps [][2]int64, extras []gh2EpisodeResult, filter, slot, redirect string) string {
+	needED2K := s.engine != nil && ed2kFallbackEligible(cfg) && len(slowGaps) > 0
+	if len(extras) == 0 && !needED2K {
+		return ""
+	}
+	gapsCopy := append([][2]int64(nil), slowGaps...)
+	sort.Slice(gapsCopy, func(i, j int) bool {
+		if gapsCopy[i][0] != gapsCopy[j][0] {
+			return gapsCopy[i][0] < gapsCopy[j][0]
+		}
+		return gapsCopy[i][1] < gapsCopy[j][1]
+	})
+	extrasCopy := append([]gh2EpisodeResult(nil), extras...)
+	seriesCopy := *series
+	key := fmt.Sprintf("%s:%s:%d:%v", gapSlowSearchKind, strings.ToLower(seriesCopy.Name), upgradeSeason, gapsCopy)
+	job, created := s.jobs.Create(gapSlowSearchKind, key)
+	if job == nil {
+		return ""
+	}
+	if created {
+		if err := s.jobs.Start(job.ID, func(ctx context.Context, jobID string) {
+			outcome := searchSeriesSlowEpisodes(ctx, s, cfg, &seriesCopy, upgradeSeason, gapsCopy, extrasCopy, func(update missingSearchUpdate) {
+				s.jobs.SetProgress(jobID, 0, update.Phase)
+				s.jobs.SetResult(jobID, v2GapSearchProgressFromUpdate(update))
+			})
+			result := v2GapSearchResultFromOutcome(outcome, redirect, seriesCopy.Name)
+			result.Filter = filter
+			result.Slot = slot
+			if ctx.Err() != nil {
+				result.Stopped = true
+				result.picks, result.Picks = nil, 0
+				result.Unshared = 0
+			}
+			s.jobs.SetResult(jobID, result)
+			s.jobs.SetProgress(jobID, 1, "done")
+		}); err != nil {
+			s.jobs.Fail(job.ID, err)
+			return ""
+		}
+	}
+	return job.ID
+}
+
 // v2GapSearchApplyLive copies the plan and the partial results of a running job
-// into the view the panel renders.
-func v2GapSearchApplyLive(view *v2GapSearchResult, progress v2GapSearchProgress) {
+// into the view the panel renders. includeExtras is true only for the slow job:
+// the fast panel leaves the outside-profile copies to its own tab.
+func v2GapSearchApplyLive(view *v2GapSearchResult, progress v2GapSearchProgress, includeExtras bool) {
 	view.Units = progress.Units
 	view.Pending = progress.Pending
 	view.PendingCount = len(progress.Pending)
 	results, extras := v2SplitSourceRows(progress.Results)
 	view.Live = results
 	view.Groups = v2SourceGroups(view.Live)
-	view.Extras = v2SourceGroups(extras)
-	view.ExtrasCount = len(extras)
+	if includeExtras {
+		view.Extras = v2SourceGroups(extras)
+		view.ExtrasCount = len(extras)
+	} else {
+		view.Extras = nil
+		view.ExtrasCount = 0
+	}
 	view.LiveRev = progress.Revision
 }
 
@@ -660,6 +739,10 @@ func v2GapSearchStatusView(r *http.Request, s *AppState) v2GapSearchResult {
 		Filter:  filter,
 		Slot:    slot,
 		Sources: v2SourcesView{Redirect: v2GapSearchRedirect(filter), ShowEpisode: true},
+	}
+	redirect := strings.TrimSpace(r.FormValue("redirect"))
+	if redirect != "" {
+		view.Sources.Redirect = redirect
 	}
 	id := strings.TrimSpace(r.FormValue("job"))
 	job, ok := s.jobs.Get(id)
@@ -675,7 +758,7 @@ func v2GapSearchStatusView(r *http.Request, s *AppState) v2GapSearchResult {
 		view.CopiesURL = v2GapCopiesURL(job.ID, filter, slot)
 		if progress, ok := job.Result.(v2GapSearchProgress); ok {
 			view.Progress = progress
-			v2GapSearchApplyLive(&view, progress)
+			v2GapSearchApplyLive(&view, progress, job.Kind == gapSlowSearchKind)
 		}
 		// The results are sent again only when there is something new: the
 		// block is replaced out of band, so a Download button the operator
@@ -720,6 +803,9 @@ func v2GapSearchStatusView(r *http.Request, s *AppState) v2GapSearchResult {
 	default:
 		view.Error = "Ricerca annullata."
 	}
+	if redirect != "" {
+		view.Sources.Redirect = redirect
+	}
 	return view
 }
 
@@ -738,10 +824,23 @@ func v2GapCopiesURL(jobID, filter, slot string) string {
 // response replaces the polled fragment; the results block is updated out of
 // band and only when it changed.
 func V2SeriesGapsSearchStatus(w http.ResponseWriter, r *http.Request, s *AppState) {
+	id := strings.TrimSpace(r.FormValue("job"))
+	job, jobOK := s.jobs.Get(id)
+	slow := strings.TrimSpace(r.FormValue("slow")) == "1" || (jobOK && job.Kind == gapSlowSearchKind)
 	view := v2GapSearchStatusView(r, s)
 	name := "v2_gap_search_final"
 	if view.Running {
 		name = "v2_gap_search_status"
+	}
+	if slow {
+		switch {
+		case view.Running && strings.TrimSpace(r.FormValue("initial")) == "1":
+			name = "v2_gap_slow_running"
+		case view.Running:
+			name = "v2_gap_slow_status"
+		default:
+			name = "v2_gap_slow_final"
+		}
 	}
 	v2Render(w, http.StatusOK, name, view, s)
 }
@@ -750,10 +849,19 @@ func V2SeriesGapsSearchStatus(w http.ResponseWriter, r *http.Request, s *AppStat
 // to stop and renders the search again, which shows the partial results when
 // the worker has observed the cancellation.
 func V2SeriesGapsSearchCancel(w http.ResponseWriter, r *http.Request, s *AppState) {
-	if id := strings.TrimSpace(r.FormValue("job")); id != "" {
+	id := strings.TrimSpace(r.FormValue("job"))
+	slow := strings.TrimSpace(r.FormValue("slow")) == "1"
+	if job, ok := s.jobs.Get(id); ok && job.Kind == gapSlowSearchKind {
+		slow = true
+	}
+	if id != "" {
 		s.jobs.Cancel(id)
 	}
-	v2Render(w, http.StatusOK, "v2_gap_search_result", v2GapSearchStatusView(r, s), s)
+	name := "v2_gap_search_result"
+	if slow {
+		name = "v2_gap_slow_result"
+	}
+	v2Render(w, http.StatusOK, name, v2GapSearchStatusView(r, s), s)
 }
 
 // v2GapCopiesView is the list of the other copies of one episode.

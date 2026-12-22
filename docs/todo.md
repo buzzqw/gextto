@@ -18,7 +18,7 @@ here.
 The four sections are the triage: **Now** (clear value, low cost), **Measure**
 (clear value, but a number or a refactor comes first), **Plan** (medium value: a
 product decision or a UX improvement), **Later** (foundations and large
-features). 1 + 5 + 8 + 3 = 17 items.
+features). 1 + 5 + 7 + 3 = 16 items.
 
 ## Now
 
@@ -34,7 +34,6 @@ features). 1 + 5 + 8 + 3 = 17 items.
 
 ## Plan
 
-- **Gextto UI — missing search split from the slow eD2k tab**: the whole-series search keeps the job running through the eD2k season queries (minutes), so the archive and indexer results cannot use «Add the best missing episodes» until eD2k ends, and the outside-profile extras end up in the same result panel. Finish and publish the fast job (archive, feeds, indexers) as soon as those searches end, with «Add the best missing episodes» available immediately; move the eD2k search and the outside-profile extras to a separate background job shown as a tab in the same search box (not a browser popup), with its own progress, cancel and per-row «Download», started in parallel with the indexer phase. Gate: results readable after the fast job is done, one tab per series that can stay open while the operator works on other pages, and keyboard/ARIA behaviour per `docs/ACCESSIBILITY.md`.
 - **Engine, Gextto and gx-torrent — transfer cap** *(decision)*: stop transfers once a data allowance over the last 1-31 days or each month from a billing day is used up; uploads, downloads or both, a warning at 90 %, resume anyway, metered links/adapters and a daily history. Gate: decide whether Gextto needs it and that the cap lives in the engine so both share the accounting (headers included), then settings, UI and history.
 - **Gextto UI — the other pages in the new frame**: the frame and the Dashboard moved to the new layout, the other pages still use the old panels (Scarico, Serie TV and Film, Configurazione, Salute, Log). Gate: one page at a time, starting from Scarico, with the same tiles, rows with a poster thumbnail and summary figures at the top.
 - **Gextto UI — status colours and progress bars**: `--ok` still equals `--accent` in all four themes and three different progress bar grammars remain between Gextto and the daemon. Gate: an accessibility check of the new hues in every theme before separating the success colour from the selection colour.

@@ -406,6 +406,8 @@ func jobKindText(kind string) string {
 		return "library scan"
 	case "missing-search":
 		return "search for missing episodes"
+	case gapSlowSearchKind:
+		return "eD2k search for missing episodes"
 	case "missing-download":
 		return "download of the best missing episodes"
 	case "media-info-backfill":
