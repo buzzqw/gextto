@@ -190,7 +190,7 @@ func TestSearchReportsTheContextWhileWaitingToRetry(t *testing.T) {
 // until the configured duration even after the answers had stopped, so a season
 // of the missing search paid the full timeout for every name and network. It
 // now ends once the list has brought something and stopped growing; an empty
-// answer still waits in full, because its files may take their time.
+// answer still waits its short grace (TestServerSearchEndsEarlyWhenEmpty).
 func TestServerSearchEndsWhenTheResultsAreStable(t *testing.T) {
 	core, err := amuletest.Start("secret")
 	if err != nil {
@@ -221,7 +221,35 @@ func TestServerSearchEndsWhenTheResultsAreStable(t *testing.T) {
 	}); err != nil || len(results) != 0 {
 		t.Fatalf("empty results = %+v, %v", results, err)
 	}
-	if elapsed := time.Since(started); elapsed < 350*time.Millisecond {
-		t.Fatalf("an empty answer came back after %s, want the full wait", elapsed)
+	if elapsed := time.Since(started); elapsed > 350*time.Millisecond {
+		t.Fatalf("an empty answer took %s, want the short empty grace", elapsed)
+	}
+}
+
+// TestServerSearchEndsEarlyWhenEmpty: a server search with no results used to
+// wait the whole configured timeout. It ends after the short empty grace (or
+// half the wait, whichever is shorter), so an empty title does not cost a
+// minute.
+func TestServerSearchEndsEarlyWhenEmpty(t *testing.T) {
+	core, err := amuletest.Start("secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer core.Close()
+	core.SetResults(nil, "")
+	client := amule.New(amule.Config{Address: core.Address(), Password: "secret"})
+	defer client.Close()
+	started := time.Now()
+	results, err := client.Search(context.Background(), "nobody has this", amule.SearchOptions{
+		Type: amule.SearchGlobal, Wait: time.Second, Poll: 10 * time.Millisecond,
+	})
+	if err != nil {
+		t.Fatalf("search: %v", err)
+	}
+	if len(results) != 0 {
+		t.Fatalf("results = %+v, want none", results)
+	}
+	if elapsed := time.Since(started); elapsed >= 900*time.Millisecond {
+		t.Fatalf("an empty server search waited %s, want the early end", elapsed)
 	}
 }

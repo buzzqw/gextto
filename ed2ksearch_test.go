@@ -419,11 +419,124 @@ func TestSearchSeriesED2KQueriesAliasesAndDedupes(t *testing.T) {
 	if len(got) != 1 {
 		t.Fatalf("aliases returned %d candidates, want 1 after dedup: %+v", len(got), got)
 	}
-	joined := strings.Join(core.Searches(), "\n")
-	for _, want := range []string{"I misteri di Murdoch S13E12", "Murdoch Mysteries S13E12"} {
-		if !strings.Contains(joined, want) {
-			t.Fatalf("queries missing %q: %v", want, core.Searches())
-		}
+	// The first title answered: the other alias is not queried, because every
+	// empty eD2k search costs a whole timeout.
+	if searches := core.Searches(); len(searches) != 1 || searches[0] != "I misteri di Murdoch S13E12" {
+		t.Fatalf("searches = %v, want only the first title that answered", searches)
+	}
+}
+
+// TestSearchSeriesED2KFallsThroughToTheAlias: when the first title finds
+// nothing on eD2k, the original title is tried, and once it answers the search
+// stops instead of trying further aliases.
+func TestSearchSeriesED2KFallsThroughToTheAlias(t *testing.T) {
+	core, cfg := ed2kTestCore(t, nil)
+	core.SetResults(nil, "")
+	core.SetResultsForQuery("Murdoch Mysteries S13E12", []amuletest.Result{{
+		Hash: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Name: "Murdoch Mysteries S13E12 1080p.mkv", Size: 2000000000, Sources: 4,
+	}})
+	series := &SeriesConfig{Name: "I misteri di Murdoch", Aliases: []string{"Murdoch Mysteries", "Detective Murdoch"}}
+	engine := &Engine{}
+	got := engine.SearchSeriesED2K(context.Background(), cfg, series, 13, 12, true)
+	if len(got) != 1 {
+		t.Fatalf("alias returned %d candidates, want 1: %+v", len(got), got)
+	}
+	searches := core.Searches()
+	if len(searches) != 2 || searches[0] != "I misteri di Murdoch S13E12" || searches[1] != "Murdoch Mysteries S13E12" {
+		t.Fatalf("searches = %v, want the empty title then the alias that answered", searches)
+	}
+}
+
+// TestEd2kSeasonSearchUsesTheCache: a season already searched is answered from
+// the database for the cache lifetime, without asking aMule again; after the
+// cache expires aMule is asked once more.
+func TestEd2kSeasonSearchUsesTheCache(t *testing.T) {
+	core, cfg := ed2kTestCore(t, nil)
+	db, err := OpenDatabase(filepath.Join(t.TempDir(), "cache.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	engine := NewEngine().WithDB(db)
+	series := &SeriesConfig{Name: "Rare Show"}
+	core.SetResults([]amuletest.Result{{
+		Hash: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Name: "Rare Show S02E05 1080p.mkv", Size: 5000000000, Sources: 4,
+	}}, "")
+	first := engine.SearchSeasonED2K(context.Background(), cfg, series, 2)
+	if len(first) != 1 || len(core.Searches()) != 1 {
+		t.Fatalf("first search = %+v, searches = %v; want one result and one query", first, core.Searches())
+	}
+	// Change what aMule would answer: a cache hit must not ask it and must
+	// return the stored list.
+	core.SetResults([]amuletest.Result{{
+		Hash: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", Name: "Rare Show S02E06 720p.mkv", Size: 900000000, Sources: 5,
+	}}, "")
+	second := engine.SearchSeasonED2K(context.Background(), cfg, series, 2)
+	if len(second) != 1 || second[0].Title != first[0].Title {
+		t.Fatalf("cached search = %+v, want the first result %+v", second, first)
+	}
+	if searches := core.Searches(); len(searches) != 1 {
+		t.Fatalf("searches = %v, the cache hit asked aMule again", searches)
+	}
+	// Expire the row: the next search asks aMule and sees the new answer.
+	if _, err := db.db.Exec("UPDATE ed2k_season_cache SET searched_at=datetime('now','-1 day')"); err != nil {
+		t.Fatal(err)
+	}
+	third := engine.SearchSeasonED2K(context.Background(), cfg, series, 2)
+	if len(third) != 1 || third[0].Title != secondTitleAfterRefresh() {
+		t.Fatalf("refreshed search = %+v, want the new answer", third)
+	}
+	if searches := core.Searches(); len(searches) != 2 {
+		t.Fatalf("searches after expiry = %v, want a second query", searches)
+	}
+}
+
+func secondTitleAfterRefresh() string { return "Rare Show S02E06 720p.mkv" }
+
+// TestEd2kSeasonSearchCachesAnEmptyAnswer: a season with nothing on eD2k is not
+// asked again inside the cache lifetime.
+func TestEd2kSeasonSearchDoesNotCacheAFailedQuery(t *testing.T) {
+	core, cfg := ed2kTestCore(t, nil)
+	db, err := OpenDatabase(filepath.Join(t.TempDir(), "cache-failure.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	engine := NewEngine().WithDB(db)
+	series := &SeriesConfig{Name: "Broken Show"}
+	core.SetResults(nil, "search refused")
+	if got := engine.SearchSeasonED2K(context.Background(), cfg, series, 1); len(got) != 0 {
+		t.Fatalf("failed search = %+v, want nothing", got)
+	}
+	core.SetResults([]amuletest.Result{{
+		Hash: "cccccccccccccccccccccccccccccccc", Name: "Broken Show S01E01 1080p.mkv", Size: 900000000, Sources: 4,
+	}}, "")
+	if got := engine.SearchSeasonED2K(context.Background(), cfg, series, 1); len(got) != 1 {
+		t.Fatalf("retry after refusal = %+v, want the result", got)
+	}
+	if searches := core.Searches(); len(searches) != 1 {
+		t.Fatalf("searches = %v, want the retry to reach aMule", searches)
+	}
+}
+
+func TestEd2kSeasonSearchCachesAnEmptyAnswer(t *testing.T) {
+	core, cfg := ed2kTestCore(t, nil)
+	db, err := OpenDatabase(filepath.Join(t.TempDir(), "cache-empty.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	engine := NewEngine().WithDB(db)
+	series := &SeriesConfig{Name: "Empty Show"}
+	core.SetResults(nil, "")
+	if got := engine.SearchSeasonED2K(context.Background(), cfg, series, 3); len(got) != 0 {
+		t.Fatalf("first search = %+v, want nothing", got)
+	}
+	if got := engine.SearchSeasonED2K(context.Background(), cfg, series, 3); len(got) != 0 {
+		t.Fatalf("cached search = %+v, want nothing", got)
+	}
+	if searches := core.Searches(); len(searches) != 1 {
+		t.Fatalf("searches = %v, an empty answer must be cached too", searches)
 	}
 }
 

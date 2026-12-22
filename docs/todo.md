@@ -18,7 +18,7 @@ here.
 The four sections are the triage: **Now** (clear value, low cost), **Measure**
 (clear value, but a number or a refactor comes first), **Plan** (medium value: a
 product decision or a UX improvement), **Later** (foundations and large
-features). 1 + 6 + 8 + 3 = 18 items.
+features). 1 + 5 + 8 + 3 = 17 items.
 
 ## Now
 
@@ -30,7 +30,6 @@ features). 1 + 6 + 8 + 3 = 18 items.
 - **Engine — disk write pacing**: the write ring lets the network run ahead of a slow disk; on a memory card or USB stick a batched write paced to the measured disk rate (and fetching in order while the disk is the limit) would keep the transfer from stalling and dropping peers. Gate: a before/after measurement on a slow disk and a decision on whether the sequential switch belongs with it.
 - **Benchmark — refresh the whole client table**: the other clients' images, the kernel and Docker have moved on since the published full round, so a round of gx-torrent alone can no longer replace its rows in `docs/measurements.md`. Gate: a quiet night with the media server's library scan out of the small hours, a full round of every client, and every table replaced.
 - **Archive — DHT crawler as a source** *(decision)*: a crawl (BEP 51 samples, `get_peers` straight to the sampling node, peers geolocated, BEP 9 metadata read only from the first 16 KiB block) found about 850 Italian releases a day, but how many are not already in the Archive is unknown. Gate: a night-long crawl comparing its Italian finds with the Archive and with the episodes Wanted is missing; build it as an Archive source, marked less trusted, only if it finds what the feeds do not.
-- **Missing search — cut the eD2k season wait**: one season query is slow because the series titles are searched one after another on both networks and an empty title waits the whole search timeout, so a multi-season search adds minutes even when eD2k has the files. Gate: a before/after timing with the current settings; stop at the first title that answers, end an empty server search after a short grace and cache recent eD2k season results so a repeated search does not re-query aMule.
 - **Persistence — transactions**: replace the remaining whole-library read-modify-write paths with patch transactions or revisions. Gate: concurrent save tests beyond the series/movie endpoints.
 
 ## Plan
@@ -42,7 +41,7 @@ features). 1 + 6 + 8 + 3 = 18 items.
 - **Gextto UI — operational state that is easy to misread**: starting a cycle only shows a toast that expires, and the two log viewers refresh differently. Gate: the operator picks which of the two remaining indicators to land first.
 - **Archive — file list and size on demand**: a row has no file list or size, so a fake (an `.exe` or a `.rar` in place of the video), a sample or a pack is visible only after queuing. Gate: fetch the metadata (BEP 9) through the engine when a row is opened in «Why not this one?» or queued by hand, and decide which checks it feeds.
 - **Access — defaults for a trusted LAN** *(decision)*: login is off by default and, with the local bypass on, every private address has full privileges; the December 2026 audit added launch warnings and the Host allowlist but left the defaults unchanged. Gate: decide whether the first-start wizard should ask, and whether the bypass should become read-only.
-- **Missing search — prewarm the slow search in the background**: while the operator is not searching, run the slow plane (eD2k and outside-profile copies) for monitored series with gaps and store the results, so «Search missing» shows them at once and only refreshes stale ones; start the slow job as soon as the archive and feed phase leaves a gap instead of waiting for the indexers, so the eD2k wait overlaps the online search. Gate: decide the background budget against the automatic cycle's searches and the result lifetime.
+- **Missing search — overlap the slow job with the fast search**: start the slow job as soon as the archive and feed phase leaves a gap instead of waiting for the indexers, so the eD2k wait overlaps the online search; hide the slow rows of gaps the indexers fill and avoid offering two bulk picks for the same episode. Gate: decide the background budget against the automatic cycle's searches and how the slow job reads the final gaps once the fast search ends.
 
 ## Later
 

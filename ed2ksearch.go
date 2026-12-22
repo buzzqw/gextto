@@ -763,9 +763,16 @@ func (e *Engine) SearchSeriesED2K(ctx context.Context, cfg *Config, series *Seri
 	return accepted
 }
 
+// ed2kSeasonCacheTTL is how long a season's eD2k results are reused instead of
+// asking aMule again. The automatic gap pass and the manual search share it, so
+// a season the cycle just checked answers at once in the interface.
+var ed2kSeasonCacheTTL = 6 * time.Hour
+
 // SearchSeasonED2K looks up a whole season with one query ("Name Sxx"). The
 // manual series missing search uses it so aMule runs one search per season
-// instead of one per episode, which keeps the wait bounded.
+// instead of one per episode, which keeps the wait bounded. Recent results are
+// kept in the database and reused for ed2kSeasonCacheTTL, so repeating the
+// search (or opening it after an automatic pass) does not wait for aMule again.
 func (e *Engine) SearchSeasonED2K(ctx context.Context, cfg *Config, series *SeriesConfig, season int64) []models.Release {
 	if series == nil || season < 1 || !ed2kEnabled(cfg) {
 		return nil
@@ -774,17 +781,41 @@ func (e *Engine) SearchSeasonED2K(ctx context.Context, cfg *Config, series *Seri
 	if err != nil {
 		return nil
 	}
-	return e.searchED2KSeriesQueries(ctx, cfg, series, settings.Network, func(name string) string {
+	network := fmt.Sprintf("%d", settings.Network)
+	if e.db != nil {
+		if cached, when, ok := e.db.Ed2kSeasonCache(series.Name, season, network, ed2kSeasonCacheTTL); ok {
+			logging.Debug("eD2k season results reused from cache", "series", series.Name, "season", season, "searched_at", when.Format(time.RFC3339))
+			return cached
+		}
+	}
+	releases, queried := e.searchED2KSeriesQueriesResult(ctx, cfg, series, settings.Network, func(name string) string {
 		return fmt.Sprintf("%s S%02d", name, season)
 	})
+	// Only a query that really reached aMule is cached: a refused search or an
+	// interrupted one must not turn an empty answer into six hours of silence.
+	if e.db != nil && queried && ctx.Err() == nil {
+		if err := e.db.SaveEd2kSeasonCache(series.Name, season, network, releases); err != nil {
+			logging.Warn("could not save the eD2k season results", "series", series.Name, "season", season, "error", err.Error())
+		}
+	}
+	return releases
 }
 
 // searchED2KSeriesQueries runs one eD2k search per configured name and alias
 // and merges the results by release identity. A library often uses the
 // localized title while eD2k files carry the original one ("I misteri di
 // Murdoch" vs "Murdoch Mysteries"). aMule runs one search at a time, so the
-// names are searched one after the other.
+// names are searched one after the other; the ones after the first name that
+// answers are skipped, because every empty one costs a full timeout.
 func (e *Engine) searchED2KSeriesQueries(ctx context.Context, cfg *Config, series *SeriesConfig, network uint8, query func(name string) string) []models.Release {
+	releases, _ := e.searchED2KSeriesQueriesResult(ctx, cfg, series, network, query)
+	return releases
+}
+
+// searchED2KSeriesQueriesResult is searchED2KSeriesQueries and reports whether
+// at least one title query reached aMule, so the season cache does not store a
+// failure as an empty answer.
+func (e *Engine) searchED2KSeriesQueriesResult(ctx context.Context, cfg *Config, series *SeriesConfig, network uint8, query func(name string) string) ([]models.Release, bool) {
 	names := make([]string, 0, 1+len(series.Aliases))
 	seenName := map[string]struct{}{}
 	for _, name := range append([]string{series.Name}, series.Aliases...) {
@@ -799,7 +830,37 @@ func (e *Engine) searchED2KSeriesQueries(ctx context.Context, cfg *Config, serie
 		seenName[key] = struct{}{}
 		names = append(names, name)
 	}
-	return searchED2KNames(ctx, cfg, names, network, query)
+	candidates := make([]models.Release, 0)
+	seenRelease := map[string]struct{}{}
+	queried := false
+	for _, name := range names {
+		if ctx.Err() != nil {
+			break
+		}
+		found := 0
+		results, err := searchAmule(ctx, cfg, query(name), &network)
+		if err != nil {
+			logging.SourceFail("ed2k", "aMule", err.Error())
+			continue
+		}
+		queried = true
+		for _, release := range ed2kReleases(results, "ed2k:amule") {
+			key, ok := releaseDedupKey(&release)
+			if !ok {
+				continue
+			}
+			if _, exists := seenRelease[key]; exists {
+				continue
+			}
+			seenRelease[key] = struct{}{}
+			candidates = append(candidates, release)
+			found++
+		}
+		if found > 0 {
+			break
+		}
+	}
+	return candidates, queried
 }
 
 // SearchMovieED2K looks a monitored movie up on eD2k: one search per title it

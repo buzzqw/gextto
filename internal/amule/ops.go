@@ -731,6 +731,11 @@ func (c *Client) Search(ctx context.Context, query string, options SearchOptions
 const (
 	ed2kStablePolls = 4
 	ed2kStableAfter = 6 * time.Second
+	// ed2kEmptyStableAfter is how long an empty server search waits before it
+	// gives up: a server that had nothing to answer usually has nothing later,
+	// and waiting the whole configured timeout for it made each season query
+	// last minutes when a title had no matches.
+	ed2kEmptyStableAfter = 8 * time.Second
 )
 
 // searchAttempt starts one search and polls its results. It reports replaced
@@ -803,6 +808,15 @@ func (c *Client) searchAttempt(ctx context.Context, query string, search Tag, op
 				stableAfter = limit
 			}
 			if time.Since(started) >= stableAfter {
+				break
+			}
+		}
+		if options.Type != SearchKad && len(results) == 0 {
+			emptyAfter := ed2kEmptyStableAfter
+			if limit := options.Wait / 2; limit < emptyAfter {
+				emptyAfter = limit
+			}
+			if time.Since(started) >= emptyAfter {
 				break
 			}
 		}

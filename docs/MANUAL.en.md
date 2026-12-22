@@ -1479,7 +1479,11 @@ steers the sum of the two.
 With **Use eD2k when torrents find nothing** on, the search for missing episodes
 asks eD2k/Kad when torrents and archive have no results: one query per season,
 lasting as long as **eD2k search duration**. The results appear with the
-**eD2k/Kad** source and **Download** hands them to aMule.
+**eD2k/Kad** source and **Download** hands them to aMule. Gextto moves to the
+next title (name and alias) only when the previous one found nothing; an empty
+server search closes after a few seconds instead of waiting the whole duration;
+a season's results are remembered for a few hours, so repeating the search — or
+running it after the automatic cycle — is immediate.
 
 The complete guide — installation, Docker, common problems — is in
 [amule.md](amule.md).

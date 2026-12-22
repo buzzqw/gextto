@@ -1116,6 +1116,11 @@ func (d *Database) migrate() error {
 	if _, err := d.db.Exec(databaseFeedSeenSchema); err != nil {
 		return err
 	}
+	// Results of the eD2k season queries, kept for a few hours so a repeated
+	// search (or one right after the automatic cycle) does not ask aMule again.
+	if _, err := d.db.Exec("CREATE TABLE IF NOT EXISTS ed2k_season_cache (series_name TEXT NOT NULL, season INTEGER NOT NULL, network TEXT NOT NULL DEFAULT '', searched_at TEXT NOT NULL, releases_json TEXT NOT NULL, PRIMARY KEY(series_name, season, network));"); err != nil {
+		return err
+	}
 	// Where a trashed entry came from, so it can be restored; emptied with the
 	// trash it describes.
 	if _, err := d.db.Exec(databaseTrashJournalSchema); err != nil {
@@ -5153,6 +5158,45 @@ func (d *Database) GapSearchedTimes() (map[gapTarget]time.Time, error) {
 		}
 	}
 	return times, rows.Err()
+}
+
+// Ed2kSeasonCache returns the cached eD2k results of one series season when
+// they are younger than maxAge. The third value reports whether the cache was
+// valid; the second is when it was searched.
+func (d *Database) Ed2kSeasonCache(seriesName string, season int64, network string, maxAge time.Duration) ([]models.Release, time.Time, bool) {
+	var raw, at string
+	err := d.db.QueryRow("SELECT releases_json, searched_at FROM ed2k_season_cache WHERE series_name=?1 AND season=?2 AND network=?3",
+		seriesName, season, network).Scan(&raw, &at)
+	if err != nil {
+		return nil, time.Time{}, false
+	}
+	searchedAt, ok := utils.ParseTimestamp(at)
+	if !ok || maxAge <= 0 || time.Since(searchedAt) > maxAge {
+		return nil, searchedAt, false
+	}
+	var releases []models.Release
+	if err := json.Unmarshal([]byte(raw), &releases); err != nil {
+		return nil, searchedAt, false
+	}
+	return releases, searchedAt, true
+}
+
+// SaveEd2kSeasonCache stores the results of one eD2k season query. An empty
+// list is stored too: a season with no copies on eD2k must not cost another
+// full wait at the next search.
+func (d *Database) SaveEd2kSeasonCache(seriesName string, season int64, network string, releases []models.Release) error {
+	if releases == nil {
+		releases = []models.Release{}
+	}
+	data, err := json.Marshal(releases)
+	if err != nil {
+		return err
+	}
+	_, err = d.db.Exec(`INSERT INTO ed2k_season_cache(series_name,season,network,searched_at,releases_json)
+		VALUES (?1,?2,?3,?4,?5)
+		ON CONFLICT(series_name,season,network) DO UPDATE SET searched_at=excluded.searched_at, releases_json=excluded.releases_json`,
+		seriesName, season, network, nowSQLite(), string(data))
+	return err
 }
 
 // MarkGapSearched records the last search time of a gap.

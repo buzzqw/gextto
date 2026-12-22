@@ -72,8 +72,10 @@ type Core struct {
 	tempDir      string
 	downloads    []File
 	results      []Result
-	searches     []string
-	searchErr    string
+	// resultsByQuery overrides the canned results for one query name.
+	resultsByQuery map[string][]Result
+	searches       []string
+	searchErr      string
 	// foreign/searchPolls emulate another EC client starting a search while
 	// ours runs: the shared result list is replaced for a few polls.
 	foreign         []Result
@@ -130,6 +132,17 @@ func (c *Core) SetResults(results []Result, refusal string) {
 	defer c.mu.Unlock()
 	c.results = results
 	c.searchErr = refusal
+}
+
+// SetResultsForQuery sets the results of searches whose query is exactly name;
+// other queries keep the results from SetResults.
+func (c *Core) SetResultsForQuery(name string, results []Result) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.resultsByQuery == nil {
+		c.resultsByQuery = map[string][]Result{}
+	}
+	c.resultsByQuery[name] = results
 }
 
 // SetSearchInterference emulates another external client searching aMule:
@@ -610,6 +623,11 @@ func (c *Core) answer(request amule.Packet) amule.Packet {
 		reply := amule.Packet{Op: amule.OpSearchResults}
 		c.searchPolls++
 		visible := c.results
+		if len(c.searches) > 0 && c.resultsByQuery != nil {
+			if mapped, ok := c.resultsByQuery[c.searches[len(c.searches)-1]]; ok {
+				visible = mapped
+			}
+		}
 		if len(c.foreign) > 0 && (c.foreignSearches == 0 || len(c.searches) <= c.foreignSearches) &&
 			c.searchPolls > c.foreignAfter && c.searchPolls <= c.foreignAfter+c.foreignPolls {
 			visible = c.foreign

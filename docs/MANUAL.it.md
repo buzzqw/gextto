@@ -1502,7 +1502,11 @@ Con **Usa eD2k quando i torrent non trovano nulla** attivo, la ricerca dei
 mancanti chiede a eD2k/Kad quando torrent e archivio non hanno risultati: una
 sola interrogazione per stagione, che dura quanto **Durata della ricerca eD2k**.
 I risultati compaiono con la sorgente **eD2k/Kad** e **Scarica** li passa ad
-aMule.
+aMule. Gextto passa al titolo successivo (nome e alias) solo se quello prima non
+ha trovato nulla; una ricerca sui server senza risultati si chiude dopo pochi
+secondi invece di aspettare tutta la durata; i risultati di una stagione
+restano in memoria per qualche ora, quindi ripetere la ricerca — o farla dopo il
+ciclo automatico — è immediato.
 
 La guida completa — installazione, Docker, problemi comuni — è in
 [amule.it.md](amule.it.md).
