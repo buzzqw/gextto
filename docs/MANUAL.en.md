@@ -524,8 +524,12 @@ not in the library, grouped by series and season:
   downloads nothing on its own, and the list stays open after each download:
   you can take more than one without running the search again;
 - **Add the best missing episodes** appears above the results and queues the
-  best copy of every episode found: first the copies someone is sharing, then
-  the highest score, then the most seeders. A copy the indexer reports with
+  best copy of every episode found, chosen among the copies within the profile
+  or as a **last resort** in the requested language: first the copies someone
+  is sharing, then the highest score, then the most seeders. **Outside-profile**
+  copies, whose name declares no language, are never added by the bulk action:
+  they stay among the extras and are downloaded one by one with **Download**. A
+  copy the indexer reports with
   nobody sharing it (0 seeders and 0 peers) is not added, because it would sit
   waiting for its file list: a line under the button says how many were left
   out, and they stay in the results for anyone who wants to try one with
@@ -575,9 +579,9 @@ the panel, with the **outside profile** badge, and are downloaded one by one
 with **Download**: below the results once the search is over, below the plan and
 **Cancel** while it runs. The results are grouped by episode too: one row with
 the best copy and the others behind **N other copies**, which open only when
-you ask for them. **Add the best missing
-episodes** takes them only for the episodes with nothing within the profile, and
-the automatic search never takes them. The single-episode search lists them
+you ask for them. **Add the best missing episodes** never takes them, not even
+when an episode has nothing else: they are downloaded only one by one with
+**Download**, as in the automatic search. The single-episode search lists them
 too. Files that declare a language other than the one requested stay out.
 
 You do not have to do it all by hand: in the automatic cycles Gextto searches

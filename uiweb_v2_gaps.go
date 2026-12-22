@@ -311,6 +311,11 @@ func v2GapSearchResultFromOutcome(outcome missingSearchOutcome, redirect, series
 // pack) is queued once: the episodes it covers are not downloaded again on
 // their own.
 //
+// A copy the profile cannot confirm because its name declares no language
+// (outside profile) is never queued here: it is listed among the extras and
+// the operator downloads it one by one. Adding it automatically would download
+// a release whose language nobody declared, typically a non-Italian one.
+//
 // A release the indexer reports with nobody sharing it is left out, as the
 // cycle does (swarmBlockReason): it would wait for a file list that never
 // comes. For better versions (upgrade) a copy with no seeders is left out even
@@ -331,6 +336,9 @@ func v2BestGapPicks(results []gh2EpisodeResult, gaps [][2]int64, upgrade bool) (
 	unshared := map[string]bool{}
 	for _, result := range results {
 		if result.Season < 1 || result.Episode < 1 || !v2GapReleaseDownloadable(&result.Release) {
+			continue
+		}
+		if result.Release.OutsideProfile {
 			continue
 		}
 		if swarmBlockReason(&result.Release, approval) != "" {
@@ -850,7 +858,7 @@ func V2SeriesGapsDownloadBest(w http.ResponseWriter, r *http.Request, s *AppStat
 			upgrade := result.Season > 0
 			view.Upgrade = upgrade
 			if err := s.jobs.Start(bulk.ID, func(ctx context.Context, id string) {
-				added, rejected := 0, 0
+				added, episodes, rejected := 0, 0, 0
 				queued := make([]v2GapPick, 0, len(picks))
 				for index, pick := range picks {
 					if ctx.Err() != nil {
@@ -859,6 +867,7 @@ func V2SeriesGapsDownloadBest(w http.ResponseWriter, r *http.Request, s *AppStat
 					status, _ := AddRelease(s, pick.Result.Release)
 					if (status >= 200 && status < 300) || status == http.StatusAccepted {
 						added++
+						episodes += len(pick.Gaps)
 						queued = append(queued, pick)
 					} else {
 						rejected++
@@ -867,11 +876,13 @@ func V2SeriesGapsDownloadBest(w http.ResponseWriter, r *http.Request, s *AppStat
 					}
 					s.jobs.SetProgress(id, float64(index+1)/float64(len(picks)), "")
 				}
+				// Name the episodes filled, not the releases queued: a pack is
+				// one download for several episodes and the message lists them.
 				message := fmt.Sprintf("📥 Added %s of «%s» to the downloads",
-					countLabel(int64(added), "best missing episode", "best missing episodes"), series)
+					countLabel(int64(episodes), "best missing episode", "best missing episodes"), series)
 				if upgrade {
 					message = fmt.Sprintf("📥 Added %s of «%s» to the downloads",
-						countLabel(int64(added), "better version", "better versions"), series)
+						countLabel(int64(episodes), "better version", "better versions"), series)
 				}
 				if episodes := v2GapAddedEpisodesText(queued); episodes != "" {
 					message += ": " + episodes

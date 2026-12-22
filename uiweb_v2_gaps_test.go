@@ -466,11 +466,12 @@ func TestGapBestPicksSkipCopiesNobodyShares(t *testing.T) {
 	}
 }
 
-// TestGapBestPicksTakeAnOutsideProfileCopyOnlyWhenNothingElse: an
-// undeclared-language copy is queued for an episode only when the profile (and
-// the last resort) have nothing for it, and it never beats a copy the profile
-// can confirm.
-func TestGapBestPicksTakeAnOutsideProfileCopyOnlyWhenNothingElse(t *testing.T) {
+// TestGapBestPicksNeverTakeAnOutsideProfileCopy: a copy whose name declares no
+// language is outside the profile, and the bulk action leaves it to the
+// operator: it is listed among the extras and downloaded one by one, even when
+// the episode has nothing else. The last resort in the requested language is
+// still queued.
+func TestGapBestPicksNeverTakeAnOutsideProfileCopy(t *testing.T) {
 	outside := gapTestRelease("ep1 outside", strings.Repeat("7", 40), 4, 1, 900, 100, false)
 	outside.OutsideProfile = true
 	lastResort := gapTestRelease("ep1 last resort", strings.Repeat("8", 40), 4, 1, 100, 5, true)
@@ -489,11 +490,17 @@ func TestGapBestPicksTakeAnOutsideProfileCopyOnlyWhenNothingElse(t *testing.T) {
 			{Release: outside, Origin: episodeOriginED2K, Season: 4, Episode: 1},
 			{Release: inProfile, Origin: episodeOriginED2K, Season: 4, Episode: 1},
 		}, "ep1 in profile"},
-		{"outside fills an episode with nothing else", []gh2EpisodeResult{
+		{"outside is never queued even when it is the only copy", []gh2EpisodeResult{
 			{Release: outside, Origin: episodeOriginED2K, Season: 4, Episode: 1},
-		}, "ep1 outside"},
+		}, ""},
 	} {
 		picks, _ := v2BestGapPicks(test.results, [][2]int64{{4, 1}}, false)
+		if test.want == "" {
+			if len(picks) != 0 {
+				t.Fatalf("%s: picks = %+v, want none", test.name, picks)
+			}
+			continue
+		}
 		if len(picks) != 1 || picks[0].Result.Release.Title != test.want {
 			t.Fatalf("%s: picks = %+v, want %q", test.name, picks, test.want)
 		}
@@ -629,5 +636,56 @@ func TestGapSearchFinalTableAsksForTheOtherCopies(t *testing.T) {
 	}
 	if strings.Contains(body, "S01E01 other") {
 		t.Fatalf("the other copy must not be in the page:\n%s", body)
+	}
+}
+
+// TestGapDownloadBestLogCountsEpisodesFilled: a pack is one download for
+// several episodes, and the log says how many episodes were filled instead of
+// counting the release once.
+func TestGapDownloadBestLogCountsEpisodesFilled(t *testing.T) {
+	state := newCycleState(t)
+	t.Cleanup(state.jobs.Close)
+	if err := CompleteSetup(state.cfg); err != nil {
+		t.Fatalf("complete setup: %v", err)
+	}
+	server := httptest.NewServer(Router(state))
+	t.Cleanup(server.Close)
+
+	release := gapTestRelease("Show S01E01-E02 1080p", strings.Repeat("d", 40), 1, 1, 500, 12, false)
+	release.IsPack = true
+	release.EpisodeRange = []int64{1, 2}
+	search, created := state.jobs.Create("missing-search", "missing-search:show-pack")
+	if !created {
+		t.Fatal("search job not created")
+	}
+	if err := state.jobs.Start(search.ID, func(ctx context.Context, id string) {
+		state.jobs.SetResult(id, v2GapSearchResult{
+			Series: "Show", Episodes: 2, Total: 2, Results: 1,
+			Sources: v2SourcesView{Results: []v2SourceRow{{Title: release.Title, Episode: "S01E01", Key: "k"}}},
+			picks:   []v2GapPick{{Result: gh2EpisodeResult{Release: release, Origin: episodeOriginIndexer, Season: 1, Episode: 1}, Gaps: [][2]int64{{1, 1}, {1, 2}}}},
+			Picks:   1,
+		})
+	}); err != nil {
+		t.Fatalf("start search: %v", err)
+	}
+	waitJobState(t, state.jobs, search.ID, JobSucceeded)
+
+	captured := captureLog(t)
+	response, err := http.PostForm(server.URL+"/series/gaps/download-best", url.Values{"job": {search.ID}})
+	if err != nil {
+		t.Fatalf("post bulk action: %v", err)
+	}
+	_, _ = io.Copy(io.Discard, response.Body)
+	response.Body.Close()
+	bulk := state.jobs.List("missing-download", "")
+	if len(bulk) != 1 {
+		t.Fatalf("bulk jobs = %d, want 1", len(bulk))
+	}
+	waitJobState(t, state.jobs, bulk[0].ID, JobSucceeded)
+	if out := captured.String(); !strings.Contains(out, "2 best missing episodes") {
+		t.Fatalf("the log does not count the episodes filled:\n%s", out)
+	}
+	if out := captured.String(); !strings.Contains(out, "S01E01–S01E02") {
+		t.Fatalf("the log does not name both episodes:\n%s", out)
 	}
 }

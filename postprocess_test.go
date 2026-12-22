@@ -1315,3 +1315,67 @@ func TestPackProbeHappensBeforeTheRename(t *testing.T) {
 		t.Fatalf("placed file %q does not carry the identity the probe found", base)
 	}
 }
+
+// TestEpisodeResolutionIgnoresSampleClips: a release that bundles a Sample
+// folder must still resolve to its one episode instead of reporting two copies
+// of the same episode.
+func TestEpisodeResolutionIgnoresSampleClips(t *testing.T) {
+	folder := t.TempDir()
+	main := filepath.Join(folder, "Show.S04E02.1080p.WEB.H264-GRP.mkv")
+	sampleDir := filepath.Join(folder, "Sample")
+	if err := os.MkdirAll(sampleDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	sample := filepath.Join(sampleDir, "show.s04e02.1080p.web.h264-grp-sample.mkv")
+	for _, path := range []string{main, sample} {
+		if err := os.WriteFile(path, []byte("video"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	season, episode := int64(4), int64(2)
+	release := models.Release{Season: &season, Episode: &episode}
+	got, err := tevResolveEpisodeCompletedFile(folder, &release)
+	if err != nil {
+		t.Fatalf("resolve episode: %v", err)
+	}
+	if got != main {
+		t.Fatalf("resolved %q, want the episode %q", got, main)
+	}
+	if best, ok := BestEpisodeFile(folder, 4, 2); !ok || best != main {
+		t.Fatalf("BestEpisodeFile = %q, %v; want %q", best, ok, main)
+	}
+	if found, ok := FindEpisodeFile(folder, 4, 2); !ok || found != main {
+		t.Fatalf("FindEpisodeFile = %q, %v; want %q", found, ok, main)
+	}
+	pack := models.Release{Kind: "series", IsPack: true, Season: &season, Episode: &episode}
+	matching, err := MatchingPackFiles(folder, &pack)
+	if err != nil {
+		t.Fatalf("MatchingPackFiles: %v", err)
+	}
+	if len(matching) != 1 || matching[0].Path != main {
+		t.Fatalf("pack matching = %+v, want only %q", matching, main)
+	}
+}
+
+// TestUntaggedAudioDoesNotOverrideDeclaredLanguage: an audio track with the
+// undetermined language tag must not turn an Italian release into [UND]; the
+// language declared in the release name wins.
+func TestUntaggedAudioDoesNotOverrideDeclaredLanguage(t *testing.T) {
+	for _, value := range []string{"und", "UND", "unknown", "zxx", "none", ""} {
+		if got := mediaLanguage(value); got != nil {
+			t.Fatalf("mediaLanguage(%q) = %q, want nil", value, *got)
+		}
+	}
+	if got := mediaLanguage("ita"); got == nil || *got != "IT" {
+		t.Fatalf("mediaLanguage(ita) = %v, want IT", got)
+	}
+	file := filepath.Join(t.TempDir(), "Oltre.il.Paradiso.S02E03.ITA.WEBDL.720p.mp4")
+	if err := os.WriteFile(file, []byte("video"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	quality := models.Quality{Resolution: "720p", Source: "webdl", Codec: "h264", Audio: "aac", Language: "ita"}
+	_, _, _, language := namingQualityFor(file, quality, "ita")
+	if language != "IT" {
+		t.Fatalf("naming language = %q, want IT", language)
+	}
+}

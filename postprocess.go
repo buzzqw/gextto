@@ -621,6 +621,9 @@ func MatchingPackFiles(source string, release *models.Release) ([]PackSourceFile
 	}
 	matched := []PackSourceFile{}
 	for _, file := range files {
+		if isSampleVideo(file) {
+			continue
+		}
 		name := filepath.Base(file)
 		match := episodePattern.FindStringSubmatch(name)
 		if match == nil {
@@ -882,7 +885,7 @@ func BestEpisodeFileFromFiles(files []string, season, episode int64) (string, bo
 	haveBest := false
 	for _, file := range files {
 		name := filepath.Base(file)
-		if !filenameMatchesEpisode(name, season, episode) {
+		if isSampleVideo(file) || !filenameMatchesEpisode(name, season, episode) {
 			continue
 		}
 		quality := ParseQuality(name)
@@ -1710,6 +1713,13 @@ func episodeTarget(
 	if err != nil {
 		return "", "", false, err
 	}
+	mainFiles := make([]string, 0, len(files))
+	for _, file := range files {
+		if !isSampleVideo(file) {
+			mainFiles = append(mainFiles, file)
+		}
+	}
+	files = mainFiles
 	var source string
 	if len(files) == 1 {
 		source = files[0]
@@ -1759,6 +1769,11 @@ func namingQualityFor(source string, quality models.Quality, defaultLanguage str
 		language = *media.Languages
 	} else if strings.TrimSpace(quality.Language) != "" {
 		language = quality.Language
+	}
+	if mapped := mediaLanguage(language); mapped != nil {
+		language = *mapped
+	} else {
+		language = ""
 	}
 	audioParts := []string{}
 	if effective.Audio != "" {
@@ -2024,13 +2039,16 @@ func RenameMovie(
 	if err != nil {
 		return "", err
 	}
-	if len(files) != 1 {
+	mainFiles := make([]string, 0, len(files))
+	for _, file := range files {
+		if !isSampleVideo(file) {
+			mainFiles = append(mainFiles, file)
+		}
+	}
+	if len(mainFiles) != 1 {
 		return "", nil
 	}
-	source := files[0]
-	if strings.Contains(strings.ToLower(filepath.Base(source)), "sample") {
-		return "", nil
-	}
+	source := mainFiles[0]
 	effective, audioFull, channels, language := namingQualityFor(source, release.Quality, cfg.DefaultLanguage())
 	officialTitle = sanitizeInvalid(officialTitle)
 	year := ""
@@ -3026,13 +3044,19 @@ func mediaChannels(audio map[string]any) *string {
 	return &result
 }
 
-// mediaLanguage implements legacy `_LANG_MAP` (primary subtag only).
+// mediaLanguage implements legacy `_LANG_MAP` (primary subtag only). A track
+// tagged as undetermined or "none" names no language: it returns nil so the
+// caller falls back to the language declared by the release name instead of
+// writing [UND] into the library file name.
 func mediaLanguage(language string) *string {
 	primary := strings.ToLower(language)
 	if index := strings.IndexAny(primary, "-_"); index >= 0 {
 		primary = primary[:index]
 	}
 	primary = strings.TrimSpace(primary)
+	if audioLanguageUntagged(primary) {
+		return nil
+	}
 	var mapped string
 	switch primary {
 	case "italian", "italiano", "it", "ita":
@@ -3194,6 +3218,9 @@ func FindEpisodeFile(dir string, season, episode int64) (string, bool) {
 	}
 	matches := []string{}
 	for _, file := range files {
+		if isSampleVideo(file) {
+			continue
+		}
 		if filenameMatchesEpisode(filepath.Base(file), season, episode) {
 			matches = append(matches, file)
 		}
@@ -3202,6 +3229,21 @@ func FindEpisodeFile(dir string, season, episode int64) (string, bool) {
 		return "", false
 	}
 	return matches[0], true
+}
+
+// isSampleVideo reports whether path is an auxiliary sample clip bundled with
+// a release (a name containing "sample", or a file inside a Sample folder)
+// rather than the episode or the film to archive.
+func isSampleVideo(path string) bool {
+	if strings.Contains(strings.ToLower(filepath.Base(path)), "sample") {
+		return true
+	}
+	for _, part := range strings.Split(filepath.ToSlash(filepath.Dir(path)), "/") {
+		if strings.EqualFold(part, "sample") {
+			return true
+		}
+	}
+	return false
 }
 
 // VideoFiles returns every video file under path without following symlinks

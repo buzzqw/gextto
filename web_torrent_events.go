@@ -2488,6 +2488,9 @@ func tevPromoteEpisodeRange(release *models.Release, source string) *models.Rele
 	episodes := make([]int64, 0, len(files))
 	seen := make(map[int64]struct{}, len(files))
 	for _, file := range files {
+		if isSampleVideo(file) {
+			continue
+		}
 		parsed := parseReleaseTitle(filepath.Base(file))
 		if parsed.series == nil || parsed.season == nil || parsed.episode == nil ||
 			parsed.seasonPack || *parsed.season != *release.Season || *parsed.episode < first {
@@ -2536,6 +2539,9 @@ func tevReconcilePackIdentityFromFiles(release *models.Release, source string) *
 	}
 	seasons := map[int64][]int64{}
 	for _, file := range files {
+		if isSampleVideo(file) {
+			continue
+		}
 		name := filepath.Base(file)
 		parsed := ParseRelease(name, release.Magnet, release.Source)
 		if parsed == nil || parsed.Kind != "series" {
@@ -3043,8 +3049,21 @@ func tevResolveEpisodeCompletedFile(path string, release *models.Release) (strin
 	if err != nil {
 		return "", fmt.Errorf("scan completed episode folder %s: %w", path, err)
 	}
+	// Samples are auxiliary clips, not the episode: a release that bundles
+	// Sample/episode-sample.mkv would otherwise look like two copies of the
+	// same episode and stop the import.
+	mainFiles := make([]string, 0, len(files))
+	for _, file := range files {
+		if !isSampleVideo(file) {
+			mainFiles = append(mainFiles, file)
+		}
+	}
+	files = mainFiles
 	if len(files) == 1 {
 		return files[0], nil
+	}
+	if len(files) == 0 {
+		return "", fmt.Errorf("the download folder holds only sample videos: Gextto cannot find the episode")
 	}
 	if release.Season != nil && release.Episode != nil {
 		matches := make([]string, 0, len(files))

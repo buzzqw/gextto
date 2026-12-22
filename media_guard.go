@@ -109,7 +109,7 @@ func resolveMovieCompletedFile(path string) (string, error) {
 	// when there is exactly one real video left, otherwise fail safely.
 	mainFiles := make([]string, 0, len(files))
 	for _, file := range files {
-		if !strings.Contains(strings.ToLower(filepath.Base(file)), "sample") {
+		if !isSampleVideo(file) {
 			mainFiles = append(mainFiles, file)
 		}
 	}

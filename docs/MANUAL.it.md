@@ -532,8 +532,11 @@ onda che non sono in libreria, raggruppate per serie e per stagione:
   nulla da sola, e la lista resta aperta dopo ogni download: puoi prenderne più
   di uno senza rifare la ricerca;
 - **Aggiungi le migliori puntate mancanti** compare sopra i risultati e mette in
-  scarico la copia migliore di ogni puntata trovata: prima le copie che qualcuno
-  condivide, poi il punteggio più alto, poi più seed. Una copia che
+  scarico la copia migliore di ogni puntata trovata, scegliendola tra quelle nel
+  profilo o come **ultima risorsa** nella lingua richiesta: prima le copie che
+  qualcuno condivide, poi il punteggio più alto, poi più seed. Le copie **fuori
+  profilo**, il cui nome non dichiara la lingua, non vengono aggiunte in blocco:
+  restano negli extra e si scaricano una per una con **Scarica**. Una copia che
   l'indicizzatore dà senza nessuno che la condivida (0 seed e 0 peer) non viene
   aggiunta, perché resterebbe ferma ad aspettare la lista dei file: sotto il
   pulsante una riga dice quante ne sono state escluse, e restano nei risultati
@@ -582,11 +585,11 @@ più buttati via: sono in una sezione **Extra fuori profilo** in fondo al riquad
 **fuori profilo**, e si scaricano uno per uno con **Scarica**: sotto i risultati
 quando la ricerca è finita, sotto il piano e **Annulla** mentre è in corso. Anche i risultati sono raggruppati per puntata: una riga con la
 copia migliore e le altre dietro **N altre copie**, che si aprono solo quando le
-chiedi. **Aggiungi le migliori puntate mancanti**
-li prende solo per le puntate per cui nel profilo non c'è niente, e la ricerca
-automatica non li prende mai. Anche la ricerca di una singola puntata li
-elenca. I file che dichiarano una lingua diversa da quella chiesta restano
-fuori.
+chiedi. **Aggiungi le migliori puntate mancanti** non li prende mai, nemmeno
+quando per una puntata non c'è altro: si scaricano solo uno per uno con
+**Scarica**, come nella ricerca automatica. Anche la ricerca di una singola
+puntata li elenca. I file che dichiarano una lingua diversa da quella chiesta
+restano fuori.
 
 Non devi fare tutto a mano: nei cicli automatici Gextto cerca i mancanti da
 solo, prima nell'archivio locale e poi online, e — se lo attivi — chiede a eD2k
