@@ -238,6 +238,7 @@ qBittorrent-nox.
 | `uiweb_pages.go` | data-driven list/action pages. |
 | `uiweb_sections.go` | reusable sections (table, actions, form, progress...). |
 | `uiweb_detail.go` | series/movie detail pages. |
+| `uiweb_v2_dashboard_recent.go` | the "Recently added" posters of the Dashboard, from the completed downloads. |
 | `uiweb_shell.go` | UI "chrome": top bar, sidebar, status. The clock is sent once (epoch and time zone offset) and kept by the browser. The Geist fonts (`uiweb/v2/static/geist-*.woff2`, SIL OFL in `geist-OFL.txt`) are served from the binary. |
 | `uiweb_settings.go`, `uiweb_settings_meta.go`, `uiweb_settings_defaults.go`, `uiweb_tooltips.go` | Configuration page: areas, sections and index with the panel (`Group`) of each setting; units, special values, control type and the toggle it depends on; defaults; descriptions. |
 | `uiweb_v2.go` | v2 shell (HTMX), fragment routing and rendering. |

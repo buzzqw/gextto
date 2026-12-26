@@ -2190,6 +2190,10 @@ This is the page to look at every day. From the top:
   queue** with the next check, **eD2k** (High or Low ID, Kad) and writable
   **folders**. On top it says «All good» or how many things to look at; **Open
   Health** leads to the details. It refreshes every minute;
+- **Recently added** — the posters of the last ten titles that reached the library
+  with a download, newest first: below each one the name, the year of the film or
+  the last episodes (**+2** means two more) and when it arrived. A click opens the
+  page of the title; files found by a library scan are not shown;
 - **This week** — the seven days from today, with the episodes due from the
   series you follow and their posters; what airs later is listed below;
 - **To check** — stuck downloads (with reason and next retry), pending moves to

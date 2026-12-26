@@ -1,6 +1,11 @@
 # Bundled German translations for the web UI. The translation database mirrors
 # this catalog: a corrected value here replaces the stored one at the next start.
 deu:
+  "Aggiunti di recente": "Zuletzt hinzugefügt"
+  "Film e puntate arrivati in libreria": "Filme und Folgen, die in der Bibliothek angekommen sind"
+  "Ancora nessun arrivo: qui compaiono le locandine di film e puntate appena entrano in libreria.": "Noch nichts angekommen: Hier erscheinen die Poster von Filmen und Folgen, sobald sie in der Bibliothek sind."
+  "ieri": "gestern"
+  "%d giorni fa": "vor %d Tagen"
   "IMDb": "IMDb"
   "Regia": "Regie"
   "Sceneggiatura": "Drehbuch"

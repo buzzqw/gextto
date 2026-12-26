@@ -2219,6 +2219,11 @@ le chiavi in [Chiavi di accesso](api-keys.it.md).
   **coda titoli** con la prossima valutazione, **eD2k** (ID alto o basso, Kad) e
   **cartelle** scrivibili. In cima dice «Tutto regolare» o quante cose guardare;
   **Apri Salute** porta al dettaglio. Si aggiorna ogni minuto;
+- **Aggiunti di recente** — le locandine degli ultimi dieci titoli arrivati in
+  libreria con un download, dal più nuovo: sotto ognuna il nome, l'anno del film o
+  le ultime puntate (**+2** vuol dire altre due) e quando è arrivata. Un clic apre
+  la scheda del titolo; i file trovati da una scansione della libreria non
+  compaiono;
 - **Questa settimana** — i sette giorni a partire da oggi, con gli episodi in
   uscita delle serie che segui e la loro locandina; quello che esce più avanti è
   elencato sotto;

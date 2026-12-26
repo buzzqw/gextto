@@ -1,6 +1,11 @@
 # Bundled French translations for the web UI. The translation database mirrors
 # this catalog: a corrected value here replaces the stored one at the next start.
 fra:
+  "Aggiunti di recente": "Ajouts récents"
+  "Film e puntate arrivati in libreria": "Films et épisodes arrivés dans la bibliothèque"
+  "Ancora nessun arrivo: qui compaiono le locandine di film e puntate appena entrano in libreria.": "Rien n'est encore arrivé : les affiches des films et des épisodes apparaissent ici dès leur entrée dans la bibliothèque."
+  "ieri": "hier"
+  "%d giorni fa": "il y a %d jours"
   "IMDb": "IMDb"
   "Regia": "Réalisation"
   "Sceneggiatura": "Scénario"

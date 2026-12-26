@@ -3,6 +3,11 @@
 # key is inserted and a corrected value replaces the stored one. Keys are the
 # Italian source strings used with `ctx_tr`.
 eng:
+  "Aggiunti di recente": "Recently added"
+  "Film e puntate arrivati in libreria": "Films and episodes that reached the library"
+  "Ancora nessun arrivo: qui compaiono le locandine di film e puntate appena entrano in libreria.": "Nothing has arrived yet: the posters of films and episodes appear here as soon as they reach the library."
+  "ieri": "yesterday"
+  "%d giorni fa": "%d days ago"
   "IMDb": "IMDb"
   "Regia": "Directed by"
   "Sceneggiatura": "Written by"

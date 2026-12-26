@@ -1,6 +1,11 @@
 # Bundled Spanish translations for the web UI. The translation database mirrors
 # this catalog: a corrected value here replaces the stored one at the next start.
 spa:
+  "Aggiunti di recente": "Añadidos recientemente"
+  "Film e puntate arrivati in libreria": "Películas y episodios que han llegado a la biblioteca"
+  "Ancora nessun arrivo: qui compaiono le locandine di film e puntate appena entrano in libreria.": "Todavía no ha llegado nada: aquí aparecen los carteles de películas y episodios en cuanto entran en la biblioteca."
+  "ieri": "ayer"
+  "%d giorni fa": "hace %d días"
   "IMDb": "IMDb"
   "Regia": "Dirección"
   "Sceneggiatura": "Guion"

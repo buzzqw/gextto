@@ -230,6 +230,7 @@ func registerV2Routes(s *AppState, mux *http.ServeMux) {
 	v2Handle(s, mux, "GET /dashboard/now", V2DashboardNowPartial)
 	v2Handle(s, mux, "GET /dashboard/traffic", V2DashboardTrafficPartial)
 	v2Handle(s, mux, "GET /dashboard/health", V2DashboardHealthPartial)
+	v2Handle(s, mux, "GET /dashboard/recent", V2DashboardRecentPartial)
 	v2Handle(s, mux, "POST /dashboard/problems/ack", V2DashboardProblemsAck)
 	v2Handle(s, mux, "POST /dashboard/feed/add", V2DashboardFeedAdd)
 

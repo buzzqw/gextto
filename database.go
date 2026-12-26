@@ -4934,7 +4934,9 @@ func (d *Database) SyncArchiveFilesScored(seriesName string, records []ArchiveFi
 	if err != nil {
 		return 0, err
 	}
-	upsertStmt, err := tx.Prepare("INSERT INTO episodes(series_id,season,episode,title,quality_score,downloaded_at,archive_path,size_bytes) VALUES (?1,?2,?3,?4,?5,datetime('now'),?6,?7) ON CONFLICT(series_id,season,episode) DO UPDATE SET title=CASE WHEN excluded.quality_score>=episodes.quality_score THEN excluded.title ELSE episodes.title END,downloaded_at=excluded.downloaded_at,archive_path=CASE WHEN ?8 THEN excluded.archive_path ELSE episodes.archive_path END,size_bytes=CASE WHEN ?8 THEN excluded.size_bytes ELSE episodes.size_bytes END,quality_score=MAX(excluded.quality_score, episodes.quality_score)")
+	// The download date is kept: a scan finds files that arrived long ago, and
+	// the calendar and the consumption figures read that date.
+	upsertStmt, err := tx.Prepare("INSERT INTO episodes(series_id,season,episode,title,quality_score,downloaded_at,archive_path,size_bytes) VALUES (?1,?2,?3,?4,?5,datetime('now'),?6,?7) ON CONFLICT(series_id,season,episode) DO UPDATE SET title=CASE WHEN excluded.quality_score>=episodes.quality_score THEN excluded.title ELSE episodes.title END,downloaded_at=COALESCE(NULLIF(episodes.downloaded_at,''),excluded.downloaded_at),archive_path=CASE WHEN ?8 THEN excluded.archive_path ELSE episodes.archive_path END,size_bytes=CASE WHEN ?8 THEN excluded.size_bytes ELSE episodes.size_bytes END,quality_score=MAX(excluded.quality_score, episodes.quality_score)")
 	if err != nil {
 		return 0, err
 	}

@@ -11,6 +11,11 @@
     {{template "v2_dash_now" .Now}}
   </section>
 
+  <section class="panel dash-recent-panel" aria-labelledby="v2-dash-recent-title">
+    <div class="panel-head"><h2 id="v2-dash-recent-title">{{tr "Aggiunti di recente"}}</h2><small class="muted">{{tr "Film e puntate arrivati in libreria"}}</small></div>
+    <div class="panel-body" data-v2-poll hx-get="/dashboard/recent" hx-trigger="load, every 300s [window.gexttoCanPoll()], v2wake" hx-swap="innerHTML">{{template "v2_skeleton"}}</div>
+  </section>
+
   <div class="dash-row">
     <section class="panel dashboard-traffic-panel" aria-labelledby="v2-dash-traffic-title">
       <div class="panel-head"><h2 id="v2-dash-traffic-title">{{tr "Traffico"}}</h2><span class="dash-head-note" {{trTitle "Dati scaricati e inviati negli ultimi 30 giorni"}}><span>{{tr "Banda 30 giorni"}}</span> <strong>{{bytes .Consumption.Last30}}</strong></span></div>
@@ -142,6 +147,15 @@
   {{else}}<p class="muted dash-empty">{{tr "Nessun download in corso. Quando la ricerca automatica trova qualcosa, compare qui."}}</p>{{end}}
 </div>
 {{end}}
+
+{{/* "Aggiunti di recente": one poster per title. The name is written below, so
+     the poster itself says nothing more to a screen reader. */}}
+{{define "v2_dash_recent"}}
+{{if .}}<ul class="dash-recent">{{range .}}<li>{{if .Link}}<a href="{{.Link}}">{{template "v2_dash_recent_card" .}}</a>{{else}}<div>{{template "v2_dash_recent_card" .}}</div>{{end}}</li>{{end}}</ul>
+{{else}}<p class="muted dash-empty">{{tr "Ancora nessun arrivo: qui compaiono le locandine di film e puntate appena entrano in libreria."}}</p>{{end}}
+{{end}}
+
+{{define "v2_dash_recent_card"}}<span class="dash-thumb" aria-hidden="true">{{if .Poster}}<img src="{{.Poster}}" alt="" loading="lazy">{{else}}<span>{{.Initial}}</span>{{end}}</span><strong>{{tr .Title}}</strong>{{if .Sub}}<small>{{tr .Sub}}</small>{{end}}<small>{{tr .When}}</small>{{end}}
 
 {{/* The health summary: one line per area, the details are on Salute. */}}
 {{define "v2_dash_health"}}

@@ -1,6 +1,11 @@
 # Bundled Polish translations for the web UI. The translation database mirrors
 # this catalog: a corrected value here replaces the stored one at the next start.
 pol:
+  "Aggiunti di recente": "Ostatnio dodane"
+  "Film e puntate arrivati in libreria": "Filmy i odcinki, które trafiły do biblioteki"
+  "Ancora nessun arrivo: qui compaiono le locandine di film e puntate appena entrano in libreria.": "Nic jeszcze nie dotarło: plakaty filmów i odcinków pojawią się tutaj, gdy tylko trafią do biblioteki."
+  "ieri": "wczoraj"
+  "%d giorni fa": "%d dni temu"
   "IMDb": "IMDb"
   "Regia": "Reżyseria"
   "Sceneggiatura": "Scenariusz"
