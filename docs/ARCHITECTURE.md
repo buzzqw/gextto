@@ -167,6 +167,7 @@ qBittorrent-nox.
 | `uiweb_v2_archive_swarm.go` | the Archive's seed/leech column: decides when it is shown (the box, or a search with at most 20 results), and answers `GET /archive/swarm` with the DHT estimates of a batch of hashes through the engine's scrape, cached in memory for 10 minutes; opens the `.torrent` link of a public row to learn its hash, and marks the rows of private trackers (declared by the indexer manager, or learned from a torrent's private flag) with a lock instead of a count. |
 | `indexer_health.go` | indexer health (Prowlarr). |
 | `tmdb.go` / `tvdb.go` | TMDB and TheTVDB metadata. |
+| `tmdb_sheet.go` | what a title page shows from TMDB (artwork, cast, crew, dates), read in one request and kept in memory. |
 | `series_metadata.go`, `tvdb_metadata.go` | where the series metadata comes from: TMDB when its key is set, otherwise TVDB with the same calls and result shapes. |
 | `tvmaze_metadata.go` | TVmaze as the automatic backup provider when neither the TMDB nor the TVDB key is set: the same calls and TMDB shapes (seasons, episodes, dates, posters, status), English titles, no movies. |
 | `series_end_status.go` | whether a series has ended: the operator's choice, the announced next episode, the TMDB/TVDB status and TVmaze (by TVDB/IMDb id, `internal/tvmaze`) combined into one verdict. |

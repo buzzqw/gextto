@@ -25,6 +25,7 @@ func tmdbTestServer(t *testing.T, handler http.HandlerFunc) *httptest.Server {
 	server := httptest.NewServer(handler)
 	previous := tmdbAPIBaseURL
 	tmdbAPIBaseURL = server.URL
+	clear(tmdbSheets.entries)
 	t.Cleanup(func() {
 		tmdbAPIBaseURL = previous
 		server.Close()
@@ -278,12 +279,12 @@ func TestTmdbMovieDetailsInvalidID(t *testing.T) {
 	}
 }
 
-func TestTmdbMovieCreditsSortsAndTruncates(t *testing.T) {
+func TestTmdbMovieSheetSortsAndTruncatesTheCast(t *testing.T) {
 	tmdbTestServer(t, func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/movie/603/credits" {
+		if r.URL.Path != "/movie/603" {
 			t.Errorf("path = %q", r.URL.Path)
 		}
-		tmdbWriteJSON(t, w, `{"cast":[
+		tmdbWriteJSON(t, w, `{"credits":{"cast":[
 			{"name":"A5","character":"c","order":5},
 			{"name":"A1","character":"c","order":1},
 			{"name":"A3","character":"c","order":3},
@@ -298,13 +299,14 @@ func TestTmdbMovieCreditsSortsAndTruncates(t *testing.T) {
 			{"name":"A11","character":"c","order":11},
 			{"name":"A12","character":"c","order":12},
 			{"name":"A13","character":"c","order":13}
-		]}`)
+		]}}`)
 	})
 
-	cast, err := NewTmdbClient(tmdbTestKey()).MovieCredits(context.Background(), "603")
+	sheet, err := NewTmdbClient(tmdbTestKey()).MovieSheet(context.Background(), "603")
 	if err != nil {
-		t.Fatalf("MovieCredits: %v", err)
+		t.Fatalf("MovieSheet: %v", err)
 	}
+	cast := sheet.Credits.Cast
 	if len(cast) != 12 {
 		t.Fatalf("len(cast) = %d, want 12", len(cast))
 	}
@@ -322,17 +324,13 @@ func TestTmdbMovieCreditsSortsAndTruncates(t *testing.T) {
 	}
 }
 
-func TestTmdbMovieCreditsInvalidIDIsEmpty(t *testing.T) {
+func TestTmdbMovieSheetRefusesAnInvalidID(t *testing.T) {
 	var hits atomic.Int32
 	tmdbTestServer(t, func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
 	})
-	cast, err := NewTmdbClient(tmdbTestKey()).MovieCredits(context.Background(), "abc")
-	if err != nil {
-		t.Fatalf("MovieCredits: %v", err)
-	}
-	if cast == nil || len(cast) != 0 {
-		t.Fatalf("cast = %#v, want empty non-nil", cast)
+	if _, err := NewTmdbClient(tmdbTestKey()).MovieSheet(context.Background(), "abc"); err == nil {
+		t.Fatal("an invalid id must be an error")
 	}
 	if hits.Load() != 0 {
 		t.Fatalf("HTTP hits = %d, want 0", hits.Load())
@@ -713,15 +711,19 @@ func TestTmdbSeriesInfoUsesNumericIDOrResolves(t *testing.T) {
 	})
 }
 
-func TestTmdbSeriesCastSortsAndCapsAtEight(t *testing.T) {
+func TestTmdbSeriesCastSortsAndCaps(t *testing.T) {
 	tmdbTestServer(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/tv/5/aggregate_credits" {
 			t.Errorf("path = %q", r.URL.Path)
 		}
 		tmdbWriteJSON(t, w, `{"cast":[
 			{"id":10,"name":"N10","order":10},
-			{"id":1,"name":"N1","order":1},
+			{"id":1,"name":"N1","order":1,"profile_path":"/n1.jpg","roles":[{"character":"Guest","episode_count":1},{"character":"Lead","episode_count":9}]},
 			{"id":2,"name":"N2","order":2},
+			{"id":11,"name":"N11","order":11},
+			{"id":12,"name":"N12","order":12},
+			{"id":13,"name":"N13","order":13},
+			{"id":14,"name":"N14","order":14},
 			{"id":3,"name":null,"order":3},
 			{"id":4,"name":"N4","order":4},
 			{"id":5,"name":"N5","order":5},
@@ -735,17 +737,17 @@ func TestTmdbSeriesCastSortsAndCapsAtEight(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SeriesCast: %v", err)
 	}
-	if len(cast) != 8 {
-		t.Fatalf("len(cast) = %d, want 8", len(cast))
+	if len(cast) != 12 {
+		t.Fatalf("len(cast) = %d, want 12", len(cast))
 	}
-	wantIDs := []int64{1, 2, 4, 5, 6, 7, 8, 9}
+	wantIDs := []int64{1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13}
 	for index, entry := range cast {
 		if entry.ID != wantIDs[index] {
 			t.Fatalf("cast[%d].ID = %d, want %d", index, entry.ID, wantIDs[index])
 		}
 	}
-	if cast[0].Name != "N1" {
-		t.Fatalf("cast[0].Name = %q", cast[0].Name)
+	if cast[0].Name != "N1" || cast[0].Character != "Lead" || cast[0].Photo != "/n1.jpg" {
+		t.Fatalf("cast[0] = %+v", cast[0])
 	}
 }
 

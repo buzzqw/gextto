@@ -417,8 +417,9 @@ computer.
 
 ### The series page
 
-At the top you find poster, plot, cast (linked to TMDB or TVDB), year, network,
-status, completeness and the library path. Next to the cast there are the season
+At the top you find poster, plot, creators, cast with photo and character (every
+face opens the TMDB or TVDB page; without a photo you see the initials), year,
+network, status, completeness and the library path. Below the cast there are the season
 buttons (**S1**, **S2**, …): click a season to stop searching for its episodes,
 click it again to bring it back. A disabled season no longer appears in the
 episode list and receives no better versions; files already archived stay on
@@ -754,7 +755,17 @@ never become a missing film.
 
 ### The movie page
 
-It shows poster, plot, cast, the **best results** found in the sources and the
+At the top you find poster, rating, runtime, genres, plot, director, writers and
+the cast with photo and character (every face opens the TMDB page; without a photo
+you see the initials), with links to TMDB, TVDB, IMDb and the **Trailer** on
+YouTube. The box on the right sums up the status (**searching**, **paused** or
+**downloaded**, with date and size of the last download), the requested quality and
+language, the collection and the release dates **in cinemas**, **digital** and **on
+disc** in the country of the metadata language: only the dates TMDB knows are
+shown. This information is remembered for six hours; **Aggiorna TMDB** reads it
+again at once. The settings of the film are in the **Film preferences** box.
+
+The page also shows the **best results** found in the sources and the
 **archive matches**, each with **Why not this one?**. Under the plot the
 **Alternative titles (TMDB)** line opens the list of names the film was released
 under abroad: they are the ones Gextto uses to recognise releases and to search

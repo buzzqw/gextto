@@ -421,8 +421,9 @@ così leggibile da qualunque computer.
 
 ### La scheda della serie
 
-In testa trovi locandina, trama, cast (collegato alle schede TMDB o TVDB), anno,
-rete, stato, completezza e il percorso in libreria. Accanto al cast ci sono i
+In testa trovi locandina, trama, autori, cast con foto e personaggio (ogni volto
+apre la scheda TMDB o TVDB; senza foto compaiono le iniziali), anno,
+rete, stato, completezza e il percorso in libreria. Sotto il cast ci sono i
 pulsanti delle stagioni (**S1**, **S2**, …): clicca una stagione per smettere di
 cercarne le puntate, di nuovo per rimetterla in funzione. La stagione spenta non
 compare più nell'elenco delle puntate e non riceve versioni migliori; i file già
@@ -764,7 +765,17 @@ diventare un film mancante.
 
 ### La scheda del film
 
-Mostra locandina, trama, cast, i **migliori risultati** trovati nelle sorgenti
+In testa trovi locandina, voto, durata, generi, trama, regia, sceneggiatura e il
+cast con foto e personaggio (ogni volto apre la scheda TMDB; senza foto compaiono
+le iniziali), con i collegamenti a TMDB, TVDB, IMDb e al **Trailer** su YouTube.
+Il riquadro a destra riassume lo stato (**in ricerca**, **in pausa** o
+**scaricato**, con data e dimensione dell'ultimo download), la qualità e la lingua
+richieste, la saga e le date di uscita **al cinema**, **in digitale** e **su
+disco** nel paese della lingua dei metadati: compaiono solo le date che TMDB
+conosce. Questi dati restano in memoria per sei ore; **Aggiorna TMDB** li rilegge
+subito. Le impostazioni del film sono nel riquadro **Preferenze del film**.
+
+La scheda mostra anche i **migliori risultati** trovati nelle sorgenti
 e le **corrispondenze in archivio**, ognuna con **Perché non questa?**. Sotto la
 trama la riga **Titoli alternativi (TMDB)** apre l'elenco dei nomi con cui il
 film è uscito all'estero: sono quelli che Gextto usa per riconoscere le release

@@ -16,7 +16,8 @@
   <div id="v2-gap-result-series" class="v2-gap-result" role="status" aria-live="polite"></div>
   <div id="v2-rename-preview"></div>
 
-  <div class="panel">
+  <div class="panel title-hero">
+    {{template "v2_title_backdrop" .Backdrop}}
     <div class="panel-body series-hero">
       <div class="series-hero-main">
         {{if .Poster}}<img class="series-poster" loading="lazy" src="{{.Poster}}" alt="{{.Name}}" />{{else}}<div class="series-poster placeholder">{{tr "N/D"}}</div>{{end}}
@@ -39,10 +40,10 @@
            {{if .Year}}<span class="badge">{{tr .Year}}</span>{{end}}{{if .Network}}<span class="badge">{{tr .Network}}</span>{{end}}{{if .Country}}<span class="badge">{{tr .Country}}</span>{{end}}{{if .Vote}}<span class="badge">★ {{.Vote}}</span>{{end}}{{if .LastAirDate}}<span class="badge"><span>{{tr "ultima"}}</span> {{tr .LastAirDate}}</span>{{end}}{{if .NextEpisode}}<span class="badge"><span>{{tr "Prossima:"}}</span> {{tr .NextEpisode}}</span>{{end}}
          </div>
         {{if .Genres}}<div class="series-genres">{{range .Genres}}<span class="badge">{{tr .}}</span>{{end}}</div>{{end}}
+        {{if .Tagline}}<p class="title-tagline">{{tr .Tagline}}</p>{{end}}
         {{if .Overview}}<p class="series-overview">{{tr .Overview}}</p>{{end}}
-         {{if or .Cast .SeasonButtons}}
-         <div class="series-cast-season">
-           {{if .Cast}}<p class="muted series-cast"><small><span>{{tr "Cast:"}}</span> {{range $index, $person := .Cast}}{{if $index}}, {{end}}{{if $person.URL}}<a href="{{$person.URL}}" target="_blank" rel="noopener">{{tr $person.Name}}</a>{{else}}{{tr $person.Name}}{{end}}{{if $person.Character}} ({{$person.Character}}){{end}}{{end}}</small></p>{{end}}
+        {{if .Creators}}<p class="title-credits"><span><span class="muted">{{tr "Creata da"}}</span> {{range $index, $name := .Creators}}{{if $index}}, {{end}}{{tr $name}}{{end}}</span></p>{{end}}
+        {{template "v2_title_cast" .Cast}}
            {{if .SeasonButtons}}
            <div class="season-toggles">
              <span class="muted" {{trTitle "Spegni una stagione per smettere di cercarla: Gextto non ne cerca più le puntate mancanti né versioni migliori, e la stagione non compare nell'elenco delle puntate. I file già archiviati restano sul disco. Riaccendendola torna visibile e la ricerca riparte."}}><small>{{tr "Stagioni (clicca per attivare/disattivare):"}}</small></span>
@@ -57,8 +58,6 @@
              {{end}}
            </div>
            {{end}}
-         </div>
-         {{end}}
       </div>
       </div>
     </div>
@@ -178,6 +177,15 @@
 {{/* One bar of completion: the value, the bar, the percentage. */}}
 {{define "v2_pbar"}}<span class="pbar"{{if and (gt .Total 0) (ge .Done .Total)}} data-complete="1"{{end}}><progress class="pbar-track" value="{{.Done}}" max="{{.Total}}" aria-label="{{tr "Episodi archiviati"}}"></progress><span class="pbar-value" aria-hidden="true">{{.Percent}}%</span></span>{{end}}
 
+{{/* The artwork behind the head of a title page: decorative, so it has no text. */}}
+{{define "v2_title_backdrop"}}{{if .}}<img class="title-backdrop" src="{{.}}" alt="" />{{end}}{{end}}
+
+{{/* The cast with faces. The name is written next to the photo, so the photo
+     itself says nothing more to a screen reader. */}}
+{{define "v2_title_cast"}}{{if .}}<div class="title-cast"><h3>{{tr "Cast"}}</h3><ul>{{range .}}<li>{{if .URL}}<a href="{{.URL}}" target="_blank" rel="noopener">{{template "v2_title_person" .}}</a>{{else}}<div>{{template "v2_title_person" .}}</div>{{end}}</li>{{end}}</ul></div>{{end}}{{end}}
+
+{{define "v2_title_person"}}{{if .Photo}}<img class="cast-photo" loading="lazy" src="{{.Photo}}" alt="" />{{else}}<span class="cast-photo" aria-hidden="true">{{.Initials}}</span>{{end}}<span class="cast-name">{{tr .Name}}</span>{{if .Character}}<span class="cast-role">{{tr .Character}}</span>{{end}}{{end}}
+
 {{define "v2_movie_detail"}}
 <div class="view">
   <div class="toolbar">
@@ -190,14 +198,40 @@
     {{template "v2_action_btn" (dict "Redirect" "/?view=movies" "Path" (printf "/api/movies/%d" .ID) "Method" "DELETE" "Body" "{}" "Label" "Elimina" "Class" "danger" "Title" "Elimina questo film" "Confirm" "Eliminare questo film?")}}
   </div>
 
+  <div class="panel title-hero">
+    {{template "v2_title_backdrop" .Backdrop}}
+    <div class="panel-body series-hero">
+      <div class="series-hero-main">
+        {{if .Poster}}<img class="series-poster" src="{{.Poster}}" alt="" />{{else}}<div class="series-poster placeholder">{{tr "N/D"}}</div>{{end}}
+        <div class="series-hero-body">
+          <h2>{{.Name}}{{if .Year}} <span class="title-year">({{.Year}})</span>{{end}}</h2>
+          {{if or .Vote .Runtime .Genres}}<p class="title-line">{{if .Vote}}<span class="title-vote"><span aria-hidden="true">★</span><span class="sr-only">{{tr "Voto"}}</span> {{.Vote}}</span>{{end}}{{if .Runtime}}<span>{{.Runtime}}</span>{{end}}{{if .Genres}}<span>{{range $index, $genre := .Genres}}{{if $index}}, {{end}}{{tr $genre}}{{end}}</span>{{end}}</p>{{end}}
+          {{if .Tagline}}<p class="title-tagline">{{tr .Tagline}}</p>{{end}}
+          {{if .Overview}}<p class="series-overview">{{tr .Overview}}</p>{{end}}
+          {{if or .Directors .Writers}}<p class="title-credits">{{if .Directors}}<span><span class="muted">{{tr "Regia"}}</span> {{range $index, $name := .Directors}}{{if $index}}, {{end}}{{tr $name}}{{end}}</span>{{end}}{{if .Writers}}<span><span class="muted">{{tr "Sceneggiatura"}}</span> {{range $index, $name := .Writers}}{{if $index}}, {{end}}{{tr $name}}{{end}}</span>{{end}}</p>{{end}}
+          {{template "v2_title_cast" .Cast}}
+          <div class="series-links">{{if .TmdbURL}}<a class="btn sm" href="{{.TmdbURL}}" target="_blank" rel="noopener">{{tr "TMDB"}}</a>{{end}}{{if .TvdbURL}}<a class="btn sm" href="{{.TvdbURL}}" target="_blank" rel="noopener">{{tr "TVDB"}}</a>{{end}}{{if .ImdbURL}}<a class="btn sm" href="{{.ImdbURL}}" target="_blank" rel="noopener">{{tr "IMDb"}}</a>{{end}}{{if .TrailerURL}}<a class="btn sm" href="{{.TrailerURL}}" target="_blank" rel="noopener" {{trTitle "Si apre su YouTube in una nuova scheda; nella lingua dei metadati quando esiste, altrimenti in inglese"}}>{{tr "Trailer"}}</a>{{end}}</div>
+          {{if .Aliases}}<details class="detail-aliases"><summary><small><span>{{tr "Titoli alternativi (TMDB)"}}</span> ({{len .Aliases}})</small></summary><p class="muted"><small>{{range $index, $alias := .Aliases}}{{if $index}} · {{end}}{{tr $alias}}{{end}}</small></p></details>
+          {{else}}<p class="muted detail-aliases"><small><span>{{tr "Titoli alternativi (TMDB)"}}</span>: {{if .AliasesChecked}}{{tr "nessuno (TMDB non ne indica)"}}{{else}}{{tr "non ancora letti: premi «Aggiorna TMDB»"}}{{end}}</small></p>{{end}}
+        </div>
+        <dl class="title-facts">
+          <div><dt>{{tr "Stato"}}</dt><dd>{{if .DownloadedAt}}<span class="badge ok">{{tr "scaricato"}}</span>{{else if .Enabled}}<span class="badge">{{tr "in ricerca"}}</span>{{else}}<span class="badge warn">{{tr "in pausa"}}</span>{{end}}</dd></div>
+          {{if .DownloadedAt}}<div><dt>{{tr "Ultimo download"}}</dt><dd>{{.DownloadedAt}}{{if .SizeBytes}} · {{bytes .SizeBytes}}{{end}}</dd></div>{{end}}
+          {{if .Quality}}<div><dt>{{tr "Qualità"}}</dt><dd>{{tr .Quality}}</dd></div>{{end}}
+          {{if .Language}}<div><dt>{{tr "Lingua"}}</dt><dd>{{tr .Language}}</dd></div>{{end}}
+          {{if .OriginalTitle}}<div><dt>{{tr "Titolo originale"}}</dt><dd>{{tr .OriginalTitle}}</dd></div>{{end}}
+          {{if .Theatrical}}<div><dt>{{tr "Al cinema"}} ({{.ReleaseCountry}})</dt><dd>{{.Theatrical}}</dd></div>{{else if .ReleaseDate}}<div><dt>{{tr "Uscita originale"}}</dt><dd>{{tr .ReleaseDate}}</dd></div>{{end}}
+          {{if .Digital}}<div><dt>{{tr "In digitale"}} ({{.ReleaseCountry}})</dt><dd>{{.Digital}}</dd></div>{{end}}
+          {{if .Physical}}<div><dt>{{tr "Su disco"}} ({{.ReleaseCountry}})</dt><dd>{{.Physical}}</dd></div>{{end}}
+          {{if .Collection}}<div><dt>{{tr "Saga"}}</dt><dd>{{tr .Collection}}</dd></div>{{end}}
+        </dl>
+      </div>
+    </div>
+  </div>
+
   <div class="panel">
-    <div class="panel-head"><h2>{{.Name}} {{.Year}}</h2><small class="muted">{{.Quality}} · {{.Language}}</small></div>
+    <div class="panel-head"><h2>{{tr "Preferenze del film"}}</h2></div>
     <div class="panel-body">
-      {{if .Poster}}<img class="detail-poster" loading="lazy" src="{{.Poster}}" alt="{{.Name}}" />{{end}}{{if .Overview}}<p>{{tr .Overview}}</p>{{end}}
-      {{if .Aliases}}<details class="detail-aliases"><summary><small><span>{{tr "Titoli alternativi (TMDB)"}}</span> ({{len .Aliases}})</small></summary><p class="muted"><small>{{range $index, $alias := .Aliases}}{{if $index}} · {{end}}{{tr $alias}}{{end}}</small></p></details>
-      {{else}}<p class="muted detail-aliases"><small><span>{{tr "Titoli alternativi (TMDB)"}}</span>: {{if .AliasesChecked}}{{tr "nessuno (TMDB non ne indica)"}}{{else}}{{tr "non ancora letti: premi «Aggiorna TMDB»"}}{{end}}</small></p>{{end}}
-      <div class="toolbar detail-links">{{if .TmdbURL}}<a class="btn sm" href="{{.TmdbURL}}" target="_blank" rel="noopener">{{tr "TMDB"}}</a>{{end}}{{if .TvdbURL}}<a class="btn sm" href="{{.TvdbURL}}" target="_blank" rel="noopener">{{tr "TVDB"}}</a>{{end}}{{if .ReleaseDate}}<span class="badge"><span>{{tr "uscita"}}</span> {{tr .ReleaseDate}}</span>{{end}}</div>
-      {{if .Cast}}<p class="muted"><small><span>{{tr "Cast:"}}</span> {{range $index, $person := .Cast}}{{if $index}}, {{end}}{{if $person.URL}}<a href="{{$person.URL}}" target="_blank" rel="noopener">{{tr $person.Name}}</a>{{else}}{{tr $person.Name}}{{end}}{{if $person.Character}} ({{$person.Character}}){{end}}{{end}}</small></p>{{end}}
       <form class="form-grid" method="post" action="/section/form" hx-post="/section/form" hx-swap="none">
         <input type="hidden" name="view" value="movies" />
         <input type="hidden" name="redirect" value="/?view=movies&amp;movie={{.ID}}" />

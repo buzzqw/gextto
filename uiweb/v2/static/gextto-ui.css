@@ -1577,8 +1577,63 @@ label.field > span, .field > span, .field-label { color: var(--muted); font-size
 .series-overview { margin: 0; max-width: none; line-height: 1.5; white-space: normal; overflow-wrap: anywhere; }
 .series-links { display: flex; gap: 8px; flex-wrap: wrap; }
 .season-toggles { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.series-cast-season { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; }
-.series-cast { margin: 0; flex: 1 1 520px; min-width: 0; }
+/* The head of a title page: the artwork of the title behind the text, under a
+   veil of the surface colour thick enough to keep the text readable. */
+.title-hero { position: relative; isolation: isolate; overflow: hidden; }
+.title-backdrop { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; object-position: center 20%; }
+.title-backdrop + .panel-body::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(100deg, color-mix(in srgb, var(--surface) 96%, transparent) 45%, color-mix(in srgb, var(--surface) 88%, transparent));
+}
+.title-hero .series-poster { width: 200px; height: 300px; }
+.title-hero .series-hero-main { gap: 22px; }
+.title-hero .series-hero-body { gap: 12px; }
+.title-hero h2 { font-size: 1.7rem; line-height: 1.2; }
+.title-year { color: var(--muted); font-weight: 400; }
+.title-line { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 18px; }
+.title-vote { font-weight: 700; }
+.title-vote [aria-hidden] { color: var(--warn); }
+.title-tagline { margin: 0; padding-left: 12px; border-left: 3px solid var(--accent); color: var(--muted); font-style: italic; }
+.title-credits { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 22px; }
+.title-facts {
+  flex: 0 0 250px;
+  margin: 0;
+  padding: 16px;
+  display: grid;
+  gap: 12px;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--surface-2) 88%, transparent);
+}
+.title-facts dt { color: var(--muted); font-size: 0.8rem; }
+.title-facts dd { margin: 2px 0 0; overflow-wrap: anywhere; }
+.title-cast h3 { margin: 0 0 8px; color: var(--muted); font-size: 0.85rem; font-weight: 500; }
+.title-cast ul { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 14px 8px; }
+.title-cast li > * { display: flex; flex-direction: column; align-items: center; padding: 4px 2px; border-radius: var(--radius-sm); color: var(--text); text-align: center; text-decoration: none; font-size: 0.82rem; line-height: 1.25; overflow-wrap: anywhere; }
+.title-cast a:hover .cast-name, .title-cast a:focus-visible .cast-name { text-decoration: underline; }
+.title-cast a:hover .cast-photo, .title-cast a:focus-visible .cast-photo { border-color: var(--accent); }
+.cast-photo { width: 68px; height: 68px; margin-bottom: 6px; border: 2px solid var(--line); border-radius: 50%; object-fit: cover; object-position: center 20%; background: var(--surface-3); }
+span.cast-photo { display: grid; place-items: center; color: var(--muted); font-size: 1.1rem; font-weight: 600; }
+.cast-name { font-weight: 600; }
+.cast-role { color: var(--muted); font-size: 0.78rem; }
+@media (max-width: 1100px) {
+  .title-hero .series-hero-main { flex-wrap: wrap; }
+  .title-facts { flex: 1 1 100%; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+}
+/* With little room the faces are one row to scroll, so the plot and the editor
+   stay close to the top. */
+@media (max-width: 1400px) {
+  .title-cast ul { display: flex; overflow-x: auto; padding-bottom: 6px; }
+  .title-cast li { flex: 0 0 88px; }
+}
+@media (max-width: 640px) {
+  .title-hero .series-poster { width: 120px; height: 180px; }
+  .title-hero .series-hero-body { width: 100%; }
+  .title-facts { width: 100%; grid-template-columns: 1fr 1fr; }
+}
 .season-list { display: flex; flex-direction: column; gap: 10px; }
 .season-block > summary { cursor: pointer; padding: 6px 0; }
 .season-block > summary::marker { color: var(--muted); }

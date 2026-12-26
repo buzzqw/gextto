@@ -52,19 +52,19 @@ type uiSeasonGroup struct {
 }
 
 type uiSeriesDetail struct {
-	Name            string
-	PathName        string
-	Seasons         string
-	Quality         string
-	Audio           string
-	AudioChannels   string
-	Language        string
-	ArchivePath     string
-	Exclude         string
-	Subtitle        string
-	TmdbID          string
-	TvdbID          string
-	Aliases         string
+	Name          string
+	PathName      string
+	Seasons       string
+	Quality       string
+	Audio         string
+	AudioChannels string
+	Language      string
+	ArchivePath   string
+	Exclude       string
+	Subtitle      string
+	TmdbID        string
+	TvdbID        string
+	Aliases       string
 	// TmdbTitles are the other titles read from TMDB, shown under the
 	// aliases: they match releases too, and follow TMDB on their own.
 	TmdbTitles      string
@@ -105,12 +105,67 @@ type uiSeriesDetail struct {
 	Cast            []uiDetailPerson
 	TmdbURL         string
 	TvdbURL         string
+	Backdrop        string
+	Tagline         string
+	Creators        []string
 }
 
 type uiDetailPerson struct {
 	Name      string
 	Character string
 	URL       string
+	// Photo is a full URL; without it the page shows the initials.
+	Photo    string
+	Initials string
+}
+
+// uiDetailPeople reads the cast of a title page. TMDB returns the photo of a
+// film as a path, the series API as a full URL.
+func uiDetailPeople(cast []map[string]any) []uiDetailPerson {
+	people := make([]uiDetailPerson, 0, len(cast))
+	for _, item := range cast {
+		name := strings.TrimSpace(v2AnyString(item["name"]))
+		if name == "" {
+			continue
+		}
+		address := v2AnyString(item["url"])
+		if address == "" {
+			if personID := int64(v2Float(item["id"])); personID > 0 {
+				address = fmt.Sprintf("https://www.themoviedb.org/person/%d", personID)
+			}
+		}
+		photo := v2AnyString(item["photo"])
+		if photo == "" {
+			photo = metadataImageURL(v2AnyString(item["profile_path"]), "w185")
+		}
+		people = append(people, uiDetailPerson{Name: name, Character: v2AnyString(item["character"]), URL: address, Photo: photo, Initials: personInitials(name)})
+	}
+	return people
+}
+
+// personInitials returns the first letter of the first and of the last name.
+func personInitials(name string) string {
+	words := strings.Fields(name)
+	if len(words) == 0 {
+		return ""
+	}
+	initials := string([]rune(words[0])[:1])
+	if len(words) > 1 {
+		initials += string([]rune(words[len(words)-1])[:1])
+	}
+	return strings.ToUpper(initials)
+}
+
+// v2AnyStrings returns the non-empty strings of a decoded JSON list.
+func v2AnyStrings(value any) []string {
+	items, _ := value.([]any)
+	out := make([]string, 0, len(items))
+	for _, item := range items {
+		if text := v2AnyString(item); text != "" {
+			out = append(out, text)
+		}
+	}
+	return out
 }
 
 // uiSeasonButton is one season toggle in the series header.
@@ -244,6 +299,38 @@ type uiMovieDetail struct {
 	Cast               []uiDetailPerson
 	TmdbURL            string
 	TvdbURL            string
+	ImdbURL            string
+	TrailerURL         string
+	Backdrop           string
+	Tagline            string
+	Vote               string
+	Runtime            string
+	OriginalTitle      string
+	Collection         string
+	Genres             []string
+	Directors          []string
+	Writers            []string
+	// The release dates of the country of the metadata language.
+	ReleaseCountry string
+	Theatrical     string
+	Digital        string
+	Physical       string
+	// DownloadedAt is the day of the last download, empty when there is none.
+	DownloadedAt string
+	SizeBytes    int64
+}
+
+// uiRuntime writes minutes as "2 h 16 min".
+func uiRuntime(minutes int64) string {
+	switch {
+	case minutes <= 0:
+		return ""
+	case minutes < 60:
+		return fmt.Sprintf("%d min", minutes)
+	case minutes%60 == 0:
+		return fmt.Sprintf("%d h", minutes/60)
+	}
+	return fmt.Sprintf("%d h %d min", minutes/60, minutes%60)
 }
 
 // uiMagnetURL only trusts links with a safe scheme so the archive match links
@@ -462,25 +549,18 @@ func uiSeriesMetadataFrom(s *AppState, name string, detail *uiSeriesDetail) {
 	if detail.TvdbURL == "" {
 		detail.TvdbURL = v2AnyString(info["tvdb_url"])
 	}
-	if genres, ok := info["genres"].([]any); ok {
-		for _, genre := range genres {
-			if text := v2AnyString(genre); text != "" {
-				detail.Genres = append(detail.Genres, text)
-			}
-		}
-	}
+	detail.Genres = v2AnyStrings(info["genres"])
+	detail.Creators = v2AnyStrings(info["creators"])
+	detail.Tagline = v2AnyString(info["tagline"])
+	detail.Backdrop = v2AnyString(info["backdrop"])
 	if cast, ok := info["cast"].([]any); ok {
+		people := make([]map[string]any, 0, len(cast))
 		for _, value := range cast {
 			if item, ok := value.(map[string]any); ok {
-				personURL := v2AnyString(item["url"])
-				if personURL == "" {
-					if personID := int64(v2Float(item["id"])); personID > 0 {
-						personURL = fmt.Sprintf("https://www.themoviedb.org/person/%d", personID)
-					}
-				}
-				detail.Cast = append(detail.Cast, uiDetailPerson{Name: v2AnyString(item["name"]), Character: v2AnyString(item["character"]), URL: personURL})
+				people = append(people, item)
 			}
 		}
+		detail.Cast = uiDetailPeople(people)
 	}
 }
 
@@ -536,27 +616,51 @@ func uiMovieDetailFrom(s *AppState, r *http.Request) (uiMovieDetail, bool) {
 			Cast     []map[string]any `json:"cast"`
 		}
 		if json.Unmarshal(raw, &payload) == nil {
-			detail.Overview = v2AnyString(payload.Metadata["overview"])
-			detail.Poster = v2AnyString(payload.Metadata["poster_path"])
-			if detail.Poster != "" && !strings.HasPrefix(detail.Poster, "http") {
-				detail.Poster = "https://image.tmdb.org/t/p/w300" + detail.Poster
+			info := payload.Metadata
+			// What TMDB leaves empty keeps the value saved with the film.
+			if overview := v2AnyString(info["overview"]); overview != "" {
+				detail.Overview = overview
 			}
-			detail.ReleaseDate = v2AnyString(payload.Metadata["release_date"])
-			for _, person := range payload.Cast {
-				personURL := v2AnyString(person["url"])
-				if personURL == "" {
-					if personID := int64(v2Float(person["id"])); personID > 0 {
-						personURL = fmt.Sprintf("https://www.themoviedb.org/person/%d", personID)
-					}
-				}
-				detail.Cast = append(detail.Cast, uiDetailPerson{Name: v2AnyString(person["name"]), Character: v2AnyString(person["character"]), URL: personURL})
+			if poster := v2AnyString(info["poster_path"]); poster != "" {
+				detail.Poster = poster
 			}
+			detail.ReleaseDate = v2AnyString(info["release_date"])
+			detail.Backdrop = metadataImageURL(v2AnyString(info["backdrop_path"]), "w1280")
+			detail.Tagline = v2AnyString(info["tagline"])
+			if vote := v2Float(info["vote"]); vote > 0 {
+				detail.Vote = fmt.Sprintf("%.1f", vote)
+			}
+			detail.Runtime = uiRuntime(int64(v2Float(info["runtime"])))
+			if original := v2AnyString(info["original_title"]); !strings.EqualFold(original, movie.Name) {
+				detail.OriginalTitle = original
+			}
+			detail.Collection = v2AnyString(info["collection"])
+			detail.Genres = v2AnyStrings(info["genres"])
+			detail.Directors = v2AnyStrings(info["directors"])
+			detail.Writers = v2AnyStrings(info["writers"])
+			if id := v2AnyString(info["imdb_id"]); id != "" {
+				detail.ImdbURL = "https://www.imdb.com/title/" + url.PathEscape(id) + "/"
+			}
+			detail.TrailerURL = v2AnyString(info["trailer_url"])
+			if releases, ok := info["releases"].(map[string]any); ok {
+				detail.ReleaseCountry = v2AnyString(releases["country"])
+				detail.Theatrical = v2AnyString(releases["theatrical"])
+				detail.Digital = v2AnyString(releases["digital"])
+				detail.Physical = v2AnyString(releases["physical"])
+			}
+			detail.Cast = uiDetailPeople(payload.Cast)
 		}
 	}
+	detail.Poster = metadataImageURL(detail.Poster, "w342")
 	if all, err := s.db.DownloadedMovies(200); err == nil {
 		for _, item := range all {
 			if item.Name == movie.Name {
 				detail.History = append(detail.History, item)
+				// The newest download comes first.
+				if detail.DownloadedAt == "" && item.DownloadedAt != nil {
+					detail.DownloadedAt, _, _ = strings.Cut(strings.Replace(*item.DownloadedAt, "T", " ", 1), " ")
+					detail.SizeBytes = item.SizeBytes
+				}
 				if detail.CrossSeedHash == "" && item.MagnetHash != nil {
 					detail.CrossSeedHash = strings.TrimSpace(*item.MagnetHash)
 				}

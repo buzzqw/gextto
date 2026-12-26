@@ -132,11 +132,8 @@ type CastMember struct {
 	Name      *string `json:"name"`
 	Character *string `json:"character"`
 	Order     *int64  `json:"order"`
-}
-
-// creditsResponse mirrors the private `CreditsResponse`.
-type creditsResponse struct {
-	Cast []CastMember `json:"cast"`
+	// ProfilePath is the photo of the person, as a TMDB path.
+	ProfilePath *string `json:"profile_path"`
 }
 
 // seriesDetails mirrors the private `SeriesDetails`.
@@ -165,11 +162,13 @@ type TmdbEpisode struct {
 	AirDate       *string `json:"air_date"`
 }
 
-// TmdbCastEntry is one `(person_id, name)` pair returned by SeriesCast,
-// standing in for the tuple `Vec<(i64, String)>`.
+// TmdbCastEntry is one person of the main cast of a series.
 type TmdbCastEntry struct {
-	ID   int64
-	Name string
+	ID        int64
+	Name      string
+	Character string
+	// Photo is a TMDB path, empty when TMDB has none.
+	Photo string
 }
 
 // NewTmdbClient mirrors `TmdbClient::new` (Italian default language).
@@ -614,41 +613,17 @@ func (t *TmdbClient) MovieReleaseDate(ctx context.Context, tmdbID, country strin
 		return "", "", false, errors.New("invalid TMDB movie id")
 	}
 	var response struct {
-		Results []struct {
-			Country      string `json:"iso_3166_1"`
-			ReleaseDates []struct {
-				ReleaseDate string `json:"release_date"`
-				Type        int    `json:"type"`
-			} `json:"release_dates"`
-		} `json:"results"`
+		Results []tmdbReleaseCountry `json:"results"`
 	}
 	rawURL := fmt.Sprintf("%s/movie/%d/release_dates", tmdbAPIBaseURL, id)
 	if err := t.getJSON(ctx, rawURL, nil, &response); err != nil {
 		return "", "", false, err
 	}
-	// TMDB release types: 3 theatrical, 4 digital, 5 physical.
-	best := map[int]string{}
-	for _, result := range response.Results {
-		if !strings.EqualFold(result.Country, country) {
-			continue
-		}
-		for _, release := range result.ReleaseDates {
-			day := release.ReleaseDate
-			if len(day) >= 10 {
-				day = day[:10]
-			}
-			if day == "" {
-				continue
-			}
-			if current, seen := best[release.Type]; !seen || day < current {
-				best[release.Type] = day
-			}
-		}
-	}
+	best := tmdbLocalReleases(response.Results, country)
 	for _, choice := range []struct {
 		kind  int
 		label string
-	}{{4, "digital"}, {5, "physical"}, {3, "theatrical"}} {
+	}{{tmdbReleaseDigital, "digital"}, {tmdbReleasePhysical, "physical"}, {tmdbReleaseTheatrical, "theatrical"}} {
 		if day, found := best[choice.kind]; found {
 			return day, choice.label, true, nil
 		}
@@ -656,31 +631,18 @@ func (t *TmdbClient) MovieReleaseDate(ctx context.Context, tmdbID, country strin
 	return "", "", false, nil
 }
 
-// MovieCredits mirrors `movie_credits`: top 12 cast members ordered by billing.
-func (t *TmdbClient) MovieCredits(ctx context.Context, tmdbID string) ([]CastMember, error) {
-	if t.key == nil {
-		return []CastMember{}, nil
-	}
-	id, err := strconv.ParseInt(strings.TrimSpace(tmdbID), 10, 64)
-	if err != nil {
-		return []CastMember{}, nil
-	}
-	var response creditsResponse
-	rawURL := fmt.Sprintf("%s/movie/%d/credits", tmdbAPIBaseURL, id)
-	if err := t.getJSON(ctx, rawURL, [][2]string{{"language", t.language}}, &response); err != nil {
-		return nil, err
-	}
-	cast := response.Cast
+// topCast returns the main cast members ordered by billing.
+func topCast(cast []CastMember) []CastMember {
 	if cast == nil {
 		cast = []CastMember{}
 	}
 	sort.SliceStable(cast, func(i, j int) bool {
 		return tmdbOrderOrMax(cast[i].Order) < tmdbOrderOrMax(cast[j].Order)
 	})
-	if len(cast) > 12 {
-		cast = cast[:12]
+	if len(cast) > tmdbSheetCastLimit {
+		cast = cast[:tmdbSheetCastLimit]
 	}
-	return cast, nil
+	return cast
 }
 
 // ResolveSeriesID mirrors `resolve_series_id`.
@@ -760,8 +722,8 @@ func (t *TmdbClient) SeriesInfo(ctx context.Context, name string, tmdbID *string
 	return value, nil
 }
 
-// SeriesCast mirrors `series_cast`: main cast (up to 8 members) as
-// `(tmdb_person_id, name)` pairs.
+// SeriesCast returns the main cast of a series, ordered by billing. The
+// character is the one played in most episodes.
 func (t *TmdbClient) SeriesCast(ctx context.Context, tmdbID string) ([]TmdbCastEntry, error) {
 	if t.key == nil {
 		return []TmdbCastEntry{}, nil
@@ -770,11 +732,21 @@ func (t *TmdbClient) SeriesCast(ctx context.Context, tmdbID string) ([]TmdbCastE
 	if err != nil {
 		return []TmdbCastEntry{}, nil
 	}
+	key := tmdbSheetKey{tmdbAPIBaseURL, "tv", strconv.FormatInt(id, 10), t.language}
+	return tmdbSheet(key, func() ([]TmdbCastEntry, error) { return t.readSeriesCast(ctx, id) })
+}
+
+func (t *TmdbClient) readSeriesCast(ctx context.Context, id int64) ([]TmdbCastEntry, error) {
 	var response struct {
 		Cast []struct {
-			ID    int64   `json:"id"`
-			Name  *string `json:"name"`
-			Order *int64  `json:"order"`
+			ID          int64  `json:"id"`
+			Name        string `json:"name"`
+			Order       *int64 `json:"order"`
+			ProfilePath string `json:"profile_path"`
+			Roles       []struct {
+				Character string `json:"character"`
+				Episodes  int64  `json:"episode_count"`
+			} `json:"roles"`
 		} `json:"cast"`
 	}
 	rawURL := fmt.Sprintf("%s/tv/%d/aggregate_credits", tmdbAPIBaseURL, id)
@@ -787,11 +759,18 @@ func (t *TmdbClient) SeriesCast(ctx context.Context, tmdbID string) ([]TmdbCastE
 	})
 	out := []TmdbCastEntry{}
 	for _, member := range cast {
-		if member.Name == nil {
+		if member.Name == "" {
 			continue
 		}
-		out = append(out, TmdbCastEntry{ID: member.ID, Name: *member.Name})
-		if len(out) == 8 {
+		entry := TmdbCastEntry{ID: member.ID, Name: member.Name, Photo: member.ProfilePath}
+		most := int64(-1)
+		for _, role := range member.Roles {
+			if role.Character != "" && role.Episodes > most {
+				entry.Character, most = role.Character, role.Episodes
+			}
+		}
+		out = append(out, entry)
+		if len(out) == tmdbSheetCastLimit {
 			break
 		}
 	}

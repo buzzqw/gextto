@@ -285,7 +285,15 @@ func (c *TvdbClient) SeriesCharacters(ctx context.Context, id int64) ([]any, err
 		name, hasName := tvdbFirstString(character, "personName", "name")
 		person, hasPerson := tvdbInt64(tvdbFirst(character, "peopleId"))
 		if hasName && hasPerson {
-			out = append(out, map[string]any{"name": name, "tvdb_id": person})
+			entry := map[string]any{"name": name, "tvdb_id": person}
+			// "name" is the character when the person has a field of its own.
+			if role, ok := tvdbString(character["name"]); ok && role != name {
+				entry["character"] = role
+			}
+			if photo, ok := tvdbString(character["personImgURL"]); ok && strings.HasPrefix(photo, "https://") {
+				entry["photo"] = photo
+			}
+			out = append(out, entry)
 		}
 	}
 	return out, nil

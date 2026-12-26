@@ -1,6 +1,21 @@
 # Bundled German translations for the web UI. The translation database mirrors
 # this catalog: a corrected value here replaces the stored one at the next start.
 deu:
+  "IMDb": "IMDb"
+  "Regia": "Regie"
+  "Sceneggiatura": "Drehbuch"
+  "Creata da": "Idee von"
+  "Voto": "Bewertung"
+  "scaricato": "heruntergeladen"
+  "in ricerca": "wird gesucht"
+  "Titolo originale": "Originaltitel"
+  "Al cinema": "Im Kino"
+  "Uscita originale": "Erstveröffentlichung"
+  "In digitale": "Digital"
+  "Su disco": "Auf Disc"
+  "Saga": "Filmreihe"
+  "Preferenze del film": "Einstellungen des Films"
+  "Si apre su YouTube in una nuova scheda; nella lingua dei metadati quando esiste, altrimenti in inglese": "Öffnet sich auf YouTube in einem neuen Tab; in der Sprache der Metadaten, falls vorhanden, sonst auf Englisch"
   "Esce senza aggiungere niente: quello che hai scritto o scelto resta finché non ricarichi la pagina (Esc fa lo stesso)": "Verlässt das Formular, ohne etwas hinzuzufügen: das Eingetippte oder Gewählte bleibt, bis du die Seite neu lädst (Esc tut dasselbe)"
   "Chiude il modulo senza aggiungere niente; quello che hai scritto resta finché non ricarichi la pagina (Esc fa lo stesso)": "Schließt das Formular, ohne etwas hinzuzufügen; das Eingetippte bleibt, bis du die Seite neu lädst (Esc tut dasselbe)"
   "Rimette subito la puntata in ricerca: toglie l'attesa fra due tentativi e l'eventuale «ignorato», senza toccare i file già in archivio. La ricerca riparte al ciclo successivo.": "Setzt die Folge sofort wieder in die Suche: entfernt die Wartezeit zwischen zwei Versuchen und eine allfällige «ignoriert»-Markierung, ohne die bereits archivierten Dateien zu berühren. Die Suche beginnt beim nächsten Zyklus erneut."
@@ -514,7 +529,7 @@ deu:
   Cartella trash: Papierkorbordner
   Cartelle osservate: Ordner beobachtet
   Cartelle salvate: Gespeicherte Ordner
-  Cast: Gießen
+  Cast: "Besetzung"
   Categoria: Kategorie
   Categoria assegnata da Gextto ai torrent che gestisce.: Von Gextto den verwalteten Torrents zugewiesene Kategorie.
   ? Categoria e tag vengono applicati ai nuovi torrent; se compilati filtrano anche la sincronizzazione dei torrent già presenti. Lascia entrambi
@@ -3411,7 +3426,7 @@ deu:
   Traduzioni importate; interfaccia aggiornata: Importierte Übersetzungen; aktualisierte Schnittstelle
   Traffico Totale (Sessione): Gesamtverkehr (Sitzung)
   Traftico Totale (Sessione): Gesamtverkehr (Sitzung)
-  Trailer: Anhänger
+  Trailer: "Trailer"
   Trakt: Trakt
   Trakt client_id: Trakt client_id
   Trakt client_secret: Trakt client_secret

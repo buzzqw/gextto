@@ -1,6 +1,21 @@
 # Bundled Polish translations for the web UI. The translation database mirrors
 # this catalog: a corrected value here replaces the stored one at the next start.
 pol:
+  "IMDb": "IMDb"
+  "Regia": "Reżyseria"
+  "Sceneggiatura": "Scenariusz"
+  "Creata da": "Twórcy"
+  "Voto": "Ocena"
+  "scaricato": "pobrany"
+  "in ricerca": "wyszukiwany"
+  "Titolo originale": "Tytuł oryginalny"
+  "Al cinema": "W kinach"
+  "Uscita originale": "Premiera"
+  "In digitale": "Cyfrowo"
+  "Su disco": "Na płycie"
+  "Saga": "Seria filmów"
+  "Preferenze del film": "Preferencje filmu"
+  "Si apre su YouTube in una nuova scheda; nella lingua dei metadati quando esiste, altrimenti in inglese": "Otwiera się na YouTube w nowej karcie; w języku metadanych, jeśli jest dostępny, w przeciwnym razie po angielsku"
   "Esce senza aggiungere niente: quello che hai scritto o scelto resta finché non ricarichi la pagina (Esc fa lo stesso)": "Wychodzi bez dodawania czegokolwiek: wpisane lub wybrane ustawienia zostają do przeładowania strony (Esc robi to samo)"
   "Chiude il modulo senza aggiungere niente; quello che hai scritto resta finché non ricarichi la pagina (Esc fa lo stesso)": "Zamyka formularz bez dodawania czegokolwiek; wpisana treść zostaje do przeładowania strony (Esc robi to samo)"
   "Rimette subito la puntata in ricerca: toglie l'attesa fra due tentativi e l'eventuale «ignorato», senza toccare i file già in archivio. La ricerca riparte al ciclo successivo.": "Natychmiast przywraca odcinek do wyszukiwania: usuwa oczekiwanie między dwiema próbami i ewentualne oznaczenie «ignorowany», nie ruszając plików już zarchiwizowanych. Wyszukiwanie rusza ponownie w następnym cyklu."
@@ -3094,7 +3109,7 @@ pol:
   Statistiche Attive: Aktywne statystyki
   Statistiche Consumo: Statystyki zużycia
   Statistiche del database aggiornate!: Statystyki bazy danych zaktualizowane!
-  Stato: Państwo
+  Stato: "Stan"
   Stato / Progresso: Stan / Postęp
   Stato Attuale: Aktualny stan
   Stato Connessione Trakt: Stan połączenia Trakt

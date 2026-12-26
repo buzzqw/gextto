@@ -878,8 +878,22 @@ func SeriesInfo(w http.ResponseWriter, r *http.Request, s *AppState) {
 		}
 	}
 
+	// TMDB first: it has the photo and the character of every person. TVDB
+	// answers for the series TMDB does not know and when its key is not set.
 	cast := []any{}
-	if tvdbID != nil {
+	if id, ok := asInt64(value["id"]); ok {
+		if people, castErr := tmdb.SeriesCast(ctx, strconv.FormatInt(id, 10)); castErr == nil {
+			for _, person := range people {
+				cast = append(cast, map[string]any{
+					"name":      person.Name,
+					"character": person.Character,
+					"photo":     metadataImageURL(person.Photo, "w185"),
+					"url":       fmt.Sprintf("https://www.themoviedb.org/person/%d", person.ID),
+				})
+			}
+		}
+	}
+	if len(cast) == 0 && tvdbID != nil {
 		if characters, charErr := tvdb.SeriesCharacters(ctx, *tvdbID); charErr == nil {
 			for _, character := range characters {
 				item, _ := character.(map[string]any)
@@ -887,21 +901,22 @@ func SeriesInfo(w http.ResponseWriter, r *http.Request, s *AppState) {
 				person, hasPerson := asInt64(item["tvdb_id"])
 				if hasName && hasPerson {
 					cast = append(cast, map[string]any{
-						"name": personName,
-						"url":  fmt.Sprintf("https://thetvdb.com/dereferrer/people/%d", person),
+						"name":      personName,
+						"character": item["character"],
+						"photo":     item["photo"],
+						"url":       fmt.Sprintf("https://thetvdb.com/dereferrer/people/%d", person),
 					})
 				}
 			}
 		}
 	}
-	if len(cast) == 0 {
-		if id, ok := asInt64(value["id"]); ok {
-			if personCast, castErr := tmdb.SeriesCast(ctx, strconv.FormatInt(id, 10)); castErr == nil {
-				for _, entry := range personCast {
-					cast = append(cast, map[string]any{
-						"name": entry.Name,
-						"url":  fmt.Sprintf("https://www.themoviedb.org/person/%d", entry.ID),
-					})
+
+	creators := []string{}
+	if items, ok := value["created_by"].([]any); ok {
+		for _, item := range items {
+			if entry, ok := item.(map[string]any); ok {
+				if label := v2AnyString(entry["name"]); label != "" {
+					creators = append(creators, label)
 				}
 			}
 		}
@@ -945,6 +960,9 @@ func SeriesInfo(w http.ResponseWriter, r *http.Request, s *AppState) {
 			"tvdb_url":       tvdbURL,
 			"cast":           cast,
 			"genres":         genres,
+			"creators":       creators,
+			"tagline":        v2AnyString(value["tagline"]),
+			"backdrop":       metadataImageURL(v2AnyString(value["backdrop_path"]), "w1280"),
 		},
 	})
 }
@@ -1330,6 +1348,7 @@ func SeriesMetadataRefresh(w http.ResponseWriter, r *http.Request, s *AppState) 
 		jsonError(w, http.StatusNotFound, "series not found")
 		return
 	}
+	forgetTmdbSheet("tv", series.TmdbID)
 	meta := seriesMetadataFor(&cfg)
 	if !meta.Configured() {
 		jsonError(w, http.StatusConflict, "TMDB API key is not configured (nor a TVDB one)")

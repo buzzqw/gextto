@@ -126,41 +126,21 @@ func MovieDetail(w http.ResponseWriter, r *http.Request, s *AppState) {
 	if cfg.TmdbAPIKey != nil {
 		key := *cfg.TmdbAPIKey
 		tmdb := NewTmdbClientWithLanguage(&key, cfg.TmdbLanguage())
-		if tmdbID, err := strconv.ParseInt(strings.TrimSpace(movieCopy.TmdbID), 10, 64); err == nil {
-			details, err := tmdb.MovieDetails(r.Context(), strconv.FormatInt(tmdbID, 10))
-			if err == nil {
-				metadata = map[string]any{
-					"id":             details.ID,
-					"title":          details.Title,
-					"original_title": details.OriginalTitle,
-					"overview":       details.Overview,
-					"poster_path":    details.PosterPath,
-					"release_date":   details.ReleaseDate,
-					"source":         "tmdb",
-				}
-			} else {
-				metadata = storedMetadata
-			}
+		// The stored id decides; a film never identified is looked up by name.
+		sheetID := ""
+		if _, err := strconv.ParseInt(strings.TrimSpace(movieCopy.TmdbID), 10, 64); err == nil {
+			sheetID = movieCopy.TmdbID
+			metadata = storedMetadata
 		} else if hasStoredMetadata {
 			metadata = storedMetadata
-		} else {
-			item, err := tmdb.SearchMovie(r.Context(), movieCopy.Name, parseIntPtr(movieCopy.Year))
-			if err == nil && item != nil {
-				metadata = toMap(item)
-			}
+		} else if item, err := tmdb.SearchMovie(r.Context(), movieCopy.Name, parseIntPtr(movieCopy.Year)); err == nil && item != nil {
+			metadata = toMap(item)
+			sheetID = strconv.FormatInt(item.ID, 10)
 		}
-
-		var creditID *int64
-		if value, err := strconv.ParseInt(strings.TrimSpace(movieCopy.TmdbID), 10, 64); err == nil {
-			creditID = &value
-		} else if metadataMap, ok := metadata.(map[string]any); ok {
-			if value, ok := idFromAny(metadataMap["id"]); ok {
-				creditID = &value
-			}
-		}
-		if creditID != nil {
-			if credits, err := tmdb.MovieCredits(r.Context(), strconv.FormatInt(*creditID, 10)); err == nil {
-				cast = credits
+		if sheetID != "" {
+			if sheet, err := tmdb.MovieSheet(r.Context(), sheetID); err == nil {
+				metadata = sheet.metadata(cfg.TmdbLanguage(), icsCountry(cfg.TmdbLanguage()))
+				cast = sheet.Credits.Cast
 			}
 		}
 	} else if tvdb := tvdbClientFor(cfg); tvdb.Configured() && strings.TrimSpace(movieCopy.TvdbID) != "" {
@@ -909,6 +889,7 @@ func ApplyMovieMetadata(w http.ResponseWriter, r *http.Request, s *AppState) {
 	movie.Overview = gh6JsonString(details["overview"])
 	movie.PosterPath = gh6JsonString(details["poster_path"])
 	if source == "tmdb" {
+		forgetTmdbSheet("movie", externalID)
 		movie.TmdbID = externalID
 		movie.TvdbID = ""
 		// An empty non-nil list means "TMDB checked, none": the page says so

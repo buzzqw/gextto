@@ -518,6 +518,13 @@ accept an optional `audio` preset:
   channels;
 - `compressed-5.1`: AAC or Opus, with at least 5.1 channels.
 
+With TMDB, the `metadata` of a movie also carries `backdrop_path`, `tagline`,
+`vote`, `runtime`, `genres`, `collection`, `directors`, `writers`, `imdb_id`,
+`trailer_url` and `releases` (`country`, `theatrical`, `digital`, `physical`),
+and each `cast` entry its `profile_path`. The `info` of a series carries
+`backdrop`, `tagline`, `creators` and the `cast` with `name`, `character`,
+`photo` and `url`.
+
 The values are minimum requirements: a release below the selected preset is
 rejected. A title that has never set one, including every library row created
 before this feature, defaults to no constraint. The same field is returned by
