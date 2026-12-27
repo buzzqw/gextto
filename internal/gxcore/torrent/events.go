@@ -52,7 +52,9 @@ type Event struct {
 	// Seeders/Leechers are set for a successful EventTrackerAnnounce.
 	Seeders  int
 	Leechers int
-	At       time.Time
+	// CountsMissing is true when the tracker left the two counts out.
+	CountsMissing bool
+	At            time.Time
 }
 
 // subscribeBuffer is the per-subscriber queue. A slow subscriber drops events

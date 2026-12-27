@@ -18,6 +18,7 @@ func TestScrapeURL(t *testing.T) {
 		{"http://tracker.example/announce", "http://tracker.example/scrape"},
 		{"http://tracker.example/announce?passkey=abc", "http://tracker.example/scrape?passkey=abc"},
 		{"http://tracker.example", "http://tracker.example/scrape"},
+		{"http://tracker.example/x/announce.php?passkey=abc", "http://tracker.example/x/scrape.php?passkey=abc"},
 		{"http://tracker.example/foo", "http://tracker.example/foo/scrape"},
 	}
 	for _, c := range cases {

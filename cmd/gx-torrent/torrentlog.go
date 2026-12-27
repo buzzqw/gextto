@@ -153,8 +153,16 @@ func (l *torrentLog) recordTracker(ev torrent.Event, at time.Time) {
 	case failed:
 		l.add(ev.Torrent, at, "Tracker not answering", ev.Tracker+": "+ev.Error, true)
 	case !seen:
-		l.add(ev.Torrent, at, "Tracker answered", fmt.Sprintf("%s: %d seeds, %d peers", ev.Tracker, ev.Seeders, ev.Leechers), false)
+		l.add(ev.Torrent, at, "Tracker answered", trackerAnswer(ev), false)
 	case failedBefore:
-		l.add(ev.Torrent, at, "Tracker answering again", fmt.Sprintf("%s: %d seeds, %d peers", ev.Tracker, ev.Seeders, ev.Leechers), false)
+		l.add(ev.Torrent, at, "Tracker answering again", trackerAnswer(ev), false)
 	}
+}
+
+// trackerAnswer names the tracker and the counts it gave, when it gave them.
+func trackerAnswer(ev torrent.Event) string {
+	if ev.CountsMissing {
+		return ev.Tracker
+	}
+	return fmt.Sprintf("%s: %d seeds, %d peers", ev.Tracker, ev.Seeders, ev.Leechers)
 }

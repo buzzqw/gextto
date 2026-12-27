@@ -171,7 +171,7 @@ func (t *Tier) announceEveryMember(ctx context.Context, req AnnounceRequest) (*A
 // tracker that sees fewer peers must not shrink the one that sees more) and
 // the first warning.
 func mergeAnnounceResponses(responses []*AnnounceResponse) *AnnounceResponse {
-	out := &AnnounceResponse{}
+	out := &AnnounceResponse{CountsMissing: true}
 	seen := make(map[string]bool)
 	for _, resp := range responses {
 		if resp == nil {
@@ -183,6 +183,7 @@ func mergeAnnounceResponses(responses []*AnnounceResponse) *AnnounceResponse {
 		if resp.MinInterval > out.MinInterval {
 			out.MinInterval = resp.MinInterval
 		}
+		out.CountsMissing = out.CountsMissing && resp.CountsMissing
 		if resp.Seeders > out.Seeders {
 			out.Seeders = resp.Seeders
 		}
@@ -237,6 +238,17 @@ func (t *Tier) Scrape(ctx context.Context, req ScrapeRequest) (*ScrapeResponse, 
 		t.advance(index, err)
 	}
 	return resp, err
+}
+
+// ScrapeCurrent scrapes the member that announces now and leaves the rotation
+// alone. Scrape is optional: a tracker that announces well must not lose its
+// turn, or be dropped, because it does not answer one.
+func (t *Tier) ScrapeCurrent(ctx context.Context, req ScrapeRequest) (*ScrapeResponse, error) {
+	index, ok := t.current()
+	if !ok {
+		return nil, ErrTierExhausted
+	}
+	return t.Trackers[index].Scrape(ctx, req)
 }
 
 // current selects the first live member from the rotation point and parks

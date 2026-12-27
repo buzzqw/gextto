@@ -85,7 +85,10 @@ func (t *Tracker) Announce(ctx context.Context, req tracker.AnnounceRequest) (*t
 		}
 		return nil, tracker.NewError(fr, retry)
 	}
+	_, complete := resp["complete"]
+	_, incomplete := resp["incomplete"]
 	out := &tracker.AnnounceResponse{
+		CountsMissing:  !complete || !incomplete,
 		Interval:       seconds(resp["interval"]),
 		MinInterval:    seconds(resp["min interval"]),
 		Leechers:       int32(number(resp["incomplete"])),

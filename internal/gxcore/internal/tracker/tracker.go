@@ -72,10 +72,13 @@ func ClampAnnounceInterval(d time.Duration) time.Duration {
 
 // AnnounceResponse contains fields from a response to announce request.
 type AnnounceResponse struct {
-	Interval       time.Duration
-	MinInterval    time.Duration
-	Leechers       int32
-	Seeders        int32
+	Interval    time.Duration
+	MinInterval time.Duration
+	Leechers    int32
+	Seeders     int32
+	// CountsMissing is true when the reply left out the seeders or the
+	// leechers, which is allowed: a zero above is then not a count.
+	CountsMissing  bool
 	WarningMessage string
 	Peers          []*net.TCPAddr
 }

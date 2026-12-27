@@ -1868,6 +1868,11 @@ RPC server is disabled.
     either.
   - A tracker that responds with `failure reason` and `retry in: N` postpones the
     next announce by N minutes (announce and scrape, HTTP and UDP).
+  - **A tracker that does not send the counts is asked for them.** When the
+    announce reply has no number of seeds or peers, one BEP 48 scrape follows, at
+    the same pace as the announces, and its counts fill the *Trackers* tab and the
+    swarm diagnosis. If the tracker does not support it, nothing changes for the
+    announces and the next attempt is after 6 hours.
   - A tracker address that carries a **fragment** (`http://host/announce#…`) is
     announced normally: the fragment is dropped before the query is appended
     (`HTTPTracker.announceQuery`). Appending it after the `#` put every parameter
@@ -2895,7 +2900,7 @@ daemon.
 
 For diagnosis (`dead_swarm`, `no_connected_seed`, ...):
 
-- swarm seeders and leechers come from the last successful scrape of the trackers
+- swarm seeders and leechers come from the last reply of the trackers (announce or scrape)
   and remain known even with the torrent stopped;
 - "connected seeds" are the peers from which one is actually receiving.
 

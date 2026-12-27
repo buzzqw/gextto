@@ -91,7 +91,7 @@ func TestWSAnnounce(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Announce: %v", err)
 	}
-	if resp.Seeders != 3 || resp.Leechers != 5 || resp.Interval != 120*time.Second {
+	if resp.CountsMissing || resp.Seeders != 3 || resp.Leechers != 5 || resp.Interval != 120*time.Second {
 		t.Fatalf("response = %+v", resp)
 	}
 	if len(resp.Peers) != 2 {

@@ -1,6 +1,10 @@
 package httptracker
 
 import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"testing"
 	"time"
 
@@ -45,5 +49,23 @@ func TestOwnAddressIsDroppedFromADictionary(t *testing.T) {
 	}
 	if kept := filterExternalIP(peers, []byte{203, 0, 113, 5}); len(kept) != 0 {
 		t.Fatalf("our own address stayed in the list: %v", kept)
+	}
+}
+
+func TestAnnounceTellsMissingCountsFromZero(t *testing.T) {
+	for body, missing := range map[string]bool{
+		"d8:completei0e10:incompletei0e8:intervali60e5:peers0:e": false,
+		"d8:completei4e8:intervali60e5:peers0:e":                 true,
+		"d8:intervali60e5:peers0:e":                              true,
+	} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write([]byte(body))
+		}))
+		u, _ := url.Parse(srv.URL + "/announce")
+		resp, err := New(u.String(), u, 5*time.Second, &http.Transport{}, "test", 1<<20).Announce(context.Background(), tracker.AnnounceRequest{})
+		srv.Close()
+		if err != nil || resp.CountsMissing != missing {
+			t.Errorf("%s: %+v, %v; want missing = %v", body, resp, err, missing)
+		}
 	}
 }

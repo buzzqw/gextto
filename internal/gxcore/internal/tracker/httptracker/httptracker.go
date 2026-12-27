@@ -90,11 +90,19 @@ func (t *HTTPTracker) Announce(ctx context.Context, req tracker.AnnounceRequest)
 	return &tracker.AnnounceResponse{
 		Interval:       tracker.AnnounceIntervalFromSeconds(response.Interval),
 		MinInterval:    tracker.AnnounceIntervalFromSeconds(response.MinInterval),
-		Leechers:       response.Incomplete,
-		Seeders:        response.Complete,
+		Leechers:       countOrZero(response.Incomplete),
+		Seeders:        countOrZero(response.Complete),
+		CountsMissing:  response.Complete == nil || response.Incomplete == nil,
 		Peers:          peers,
 		WarningMessage: response.WarningMessage,
 	}, nil
+}
+
+func countOrZero(count *int32) int32 {
+	if count == nil {
+		return 0
+	}
+	return *count
 }
 
 // announceQuery renders the announce URL with the tracker's required
@@ -259,15 +267,19 @@ func (t *HTTPTracker) Scrape(ctx context.Context, req tracker.ScrapeRequest) (*t
 	}, nil
 }
 
-// scrapeURL rewrites an announce URL into its scrape sibling.
+// scrapeURL rewrites an announce URL into its scrape sibling: a last segment
+// that begins with "announce" keeps its ending ("announce.php" becomes
+// "scrape.php").
 func scrapeURL(rawURL string) string {
 	u, err := url.Parse(rawURL)
 	if err != nil {
 		return rawURL
 	}
+	slash := strings.LastIndexByte(u.Path, '/') + 1
+	ending, announces := strings.CutPrefix(u.Path[slash:], "announce")
 	switch {
-	case strings.HasSuffix(u.Path, "/announce"):
-		u.Path = strings.TrimSuffix(u.Path, "/announce") + "/scrape"
+	case announces:
+		u.Path = u.Path[:slash] + "scrape" + ending
 	case u.Path == "" || u.Path == "/":
 		u.Path = "/scrape"
 	default:

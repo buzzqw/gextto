@@ -73,6 +73,13 @@ type PeriodicalAnnouncer struct {
 	closeC   chan struct{}
 	doneC    chan struct{}
 
+	// scrapeC brings back the counts asked for with a scrape when an announce
+	// reply left them out. One scrape runs at a time, and none before
+	// scrapeAfter once the tracker failed one.
+	scrapeC     chan scrapeResult
+	scraping    bool
+	scrapeAfter time.Time
+
 	needMorePeers  bool
 	mNeedMorePeers sync.RWMutex
 	needMorePeersC chan struct{}
@@ -99,6 +106,7 @@ func NewPeriodicalAnnouncer(trk tracker.Tracker, numWant int, minInterval time.D
 		responseC:      make(chan *tracker.AnnounceResponse),
 		errC:           make(chan error),
 		closeC:         make(chan struct{}),
+		scrapeC:        make(chan scrapeResult),
 		doneC:          make(chan struct{}),
 		backoff: &backoff.ExponentialBackOff{
 			InitialInterval:     5 * time.Second,
@@ -187,6 +195,11 @@ func (a *PeriodicalAnnouncer) Run() {
 			a.doAnnounce(ctx, tracker.EventNone, a.numWant)
 		case resp := <-a.responseC:
 			a.handleResponse(timer, resp)
+			if resp.CountsMissing {
+				a.startScrape(ctx)
+			}
+		case res := <-a.scrapeC:
+			a.handleScrape(res)
 		case err := <-a.errC:
 			a.handleError(timer, err)
 		case <-a.needMorePeersC:
@@ -230,8 +243,11 @@ func (a *PeriodicalAnnouncer) resetTimer(timer *time.Timer, interval time.Durati
 func (a *PeriodicalAnnouncer) handleResponse(timer *time.Timer, resp *tracker.AnnounceResponse) {
 	a.recordAnnounceLatency()
 	a.status = Working
-	a.seeders = int(resp.Seeders)
-	a.leechers = int(resp.Leechers)
+	// Without counts the last known ones stay until the scrape answers.
+	if !resp.CountsMissing {
+		a.seeders = int(resp.Seeders)
+		a.leechers = int(resp.Leechers)
+	}
 	if a.onResult != nil {
 		a.onResult(resp, nil)
 	}
@@ -254,6 +270,57 @@ func (a *PeriodicalAnnouncer) handleResponse(timer *time.Timer, resp *tracker.An
 		case <-a.closeC:
 		}
 	}()
+}
+
+// scrapeRetryInterval is how long a tracker that failed a scrape is left alone:
+// many trackers without counts do not support scrape either.
+const scrapeRetryInterval = 6 * time.Hour
+
+// scrapeResult is the outcome of one scrape; an abandoned one, cancelled by
+// the completed event, has neither a response nor an error.
+type scrapeResult struct {
+	resp *tracker.ScrapeResponse
+	err  error
+}
+
+// startScrape asks the tracker for the counts its announce reply left out, at
+// the same per-host pace as the announces.
+func (a *PeriodicalAnnouncer) startScrape(ctx context.Context) {
+	if a.scraping || time.Now().Before(a.scrapeAfter) {
+		return
+	}
+	a.scraping = true
+	go func() {
+		defer safego.Recover("tracker scrape")
+		var res scrapeResult
+		if a.pacer.Wait(ctx, a.host) == nil {
+			scrape := a.Tracker.Scrape
+			if tier, ok := a.Tracker.(*tracker.Tier); ok {
+				scrape = tier.ScrapeCurrent
+			}
+			res.resp, res.err = scrape(ctx, tracker.ScrapeRequest{Torrent: a.getTorrent()})
+		}
+		if ctx.Err() != nil {
+			res = scrapeResult{}
+		}
+		select {
+		case a.scrapeC <- res:
+		case <-a.doneC:
+		}
+	}()
+}
+
+// handleScrape records the counts of a scrape, or puts the next one off.
+func (a *PeriodicalAnnouncer) handleScrape(res scrapeResult) {
+	a.scraping = false
+	switch {
+	case res.err != nil:
+		a.log.Debugln("scrape error:", res.err)
+		a.scrapeAfter = time.Now().Add(scrapeRetryInterval)
+	case res.resp != nil:
+		a.seeders = int(res.resp.Seeders)
+		a.leechers = int(res.resp.Leechers)
+	}
 }
 
 // handleError absorbs one announce failure: humanized error, logging by

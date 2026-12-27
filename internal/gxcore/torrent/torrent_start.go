@@ -254,6 +254,7 @@ func (t *torrent) startNewAnnouncer(tr tracker.Tracker) {
 		} else {
 			ev.Seeders = int(resp.Seeders)
 			ev.Leechers = int(resp.Leechers)
+			ev.CountsMissing = resp.CountsMissing
 		}
 		t.session.emit(ev)
 	})
