@@ -393,7 +393,7 @@ func parseV2InfoHash(xts []string) ([32]byte, bool) {
 	return [32]byte{}, false
 }
 
-// infoHashString decodes a 40-char hex or 32-char base32 info hash.
+// infoHashString decodes a 40-char hex or 32-char base32 info hash, in either case.
 func infoHashString(s string) ([20]byte, error) {
 	var ih [20]byte
 	var b []byte
@@ -402,7 +402,7 @@ func infoHashString(s string) ([20]byte, error) {
 	case 40:
 		b, err = hex.DecodeString(s)
 	case 32:
-		b, err = base32.StdEncoding.DecodeString(s)
+		b, err = base32.StdEncoding.DecodeString(strings.ToUpper(s))
 	default:
 		return ih, errors.New("info hash must be 32 or 40 characters")
 	}

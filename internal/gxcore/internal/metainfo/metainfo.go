@@ -124,7 +124,7 @@ func supportedTrackers(announce, announceList bencode.RawMessage) [][]string {
 	if len(announceList) > 0 {
 		var ll [][]string
 		if err := bencode.DecodeBytes(announceList, &ll); err != nil {
-			return nil
+			ll = nil
 		}
 		var ret [][]string
 		for _, tier := range ll {
@@ -138,7 +138,11 @@ func supportedTrackers(announce, announceList bencode.RawMessage) [][]string {
 				ret = append(ret, ti)
 			}
 		}
-		return ret
+		// A list without a usable tracker (empty, or with an empty tier) does
+		// not hide the "announce" next to it.
+		if len(ret) > 0 {
+			return ret
+		}
 	}
 	var s string
 	if err := bencode.DecodeBytes(announce, &s); err == nil && isTrackerSupported(s) {

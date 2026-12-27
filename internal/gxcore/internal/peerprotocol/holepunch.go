@@ -9,6 +9,11 @@ package peerprotocol
 //	addr (4 or 16 bytes)
 //	port (2 bytes, big-endian)
 //	err_code (4 bytes, big-endian)
+//
+// The BEP puts err_code in every message, zero when there is no error, and so
+// do we. libtorrent (qBittorrent, Deluge) and µTorrent write it only in error
+// messages: the shorter connect and rendezvous are accepted, or every relay
+// answering our rendezvous would be disconnected.
 
 import (
 	"encoding/binary"
@@ -110,7 +115,7 @@ func (m HolepunchMessage) MarshalBinary() ([]byte, error) {
 
 // UnmarshalBinary decodes a ut_holepunch payload.
 func (m *HolepunchMessage) UnmarshalBinary(b []byte) error {
-	if len(b) < 12 {
+	if len(b) < 8 {
 		return fmt.Errorf("holepunch message too short: %d bytes", len(b))
 	}
 	m.Type = HolepunchMessageType(b[0])
@@ -119,13 +124,13 @@ func (m *HolepunchMessage) UnmarshalBinary(b []byte) error {
 	var addr net.IP
 	switch addrType {
 	case 0x00:
-		if len(rest) < 4+2+4 {
+		if len(rest) < 4+2 {
 			return fmt.Errorf("holepunch ipv4 message too short")
 		}
 		addr = net.IP(append([]byte(nil), rest[:4]...))
 		rest = rest[4:]
 	case 0x01:
-		if len(rest) < 16+2+4 {
+		if len(rest) < 16+2 {
 			return fmt.Errorf("holepunch ipv6 message too short")
 		}
 		addr = net.IP(append([]byte(nil), rest[:16]...))
@@ -135,9 +140,14 @@ func (m *HolepunchMessage) UnmarshalBinary(b []byte) error {
 	}
 	m.Addr = addr
 	m.Port = binary.BigEndian.Uint16(rest[:2])
-	m.ErrCode = HolepunchErrCode(binary.BigEndian.Uint32(rest[2:6]))
-	if len(rest) != 6 {
-		return fmt.Errorf("holepunch message has %d trailing bytes", len(rest)-6)
+	m.ErrCode = 0
+	switch rest = rest[2:]; {
+	case len(rest) == 4:
+		m.ErrCode = HolepunchErrCode(binary.BigEndian.Uint32(rest))
+	case len(rest) != 0:
+		return fmt.Errorf("holepunch message has %d bytes after the port", len(rest))
+	case m.Type == HolepunchError:
+		return fmt.Errorf("holepunch error message without a code")
 	}
 	return nil
 }

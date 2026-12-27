@@ -88,7 +88,7 @@ stay narrow and the tables remain readable.
 | 48 | Tracker Scrape (HTTP `/scrape` and UDP) | yes |
 | 34 | DNS Tracker Preferences (SRV records) | no |
 
-> **BEP 31** honours `retry in` (in minutes) and `never`; `never` drops the
+> **BEP 31** honours `retry in` (minutes, as an integer or a string) and `never`; `never` drops the
 > tracker from the tier.
 >
 > **BEP 7** is complete: the announce reads `peers6` and, when there is one

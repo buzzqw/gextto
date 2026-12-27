@@ -1,7 +1,6 @@
 package httptracker
 
 import (
-	"bytes"
 	"context"
 	"encoding/hex"
 	"fmt"
@@ -76,7 +75,7 @@ func (t *HTTPTracker) Announce(ctx context.Context, req tracker.AnnounceRequest)
 		return nil, tracker.ErrDecode
 	}
 	if response.FailureReason != "" {
-		return nil, tracker.NewError(response.FailureReason, response.RetryIn)
+		return nil, tracker.NewError(response.FailureReason, tracker.RetryInText(response.RetryIn))
 	}
 	if response.TrackerID != "" {
 		t.trackerID = response.TrackerID
@@ -238,7 +237,7 @@ func (t *HTTPTracker) Scrape(ctx context.Context, req tracker.ScrapeRequest) (*t
 		return nil, tracker.ErrDecode
 	}
 	if response.FailureReason != "" {
-		return nil, tracker.NewError(response.FailureReason, response.RetryIn)
+		return nil, tracker.NewError(response.FailureReason, tracker.RetryInText(response.RetryIn))
 	}
 	file, ok := response.Files[string(req.Torrent.InfoHash[:])]
 	if !ok {
@@ -285,7 +284,7 @@ func filterExternalIP(peers []*net.TCPAddr, externalIP []byte) []*net.TCPAddr {
 	}
 	kept := peers[:0]
 	for _, p := range peers {
-		if !bytes.Equal(p.IP[:], externalIP) {
+		if !p.IP.Equal(net.IP(externalIP)) {
 			kept = append(kept, p)
 		}
 	}
@@ -328,7 +327,9 @@ func percentEscape(b [20]byte) string {
 	return sb.String()
 }
 
-// parsePeersDictionary decodes the non-compact peer list form.
+// parsePeersDictionary decodes the non-compact peer list form. BEP 3 allows a
+// DNS name as "ip": such a peer is skipped, since an address without an IP
+// would be dialed on this very host.
 func parsePeersDictionary(b bencode.RawMessage) ([]*net.TCPAddr, error) {
 	var peers []struct {
 		IP   string `bencode:"ip"`
@@ -337,9 +338,11 @@ func parsePeersDictionary(b bencode.RawMessage) ([]*net.TCPAddr, error) {
 	if err := bencodecheck.DecodeBytes(b, &peers); err != nil {
 		return nil, tracker.ErrDecode
 	}
-	addrs := make([]*net.TCPAddr, len(peers))
-	for i, p := range peers {
-		addrs[i] = &net.TCPAddr{IP: net.ParseIP(p.IP), Port: int(p.Port)}
+	addrs := make([]*net.TCPAddr, 0, len(peers))
+	for _, p := range peers {
+		if ip := net.ParseIP(p.IP); ip != nil {
+			addrs = append(addrs, &net.TCPAddr{IP: ip, Port: int(p.Port)})
+		}
 	}
 	return addrs, nil
 }

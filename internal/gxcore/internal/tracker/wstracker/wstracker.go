@@ -14,6 +14,7 @@ import (
 	"errors"
 	"net"
 	"net/url"
+	"strconv"
 	"sync"
 	"time"
 
@@ -79,6 +80,9 @@ func (t *Tracker) Announce(ctx context.Context, req tracker.AnnounceRequest) (*t
 	}
 	if fr, _ := resp["failure reason"].(string); fr != "" {
 		retry, _ := resp["retry in"].(string)
+		if minutes, ok := resp["retry in"].(float64); ok {
+			retry = strconv.Itoa(int(minutes))
+		}
 		return nil, tracker.NewError(fr, retry)
 	}
 	out := &tracker.AnnounceResponse{

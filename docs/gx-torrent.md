@@ -2102,6 +2102,9 @@ libtorrent; it is not libtorrent's proprietary DHT-node relay.
   being built, the shape of GHSA-c5j3-3rp9-c4rv in anacrolix/torrent (an
   unguarded lookup that panicked the whole process from the read loop). A test
   pins both halves.
+- **Connect and rendezvous without `err_code` are accepted.** libtorrent
+  (qBittorrent, Deluge) and µTorrent write the code only in error messages; gx-core
+  sends it always, zero when there is no error, as the BEP says.
 - Known limit: as for `ut_metadata`/`ut_pex`, the incoming message is
   recognised via the local ID of the extension; a peer that assigns to
   `ut_holepunch` an ID other than 3 is not understood (pre-existing limit

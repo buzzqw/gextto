@@ -10,6 +10,8 @@ import (
 	"net"
 	"time"
 
+	"github.com/zeebo/bencode"
+
 	"github.com/buzzqw/gextto/internal/gxcore/internal/backoff"
 	"github.com/buzzqw/gextto/internal/gxcore/internal/bencodecheck"
 	"github.com/buzzqw/gextto/internal/gxcore/internal/blocklist"
@@ -268,13 +270,13 @@ func (t *Transport) handleReply(st *runState, dg udpDatagram) {
 	var err error
 	if header.Action == actionError {
 		var terr struct {
-			FailureReason string `bencode:"failure reason"`
-			RetryIn       string `bencode:"retry in"`
+			FailureReason string             `bencode:"failure reason"`
+			RetryIn       bencode.RawMessage `bencode:"retry in"`
 		}
 		if derr := bencodecheck.DecodeBytes(buf[binary.Size(header):], &terr); derr != nil {
 			err = tracker.ErrDecode
 		} else {
-			err = tracker.NewError(terr.FailureReason, terr.RetryIn)
+			err = tracker.NewError(terr.FailureReason, tracker.RetryInText(terr.RetryIn))
 		}
 	}
 	trx.request.SetResponse(buf, err)

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"testing"
 	"time"
 
@@ -205,7 +206,7 @@ func TestHTTPAnnounceFailureRetryIn(t *testing.T) {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			body, _ := bencode.EncodeBytes(announceResponse{
 				FailureReason: "unregistered torrent",
-				RetryIn:       c.retryIn,
+				RetryIn:       bencodedText(c.retryIn),
 			})
 			_, _ = w.Write(body)
 		}))
@@ -230,4 +231,12 @@ func TestHTTPAnnounceFailureRetryIn(t *testing.T) {
 		}
 		srv.Close()
 	}
+}
+
+// bencodedText is s as a tracker sends it, nil when the key is missing.
+func bencodedText(s string) bencode.RawMessage {
+	if s == "" {
+		return nil
+	}
+	return bencode.RawMessage(strconv.Itoa(len(s)) + ":" + s)
 }

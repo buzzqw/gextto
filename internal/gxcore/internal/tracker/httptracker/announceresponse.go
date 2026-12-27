@@ -10,7 +10,7 @@ import (
 // compact binary or dictionary-list form, hence RawMessage.
 type announceResponse struct {
 	FailureReason  string             `bencode:"failure reason"`
-	RetryIn        string             `bencode:"retry in"`
+	RetryIn        bencode.RawMessage `bencode:"retry in,omitempty"`
 	WarningMessage string             `bencode:"warning message"`
 	Interval       int64              `bencode:"interval"`
 	MinInterval    int64              `bencode:"min interval"`

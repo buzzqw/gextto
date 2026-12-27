@@ -133,6 +133,7 @@ func FuzzHolepunchUnmarshal(f *testing.F) {
 	f.Add(seed)
 	f.Add([]byte{})
 	f.Add([]byte{0, 0, 1, 2, 3, 4, 0, 1, 0, 0, 0, 0})
+	f.Add([]byte{1, 0, 1, 2, 3, 4, 0, 1})
 	f.Fuzz(func(t *testing.T, data []byte) {
 		var m HolepunchMessage
 		if err := m.UnmarshalBinary(data); err != nil {
@@ -150,4 +151,22 @@ func FuzzHolepunchUnmarshal(f *testing.F) {
 			t.Fatalf("round trip mismatch: %+v vs %+v", m, again)
 		}
 	})
+}
+
+// libtorrent and µTorrent leave err_code out of connect and rendezvous.
+func TestHolepunchWithoutErrCode(t *testing.T) {
+	v6 := append([]byte{byte(HolepunchRendezvous), 0x01}, net.ParseIP("2001:db8::1")...)
+	for name, data := range map[string][]byte{
+		"ipv4 connect":    {byte(HolepunchConnect), 0x00, 203, 0, 113, 5, 0x1a, 0xe1},
+		"ipv6 rendezvous": append(v6, 0x1a, 0xe1),
+	} {
+		got := HolepunchMessage{ErrCode: HolepunchNoSelf}
+		if err := got.UnmarshalBinary(data); err != nil || got.Port != 6881 || got.ErrCode != 0 {
+			t.Errorf("%s = %+v, %v", name, got, err)
+		}
+	}
+	var got HolepunchMessage
+	if err := got.UnmarshalBinary([]byte{byte(HolepunchError), 0x00, 203, 0, 113, 5, 0x1a, 0xe1}); err == nil {
+		t.Error("an error message without its code must be refused")
+	}
 }

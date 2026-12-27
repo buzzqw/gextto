@@ -130,6 +130,18 @@ func (e *Error) SetRetryIn(s string) {
 	}
 }
 
+// RetryInText returns the bencoded "retry in" value as text. BEP 31 allows an
+// integer or the string "never"; some trackers send the minutes as a string. A
+// string field would refuse the integer, and the failure reason with it.
+func RetryInText(raw []byte) string {
+	s := string(raw)
+	if strings.HasPrefix(s, "i") {
+		return strings.TrimSuffix(s[1:], "e")
+	}
+	_, text, _ := strings.Cut(s, ":")
+	return text
+}
+
 // NewError builds the tracker.Error for a failure, parsing the BEP 31
 // "retry in" value. It is the single place the field is decoded, shared by the
 // HTTP and UDP trackers for both announce and scrape.
