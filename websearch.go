@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -485,6 +486,14 @@ func fetchHtmlRaw(ctx context.Context, rawURL string, flaresolverr *string) (str
 	return fetchPage(ctx, rawURL, flaresolverr, true)
 }
 
+// webBrowserAgent is sent to the sites that answer 403 to any other client.
+const webBrowserAgent = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+
+func webNeedsBrowserAgent(rawURL string) bool {
+	parsed, err := url.Parse(rawURL)
+	return err == nil && strings.EqualFold(parsed.Hostname(), "www.limetorrents.fun")
+}
+
 func webResponseTooLarge(err error) bool {
 	return err != nil && strings.Contains(err.Error(), "byte limit")
 }
@@ -516,6 +525,9 @@ func fetchPage(ctx context.Context, rawURL string, flaresolverr *string, rawBody
 
 	requestCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	headers := map[string]string{}
+	if webNeedsBrowserAgent(rawURL) {
+		headers["User-Agent"] = webBrowserAgent
+	}
 	if session, ok := sessionFor(rawURL); ok {
 		if session.userAgent != "" {
 			headers["User-Agent"] = session.userAgent
@@ -664,16 +676,15 @@ func sanitizedMagnetFromDetail(ctx context.Context, rawURL string, flaresolverr 
 }
 
 // limetorrentsMirrors are the hosts of LimeTorrents, tried in order until one
-// gives results. The site moves between them and they do not all speak the same
-// URL: limetorrent.store and limetorrent.net answer /search.php (the path form
-// /search/all/<query>/seeds/1/ loops between http and https on .net, which made
-// every cycle report the engine unreachable), while www.limetorrents.fun serves
-// the older path form and 404s on /search.php. Only .store and .fun carry the
-// magnet in the detail page: .net hands it to .store, so it goes last.
+// answers. The site moves between them and they do not all speak the same URL:
+// limetorrent.store answers /search.php, while www.limetorrents.fun, the host
+// indexarr uses, serves the older path form, 404s on /search.php and wants a
+// browser user agent (webNeedsBrowserAgent). The .fun
+// host takes 11-19 s when it is busy, more than a page is waited for, so it is
+// the reserve. limetorrent.net is gone from the DNS.
 var limetorrentsMirrors = []limetorrentsMirror{
 	{host: "https://limetorrent.store"},
 	{host: "https://www.limetorrents.fun", pathForm: true},
-	{host: "https://limetorrent.net"},
 }
 
 // limetorrentsMirror is one host of the site and the search URL it speaks.
@@ -715,7 +726,13 @@ func limetorrentsDetails(body string, base *url.URL) ([]searchDetailLink, error)
 			continue
 		}
 		detail, err := base.Parse(href)
-		if err != nil || seen[detail.String()] {
+		if err != nil {
+			continue
+		}
+		// The rows may name another host of the site (limetorrent.si, whose
+		// certificate chain is incomplete): the searched host has the same page.
+		detail.Scheme, detail.Host = base.Scheme, base.Host
+		if seen[detail.String()] {
 			continue
 		}
 		seen[detail.String()] = true
@@ -727,9 +744,13 @@ func limetorrentsDetails(body string, base *url.URL) ([]searchDetailLink, error)
 	return details, nil
 }
 
-// searchLimetorrents tries each mirror until one gives results: a host that
-// answers but serves nothing (a search page without magnets, a block page) is
-// as useless as one that fails, so both move on to the next.
+// errLimetorrentsUnusable is a mirror that answered without its results table
+// (a block page) or whose detail pages carry no magnet.
+var errLimetorrentsUnusable = errors.New("the page carries no usable results")
+
+// searchLimetorrents tries each mirror until one answers. A results table
+// without rows is an answer: the site does not have the title, and asking the
+// next host would only turn its failure into a failure of the whole engine.
 func searchLimetorrents(ctx context.Context, query string, flaresolverr *string) ([]webResult, error) {
 	var firstErr error
 	for _, mirror := range limetorrentsMirrors {
@@ -740,12 +761,10 @@ func searchLimetorrents(ctx context.Context, query string, flaresolverr *string)
 			}
 			continue
 		}
-		if len(results) > 0 {
-			return results, nil
-		}
+		return results, nil
 	}
-	// With nothing from any mirror, a failure is still a failure: the engine is
-	// reported unreachable instead of quietly finding nothing.
+	// No mirror answered: the engine is reported unreachable instead of quietly
+	// finding nothing.
 	return nil, firstErr
 }
 
@@ -765,6 +784,12 @@ func searchLimetorrentsOn(ctx context.Context, mirror string, pathForm bool, que
 	if err != nil {
 		return nil, err
 	}
+	if len(details) == 0 {
+		if !strings.Contains(body, `class="table2"`) {
+			return nil, errLimetorrentsUnusable
+		}
+		return nil, nil
+	}
 	magnets, err := detailMagnets(ctx, details, func(ctx context.Context, rawURL string) (string, error) {
 		return magnetFromDetail(ctx, rawURL, flaresolverr)
 	})
@@ -776,6 +801,9 @@ func searchLimetorrentsOn(ctx context.Context, mirror string, pathForm bool, que
 		if magnets[index] != "" {
 			output = append(output, webResult{title: detail.title, magnet: magnets[index], source: "LimeTorrents"})
 		}
+	}
+	if len(output) == 0 {
+		return nil, errLimetorrentsUnusable
 	}
 	return output, nil
 }

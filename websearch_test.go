@@ -309,7 +309,7 @@ func limetorrentsTestServer(t *testing.T, withMagnet bool) *httptest.Server {
 // TestLimetorrentsFallsBackToTheNextMirror checks the two ways a mirror is
 // useless, both of which must move on to the next one instead of ending the
 // search: a host that errors, and a host whose search page has no magnet in
-// its detail pages (what limetorrent.net does today).
+// its detail pages.
 func TestLimetorrentsFallsBackToTheNextMirror(t *testing.T) {
 	broken := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)
@@ -366,8 +366,49 @@ func TestLimetorrentsReportsFailureWhenEveryMirrorFails(t *testing.T) {
 	}
 }
 
+// The rows of a mirror may link the detail pages on another host of the site,
+// one that does not answer Gextto: the host that was searched has them too.
+func TestLimetorrentsDetailsStayOnTheSearchedHost(t *testing.T) {
+	base, err := url.Parse("https://limetorrent.store/search.php?q=example")
+	if err != nil {
+		t.Fatal(err)
+	}
+	details, err := limetorrentsDetails(`<table class="table2"><tr><td><a href="https://other.example/example-1.html">Example</a></td></tr></table>`, base)
+	if err != nil || len(details) != 1 || details[0].url != "https://limetorrent.store/example-1.html" {
+		t.Fatalf("details = %+v, %v", details, err)
+	}
+	if !webNeedsBrowserAgent("https://www.limetorrents.fun/search/all/example/seeds/1/") || webNeedsBrowserAgent("https://limetorrent.store/search.php") {
+		t.Fatal("only www.limetorrents.fun needs the browser user agent")
+	}
+}
+
+// TestLimetorrentsNoResultsIsAnAnswer: a results table without rows means the
+// site does not have the title. A dead reserve host after it used to make every
+// such search count as a failure of the engine.
+func TestLimetorrentsNoResultsIsAnAnswer(t *testing.T) {
+	page := `<html><body><table class="table2" cellpadding="6"><thead><tr><th>Torrent Name</th></tr></thead></table></body></html>`
+	first := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, page) }))
+	t.Cleanup(first.Close)
+	broken := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	t.Cleanup(broken.Close)
+	previous := limetorrentsMirrors
+	limetorrentsMirrors = []limetorrentsMirror{{host: first.URL}, {host: broken.URL}}
+	t.Cleanup(func() { limetorrentsMirrors = previous })
+
+	if results, err := searchLimetorrents(context.Background(), "example", nil); err != nil || len(results) != 0 {
+		t.Fatalf("search = %+v, %v; want no results and no error", results, err)
+	}
+	// A page without the table is a block page, not an answer.
+	page = `<html><body>Checking your browser</body></html>`
+	if _, err := searchLimetorrents(context.Background(), "example", nil); err == nil {
+		t.Fatal("a block page must be reported as a failure")
+	}
+}
+
 // TestLimetorrentsMirrorForms pins each configured host and the search URL it
-// speaks: the store and net hosts answer /search.php, www.limetorrents.fun only
+// speaks: the store host answers /search.php, www.limetorrents.fun only
 // the older path form (it 404s on /search.php). A mirror whose form is wrong
 // costs a failed request in every cycle.
 func TestLimetorrentsMirrorForms(t *testing.T) {
@@ -375,7 +416,7 @@ func TestLimetorrentsMirrorForms(t *testing.T) {
 	for _, mirror := range limetorrentsMirrors {
 		hosts[mirror.host] = mirror
 	}
-	for _, host := range []string{"https://limetorrent.store", "https://www.limetorrents.fun", "https://limetorrent.net"} {
+	for _, host := range []string{"https://limetorrent.store", "https://www.limetorrents.fun"} {
 		if _, ok := hosts[host]; !ok {
 			t.Fatalf("mirror %q is missing from the list", host)
 		}

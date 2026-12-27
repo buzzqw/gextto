@@ -461,8 +461,10 @@ func TestArchiveDeduplicatesEphemeralTorrentURLsByGUID(t *testing.T) {
 	if err := archive.db.QueryRow("SELECT magnet FROM archive").Scan(&stored); err != nil || stored != url2 {
 		t.Fatalf("stored URL = %q, %v; want the newest %q", stored, err, url2)
 	}
-	// A different listing of the same title stays a second row.
-	if err := archive.SaveBatch([]models.Release{release(url1, "https://tracker.example/details/43")}, &Config{}); err != nil {
+	// A different listing is a different row: seen with the duplicate titles
+	// kept, since the same title is otherwise archived once.
+	keepTitles := &Config{Settings: map[string]string{maintenanceArchiveSetting: "false"}}
+	if err := archive.SaveBatch([]models.Release{release(url1, "https://tracker.example/details/43")}, keepTitles); err != nil {
 		t.Fatalf("SaveBatch other guid: %v", err)
 	}
 	if count, err := archive.Count(); err != nil || count != 2 {
@@ -1116,5 +1118,56 @@ func TestArchiveBrowsePageOrderedSortsTheWholeResult(t *testing.T) {
 		if newest.Items[0].QualityScore != 50 {
 			t.Fatalf("query %q: an unknown sort must keep the newest first, got score %d", query, newest.Items[0].QualityScore)
 		}
+	}
+}
+
+// The copies the night merge removes must not come back at the next cycle.
+func TestSaveBatchSkipsALinkWhoseTitleIsArchived(t *testing.T) {
+	link := func(title, id string) models.Release {
+		address := "http://indexer/dl/" + id + ".torrent"
+		return models.Release{Title: title, TorrentURL: &address, Source: "indexer:" + id, GUID: id}
+	}
+	magnet := func(title, hash string) models.Release {
+		return models.Release{Title: title, Magnet: "magnet:?xt=urn:btih:" + strings.Repeat(hash, 40)}
+	}
+	count := func(archive *Archive, title string) int {
+		t.Helper()
+		var rows int
+		if err := archive.db.QueryRow("SELECT COUNT(*) FROM archive WHERE lower(title)=lower(?1)", title).Scan(&rows); err != nil {
+			t.Fatal(err)
+		}
+		return rows
+	}
+	save := func(archive *Archive, cfg *Config, releases ...models.Release) {
+		t.Helper()
+		if err := archive.SaveBatch(releases, cfg); err != nil {
+			t.Fatal(err)
+		}
+	}
+	archive := openTestArchive(t)
+	cfg := &Config{}
+	save(archive, cfg, magnet("Series A S01E01", "a"), link("series a s01e01", "1"), link("Film B 2020", "2"), link("Film B 2020", "3"))
+	if a, b := count(archive, "Series A S01E01"), count(archive, "Film B 2020"); a != 1 || b != 1 {
+		t.Fatalf("rows = %d and %d, want one per title", a, b)
+	}
+	// A magnet always enters: it is a better copy, or another torrent.
+	save(archive, cfg, magnet("Film B 2020", "b"), magnet("Series A S01E01", "c"))
+	if a, b := count(archive, "Series A S01E01"), count(archive, "Film B 2020"); a != 2 || b != 2 {
+		t.Fatalf("rows = %d and %d, want the magnets archived", a, b)
+	}
+	// A link no source has shown for more than a day may be dead: a new one enters.
+	save(archive, cfg, link("Film C 2021", "4"))
+	if _, err := archive.db.Exec("UPDATE archive SET added_at=datetime('now','-2 days') WHERE title='Film C 2021'"); err != nil {
+		t.Fatal(err)
+	}
+	save(archive, cfg, link("Film C 2021", "5"))
+	if rows := count(archive, "Film C 2021"); rows != 2 {
+		t.Fatalf("rows = %d, want the new link next to the old one", rows)
+	}
+	// With the night merge off the duplicates are wanted.
+	keep := openTestArchive(t)
+	save(keep, &Config{Settings: map[string]string{maintenanceArchiveSetting: "false"}}, link("Film B 2020", "2"), link("Film B 2020", "3"))
+	if rows := count(keep, "Film B 2020"); rows != 2 {
+		t.Fatalf("rows = %d, want both copies with the merge off", rows)
 	}
 }

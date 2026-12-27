@@ -26,6 +26,8 @@ correzioni al motore valgono invece per entrambi.
 
 ## 27 dicembre 2026
 - **La trama compare anche quando su TMDB manca nella tua lingua.** Per i titoli recenti TMDB spesso non ha ancora la traduzione e la scheda del film o della serie restava senza trama. Ora in quel caso si legge quella in inglese, finché non arriva la traduzione; una trama già salvata con il film ha la precedenza. **Cosa devi fare:** niente.
+- **La ricerca web su LimeTorrents torna a dare risultati.** I collegamenti ai magnet portavano a un indirizzo che non funziona e la riserva rifiutava Gextto: la fonte non trovava più nulla. Inoltre una ricerca senza risultati veniva segnalata nel log come fonte non raggiungibile: ora l'avviso compare solo quando il sito non risponde davvero. **Cosa devi fare:** niente.
+- **L'archivio delle release non si riempie più di doppioni ogni giorno.** Migliaia di copie con lo stesso titolo venivano tolte di notte e rientravano alla ricerca successiva. Ora un link `.torrent` non entra se il suo titolo è già in archivio con un magnet o con un link visto nelle ultime 24 ore; i magnet entrano sempre. Vale finché è attiva l'opzione che unisce i titoli duplicati ogni notte. **Cosa devi fare:** niente; il primo avvio aggiunge un indice all'archivio, circa un decimo di spazio in più.
 
 ## 26 dicembre 2026
 - **La dashboard mostra le locandine degli ultimi arrivi.** Il nuovo riquadro **Aggiunti di recente** raccoglie gli ultimi dieci titoli scaricati ed entrati in libreria, con le puntate arrivate e da quanti giorni; un clic apre la scheda. Più puntate della stessa serie occupano una sola locandina. **Cosa devi fare:** niente.

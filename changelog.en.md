@@ -25,6 +25,8 @@ the other hand, apply to both.
 
 ## 27 December 2026
 - **The plot is shown even when TMDB does not have it in your language.** For recent titles TMDB often has no translation yet, and the page of the film or series was left without a plot. In that case you now read the English one, until the translation arrives; a plot already saved with the film comes first. **What you have to do:** nothing.
+- **The web search on LimeTorrents gives results again.** The links to the magnets led to an address that does not work and the reserve refused Gextto: the source no longer found anything. Besides, a search without results was reported in the log as a source that could not be reached: now the warning appears only when the site really does not answer. **What you have to do:** nothing.
+- **The release archive no longer fills with duplicates every day.** Thousands of copies with the same title were removed at night and came back at the next search. Now a `.torrent` link does not enter when its title is already archived with a magnet or with a link seen in the last 24 hours; magnets always enter. This holds while the option that merges duplicate titles every night is on. **What you have to do:** nothing; the first start adds an index to the archive, about a tenth more space.
 
 ## 26 December 2026
 - **The dashboard shows the posters of the latest arrivals.** The new **Recently added** box collects the last ten titles that were downloaded and reached the library, with the episodes that arrived and how many days ago; a click opens the page. Several episodes of one series share one poster. **What you have to do:** nothing.

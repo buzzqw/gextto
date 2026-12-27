@@ -83,8 +83,8 @@ type ArchivePage struct {
 // archiveSchema creates the archive. A release is unique by its exact magnet
 // (or `.torrent` URL), enforced through magnet_key, a 16-byte digest of it: a
 // UNIQUE index on the magnet text itself (≈400 bytes with the tracker list)
-// was 207 MB of a 572 MB archive. Titles are searched through archive_fts, so
-// there is no plain index on them.
+// was 207 MB of a 572 MB archive. Titles are searched through archive_fts; the
+// index on lower(title) only recognises a title already archived.
 // feed_url is the feed line a listing came from (see models.Release.FeedURL):
 // it is what lets the archive stop trying the `.torrent` links of a feed
 // removed from Sources. Empty for the rows archived before it existed and for
@@ -317,8 +317,14 @@ func OpenArchive(path string) (*Archive, error) {
 		return nil, err
 	}
 	// The plain title index is never used (titles are matched through FTS or
-	// lower(title) LIKE): it only cost space and write time.
+	// lower(title) LIKE): it only cost space and write time. The one on
+	// lower(title) answers archiveInsertLinkSQL, which would otherwise read the
+	// whole archive for every new link.
 	_, _ = db.Exec("DROP INDEX IF EXISTS idx_archive_title")
+	if _, err := db.Exec("CREATE INDEX IF NOT EXISTS idx_archive_title_lower ON archive(lower(title))"); err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("archive title index: %w", err)
+	}
 	var archiveCount int64
 	if err := db.QueryRow("SELECT COUNT(*) FROM archive").Scan(&archiveCount); err != nil {
 		_ = db.Close()
@@ -399,6 +405,15 @@ func openArchiveReader(path string) *sql.DB {
 // from an indexer clears it.
 const (
 	archiveInsertSQL = "INSERT OR IGNORE INTO archive(title,magnet,magnet_key,magnet_hash,source,feed_url,quality_score,added_at) VALUES (?1,?2,?6,?3,?4,?7,?5,datetime('now'))"
+	// archiveInsertLinkSQL is archiveInsertSQL for a listing with only a
+	// `.torrent` link: it enters only when its title is not already there with a
+	// magnet or with a link seen in the last day. Without it every cycle wrote
+	// again the thousands of copies the night merge had just removed. An older
+	// link may be gone from its indexer, so there the new one is let in and the
+	// night keeps it.
+	archiveInsertLinkSQL = `INSERT OR IGNORE INTO archive(title,magnet,magnet_key,magnet_hash,source,feed_url,quality_score,added_at)
+		SELECT ?1,?2,?6,?3,?4,?7,?5,datetime('now') WHERE trim(?1)='' OR NOT EXISTS (
+			SELECT 1 FROM archive WHERE lower(title)=lower(?1) AND (magnet LIKE 'magnet:%' OR added_at>=datetime('now','-1 day')))`
 	// A link-only listing of a torrent already archived must not replace its
 	// durable magnet with an ephemeral URL: keep the magnet, refresh the rest.
 	archiveRefreshSQL    = "UPDATE archive SET title=?1, magnet=CASE WHEN ?2 LIKE 'magnet:%' THEN ?2 ELSE magnet END, source=?4, feed_url=?7, quality_score=?5, added_at=datetime('now') WHERE magnet_hash<>'' AND magnet_hash=?3 AND magnet_key<>?6"
@@ -621,6 +636,17 @@ func (a *Archive) saveChunk(releases []models.Release, cfg *Config) error {
 		return err
 	}
 	defer insert.Close()
+	// Who keeps the duplicate titles at night keeps them here too.
+	insertLinkSQL := archiveInsertSQL
+	if maintenanceArchiveDedupEnabled(cfg) {
+		insertLinkSQL = archiveInsertLinkSQL
+	}
+	insertLink, err := tx.Prepare(insertLinkSQL)
+	if err != nil {
+		_ = tx.Rollback()
+		return err
+	}
+	defer insertLink.Close()
 	refresh, err := tx.Prepare(archiveRefreshSQL)
 	if err != nil {
 		_ = tx.Rollback()
@@ -700,7 +726,11 @@ func (a *Archive) saveChunk(releases []models.Release, cfg *Config) error {
 				}
 			}
 		}
-		result, err := insert.Exec(args...)
+		statement := insert
+		if !p.hasMagnet {
+			statement = insertLink
+		}
+		result, err := statement.Exec(args...)
 		if err != nil {
 			_ = tx.Rollback()
 			return err
@@ -715,7 +745,8 @@ func (a *Archive) saveChunk(releases []models.Release, cfg *Config) error {
 			continue
 		}
 		// The insert was ignored: the row appeared after the preload (another
-		// writer) or its key changed. The refresh path handles both.
+		// writer), its key changed, or its title is already archived. The
+		// refresh path handles the first two and touches nothing in the third.
 		if hash != nil {
 			refreshed, err := refresh.Exec(args...)
 			if err != nil {

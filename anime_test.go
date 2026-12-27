@@ -107,7 +107,8 @@ func TestSearchArchiveForEpisodeSkipsLinksOfDisabledIndexers(t *testing.T) {
 		{Title: "Show S01E02 1080p", Source: "OldFeed", FeedURL: removedFeed, TorrentURL: &removedFeedLink,
 			Kind: "series", DiscoveredAt: time.Now().UTC(), Seeders: -1, Peers: -1},
 	}
-	if err := archive.SaveBatch(releases, &Config{}); err != nil {
+	// The copies share their title on purpose: keep the duplicates.
+	if err := archive.SaveBatch(releases, &Config{Settings: map[string]string{maintenanceArchiveSetting: "false"}}); err != nil {
 		t.Fatalf("SaveBatch: %v", err)
 	}
 	cfg := &Config{
