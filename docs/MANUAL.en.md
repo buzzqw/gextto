@@ -762,7 +762,8 @@ YouTube. The box on the right sums up the status (**searching**, **paused** or
 **downloaded**, with date and size of the last download), the requested quality and
 language, the collection and the release dates **in cinemas**, **digital** and **on
 disc** in the country of the metadata language: only the dates TMDB knows are
-shown. This information is remembered for six hours; **Aggiorna TMDB** reads it
+shown. When TMDB does not have the plot in the metadata language yet, you read the
+English one; the same goes for series. This information is remembered for six hours; **Aggiorna TMDB** reads it
 again at once. The settings of the film are in the **Film preferences** box.
 
 The page also shows the **best results** found in the sources and the

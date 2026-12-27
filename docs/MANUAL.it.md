@@ -772,7 +772,8 @@ Il riquadro a destra riassume lo stato (**in ricerca**, **in pausa** o
 **scaricato**, con data e dimensione dell'ultimo download), la qualità e la lingua
 richieste, la saga e le date di uscita **al cinema**, **in digitale** e **su
 disco** nel paese della lingua dei metadati: compaiono solo le date che TMDB
-conosce. Questi dati restano in memoria per sei ore; **Aggiorna TMDB** li rilegge
+conosce. Se TMDB non ha ancora la trama nella lingua dei metadati, si legge quella
+in inglese; vale anche per le serie. Questi dati restano in memoria per sei ore; **Aggiorna TMDB** li rilegge
 subito. Le impostazioni del film sono nel riquadro **Preferenze del film**.
 
 La scheda mostra anche i **migliori risultati** trovati nelle sorgenti

@@ -523,7 +523,8 @@ With TMDB, the `metadata` of a movie also carries `backdrop_path`, `tagline`,
 `trailer_url` and `releases` (`country`, `theatrical`, `digital`, `physical`),
 and each `cast` entry its `profile_path`. The `info` of a series carries
 `backdrop`, `tagline`, `creators` and the `cast` with `name`, `character`,
-`photo` and `url`.
+`photo` and `url`. In both, `overview_language` is `en` when TMDB has no plot in
+the metadata language and `overview` is the English one, empty otherwise.
 
 The values are minimum requirements: a release below the selected preset is
 rejected. A title that has never set one, including every library row created

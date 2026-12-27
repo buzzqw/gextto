@@ -716,9 +716,18 @@ func (t *TmdbClient) SeriesInfo(ctx context.Context, name string, tmdbID *string
 	var value map[string]any
 	rawURL := fmt.Sprintf("%s/tv/%s", tmdbAPIBaseURL, id)
 	// external_ids carries the TheTVDB and IMDb ids TVmaze is asked by.
-	if err := t.getJSON(ctx, rawURL, [][2]string{{"language", t.language}, {"append_to_response", "external_ids"}}, &value); err != nil {
+	if err := t.getJSON(ctx, rawURL, [][2]string{{"language", t.language}, {"append_to_response", "external_ids,translations"}}, &value); err != nil {
 		return nil, err
 	}
+	if strings.TrimSpace(v2AnyString(value["overview"])) == "" {
+		var translations tmdbTranslations
+		if raw, err := json.Marshal(value["translations"]); err == nil && json.Unmarshal(raw, &translations) == nil {
+			if text := translations.englishOverview(); text != "" {
+				value["overview"], value["overview_language"] = text, "en"
+			}
+		}
+	}
+	delete(value, "translations")
 	return value, nil
 }
 

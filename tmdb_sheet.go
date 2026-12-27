@@ -153,6 +153,31 @@ type TmdbMovieSheet struct {
 	ExternalIDs struct {
 		ImdbID string `json:"imdb_id"`
 	} `json:"external_ids"`
+	Translations tmdbTranslations `json:"translations"`
+	// OverviewLanguage is "en" when TMDB has no plot in the requested language
+	// and Overview is the English one.
+	OverviewLanguage string `json:"-"`
+}
+
+// tmdbTranslations are the texts of a title in every language TMDB has.
+type tmdbTranslations struct {
+	Translations []struct {
+		Language string `json:"iso_639_1"`
+		Data     struct {
+			Overview string `json:"overview"`
+		} `json:"data"`
+	} `json:"translations"`
+}
+
+// englishOverview returns the English plot, or "". TMDB leaves the plot empty
+// when nobody translated it, as happens with recent titles.
+func (t tmdbTranslations) englishOverview() string {
+	for _, item := range t.Translations {
+		if text := strings.TrimSpace(item.Data.Overview); text != "" && strings.EqualFold(item.Language, "en") {
+			return text
+		}
+	}
+	return ""
 }
 
 type tmdbVideo struct {
@@ -173,13 +198,20 @@ func (t *TmdbClient) MovieSheet(ctx context.Context, tmdbID string) (*TmdbMovieS
 		sheet := &TmdbMovieSheet{}
 		err := t.getJSON(ctx, fmt.Sprintf("%s/movie/%d", tmdbAPIBaseURL, id), [][2]string{
 			{"language", t.language},
-			{"append_to_response", "credits,release_dates,videos,external_ids"},
+			{"append_to_response", "credits,release_dates,videos,external_ids,translations"},
 			{"include_video_language", tmdbShortLanguage(t.language) + ",en"},
 		}, sheet)
 		if err != nil {
 			return nil, err
 		}
 		sheet.Credits.Cast = topCast(sheet.Credits.Cast)
+		if sheet.Overview == nil || strings.TrimSpace(*sheet.Overview) == "" {
+			if text := sheet.Translations.englishOverview(); text != "" {
+				sheet.Overview, sheet.OverviewLanguage = &text, "en"
+			}
+		}
+		// Only the plot is needed: the other languages do not stay in memory.
+		sheet.Translations = tmdbTranslations{}
 		return sheet, nil
 	})
 }
@@ -252,19 +284,21 @@ func (sheet *TmdbMovieSheet) metadata(language, country string) map[string]any {
 		"title":          sheet.Title,
 		"original_title": sheet.OriginalTitle,
 		"overview":       sheet.Overview,
-		"poster_path":    sheet.PosterPath,
-		"release_date":   sheet.ReleaseDate,
-		"source":         "tmdb",
-		"backdrop_path":  sheet.BackdropPath,
-		"tagline":        sheet.Tagline,
-		"vote":           sheet.VoteAverage,
-		"runtime":        sheet.Runtime,
-		"genres":         genres,
-		"collection":     collection,
-		"directors":      sheet.crewNames("Director"),
-		"writers":        sheet.crewNames("Screenplay", "Writer"),
-		"imdb_id":        sheet.ExternalIDs.ImdbID,
-		"trailer_url":    trailerURL(sheet.Videos.Results, tmdbShortLanguage(language)),
+		// Set only when the plot is not in the requested language.
+		"overview_language": sheet.OverviewLanguage,
+		"poster_path":       sheet.PosterPath,
+		"release_date":      sheet.ReleaseDate,
+		"source":            "tmdb",
+		"backdrop_path":     sheet.BackdropPath,
+		"tagline":           sheet.Tagline,
+		"vote":              sheet.VoteAverage,
+		"runtime":           sheet.Runtime,
+		"genres":            genres,
+		"collection":        collection,
+		"directors":         sheet.crewNames("Director"),
+		"writers":           sheet.crewNames("Screenplay", "Writer"),
+		"imdb_id":           sheet.ExternalIDs.ImdbID,
+		"trailer_url":       trailerURL(sheet.Videos.Results, tmdbShortLanguage(language)),
 		"releases": map[string]any{
 			"country":    country,
 			"theatrical": releases[tmdbReleaseTheatrical],

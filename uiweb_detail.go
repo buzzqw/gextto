@@ -95,19 +95,21 @@ type uiSeriesDetail struct {
 	StatusLabel     string
 	Poster          string
 	Overview        string
-	Year            string
-	Network         string
-	Country         string
-	Vote            string
-	LastAirDate     string
-	NextEpisode     string
-	Genres          []string
-	Cast            []uiDetailPerson
-	TmdbURL         string
-	TvdbURL         string
-	Backdrop        string
-	Tagline         string
-	Creators        []string
+	// OverviewLang is the language of the plot when it is not the requested one.
+	OverviewLang string
+	Year         string
+	Network      string
+	Country      string
+	Vote         string
+	LastAirDate  string
+	NextEpisode  string
+	Genres       []string
+	Cast         []uiDetailPerson
+	TmdbURL      string
+	TvdbURL      string
+	Backdrop     string
+	Tagline      string
+	Creators     []string
 }
 
 type uiDetailPerson struct {
@@ -275,6 +277,7 @@ type uiMovieDetail struct {
 	TmdbID           string
 	TvdbID           string
 	Overview         string
+	OverviewLang     string
 	Subtitle         string
 	Exclude          string
 	SubtitleRequired bool
@@ -533,6 +536,7 @@ func uiSeriesMetadataFrom(s *AppState, name string, detail *uiSeriesDetail) {
 	info := payload.Info
 	detail.Poster = v2AnyString(info["poster"])
 	detail.Overview = v2AnyString(info["overview"])
+	detail.OverviewLang = v2AnyString(info["overview_language"])
 	detail.Year = v2AnyString(info["year"])
 	detail.Network = v2AnyString(info["network"])
 	detail.Country = v2AnyString(info["country"])
@@ -620,6 +624,7 @@ func uiMovieDetailFrom(s *AppState, r *http.Request) (uiMovieDetail, bool) {
 			// What TMDB leaves empty keeps the value saved with the film.
 			if overview := v2AnyString(info["overview"]); overview != "" {
 				detail.Overview = overview
+				detail.OverviewLang = v2AnyString(info["overview_language"])
 			}
 			if poster := v2AnyString(info["poster_path"]); poster != "" {
 				detail.Poster = poster

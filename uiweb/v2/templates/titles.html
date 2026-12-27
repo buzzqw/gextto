@@ -41,7 +41,7 @@
          </div>
         {{if .Genres}}<div class="series-genres">{{range .Genres}}<span class="badge">{{tr .}}</span>{{end}}</div>{{end}}
         {{if .Tagline}}<p class="title-tagline">{{tr .Tagline}}</p>{{end}}
-        {{if .Overview}}<p class="series-overview">{{tr .Overview}}</p>{{end}}
+        {{if .Overview}}<p class="series-overview"{{if .OverviewLang}} lang="{{.OverviewLang}}"{{end}}>{{tr .Overview}}</p>{{end}}
         {{if .Creators}}<p class="title-credits"><span><span class="muted">{{tr "Creata da"}}</span> {{range $index, $name := .Creators}}{{if $index}}, {{end}}{{tr $name}}{{end}}</span></p>{{end}}
         {{template "v2_title_cast" .Cast}}
            {{if .SeasonButtons}}
@@ -207,7 +207,7 @@
           <h2>{{.Name}}{{if .Year}} <span class="title-year">({{.Year}})</span>{{end}}</h2>
           {{if or .Vote .Runtime .Genres}}<p class="title-line">{{if .Vote}}<span class="title-vote"><span aria-hidden="true">★</span><span class="sr-only">{{tr "Voto"}}</span> {{.Vote}}</span>{{end}}{{if .Runtime}}<span>{{.Runtime}}</span>{{end}}{{if .Genres}}<span>{{range $index, $genre := .Genres}}{{if $index}}, {{end}}{{tr $genre}}{{end}}</span>{{end}}</p>{{end}}
           {{if .Tagline}}<p class="title-tagline">{{tr .Tagline}}</p>{{end}}
-          {{if .Overview}}<p class="series-overview">{{tr .Overview}}</p>{{end}}
+          {{if .Overview}}<p class="series-overview"{{if .OverviewLang}} lang="{{.OverviewLang}}"{{end}}>{{tr .Overview}}</p>{{end}}
           {{if or .Directors .Writers}}<p class="title-credits">{{if .Directors}}<span><span class="muted">{{tr "Regia"}}</span> {{range $index, $name := .Directors}}{{if $index}}, {{end}}{{tr $name}}{{end}}</span>{{end}}{{if .Writers}}<span><span class="muted">{{tr "Sceneggiatura"}}</span> {{range $index, $name := .Writers}}{{if $index}}, {{end}}{{tr $name}}{{end}}</span>{{end}}</p>{{end}}
           {{template "v2_title_cast" .Cast}}
           <div class="series-links">{{if .TmdbURL}}<a class="btn sm" href="{{.TmdbURL}}" target="_blank" rel="noopener">{{tr "TMDB"}}</a>{{end}}{{if .TvdbURL}}<a class="btn sm" href="{{.TvdbURL}}" target="_blank" rel="noopener">{{tr "TVDB"}}</a>{{end}}{{if .ImdbURL}}<a class="btn sm" href="{{.ImdbURL}}" target="_blank" rel="noopener">{{tr "IMDb"}}</a>{{end}}{{if .TrailerURL}}<a class="btn sm" href="{{.TrailerURL}}" target="_blank" rel="noopener" {{trTitle "Si apre su YouTube in una nuova scheda; nella lingua dei metadati quando esiste, altrimenti in inglese"}}>{{tr "Trailer"}}</a>{{end}}</div>

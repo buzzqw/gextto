@@ -24,6 +24,9 @@ creazione, app sul telefono — valgono **soltanto per la versione standalone** 
 non cambiano l'interfaccia di Gextto, dove quelle pagine non esistono. Le
 correzioni al motore valgono invece per entrambi.
 
+## 27 dicembre 2026
+- **La trama compare anche quando su TMDB manca nella tua lingua.** Per i titoli recenti TMDB spesso non ha ancora la traduzione e la scheda del film o della serie restava senza trama. Ora in quel caso si legge quella in inglese, finché non arriva la traduzione; una trama già salvata con il film ha la precedenza. **Cosa devi fare:** niente.
+
 ## 26 dicembre 2026
 - **La dashboard mostra le locandine degli ultimi arrivi.** Il nuovo riquadro **Aggiunti di recente** raccoglie gli ultimi dieci titoli scaricati ed entrati in libreria, con le puntate arrivate e da quanti giorni; un clic apre la scheda. Più puntate della stessa serie occupano una sola locandina. **Cosa devi fare:** niente.
 - **La scansione della libreria non cambia più la data dei file già presenti.** Ogni scansione segnava come arrivate in quel momento anche puntate in libreria da anni: il calendario si riempiva di falsi «Arrivato in libreria» e i consumi degli ultimi giorni risultavano gonfiati. Ora la data del download resta quella originale. **Cosa devi fare:** niente; le date già sovrascritte non si possono ricostruire e smettono di pesare su calendario e consumi dopo circa un mese.

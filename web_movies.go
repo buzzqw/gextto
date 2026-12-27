@@ -139,7 +139,12 @@ func MovieDetail(w http.ResponseWriter, r *http.Request, s *AppState) {
 		}
 		if sheetID != "" {
 			if sheet, err := tmdb.MovieSheet(r.Context(), sheetID); err == nil {
-				metadata = sheet.metadata(cfg.TmdbLanguage(), icsCountry(cfg.TmdbLanguage()))
+				fields := sheet.metadata(cfg.TmdbLanguage(), icsCountry(cfg.TmdbLanguage()))
+				// The plot saved with the film beats the English fallback.
+				if sheet.OverviewLanguage != "" && strings.TrimSpace(movieCopy.Overview) != "" {
+					fields["overview"], fields["overview_language"] = movieCopy.Overview, ""
+				}
+				metadata = fields
 				cast = sheet.Credits.Cast
 			}
 		}

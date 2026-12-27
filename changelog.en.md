@@ -23,6 +23,9 @@ create, the app on the phone — apply **only to the standalone version** and do
 not change Gextto's interface, where those pages do not exist. Engine fixes, on
 the other hand, apply to both.
 
+## 27 December 2026
+- **The plot is shown even when TMDB does not have it in your language.** For recent titles TMDB often has no translation yet, and the page of the film or series was left without a plot. In that case you now read the English one, until the translation arrives; a plot already saved with the film comes first. **What you have to do:** nothing.
+
 ## 26 December 2026
 - **The dashboard shows the posters of the latest arrivals.** The new **Recently added** box collects the last ten titles that were downloaded and reached the library, with the episodes that arrived and how many days ago; a click opens the page. Several episodes of one series share one poster. **What you have to do:** nothing.
 - **A library scan no longer changes the date of the files already there.** Every scan marked episodes that had been in the library for years as arrived at that moment: the calendar filled with false «Arrived in the library» entries and the consumption of the last days was inflated. Now the original download date is kept. **What you have to do:** nothing; dates already overwritten cannot be rebuilt, and stop counting in the calendar and in the consumption after about a month.

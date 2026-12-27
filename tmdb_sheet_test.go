@@ -65,6 +65,42 @@ func TestMovieSheetIsReadOnceAndSurvivesAnOutage(t *testing.T) {
 	}
 }
 
+// A recent title often has no plot in the requested language yet.
+func TestPlotFallsBackToEnglish(t *testing.T) {
+	const fixture = `{"id":%s,"name":"Series A","title":"Film A","overview":"","translations":{"translations":[
+		{"iso_639_1":"it","data":{"overview":""}},{"iso_639_1":"fr","data":{"overview":"Intrigue."}},{"iso_639_1":"en","data":{"overview":"English plot."}}]}}`
+	tmdbTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/movie/604", "/tv/604":
+			if !strings.Contains(r.URL.Query().Get("append_to_response"), "translations") {
+				t.Errorf("%s does not ask for the translations", r.URL.Path)
+			}
+			tmdbWriteJSON(t, w, strings.Replace(fixture, "%s", "604", 1))
+		default:
+			http.NotFound(w, r)
+		}
+	})
+	state := newTestAppState(t)
+	cfg := Config{Settings: map[string]string{}, TmdbAPIKey: tmdbTestKey(),
+		Series: []SeriesConfig{{Name: "Series A", TmdbID: "604", Enabled: true}},
+		Movies: []MovieConfig{
+			{ID: 7, Name: "Film A", TmdbID: "604", Enabled: true},
+			{ID: 8, Name: "Film B", TmdbID: "604", Overview: "Trama salvata.", Enabled: true},
+		}}
+	state.config_cache = &ConfigCache{generation: ConfigGeneration(), cfg: &cfg, valid: true}
+	for address, want := range map[string]string{
+		"/?view=movies&movie=7":           `<p class="series-overview" lang="en">English plot.</p>`,
+		"/?view=movies&movie=8":           `<p class="series-overview">Trama salvata.</p>`,
+		"/?view=series&series=Series%20A": `<p class="series-overview" lang="en">English plot.</p>`,
+	} {
+		recorder := httptest.NewRecorder()
+		Router(state).ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, address, nil))
+		if !strings.Contains(recorder.Body.String(), want) {
+			t.Errorf("%s lacks %q", address, want)
+		}
+	}
+}
+
 func TestTmdbSheetCacheIsBounded(t *testing.T) {
 	clear(tmdbSheets.entries)
 	t.Cleanup(func() { clear(tmdbSheets.entries) })
