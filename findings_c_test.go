@@ -157,6 +157,10 @@ func TestArchiveAndRemoveTorrentDiscardedPackRestoresUpgrade(t *testing.T) {
 	state := &AppState{torrent_engine: engine, db: db}
 	cfg := DefaultConfig()
 	cfg.DownloadDir = downloadDir
+	// The default is relative to the working directory: the refused pack would
+	// stay in the checkout.
+	trash := t.TempDir()
+	cfg.TrashPath = &trash
 	cfg.Series = append(cfg.Series, SeriesConfig{Name: "TestShow", Enabled: true, ArchivePath: archiveDir})
 
 	ok, err := ArchiveAndRemoveTorrent(state, &cfg, hash)
@@ -911,6 +915,10 @@ func TestArchiveAndRemoveTorrentPackNeverOverwritesExistingEpisode(t *testing.T)
 	state := &AppState{torrent_engine: engine, db: db}
 	cfg := DefaultConfig()
 	cfg.DownloadDir = downloadDir
+	// The default is relative to the working directory: the refused pack would
+	// stay in the checkout.
+	trash := t.TempDir()
+	cfg.TrashPath = &trash
 	cfg.Series = append(cfg.Series, SeriesConfig{Name: "TestShow", Enabled: true, ArchivePath: archiveDir})
 	ok, err := ArchiveAndRemoveTorrent(state, &cfg, hash)
 	if ok || err == nil {
