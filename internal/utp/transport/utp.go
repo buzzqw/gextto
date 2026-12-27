@@ -5,7 +5,6 @@ package transport
 // belong to a single type.
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"net"
@@ -240,27 +239,6 @@ type syn struct {
 type read struct {
 	data []byte
 	from net.Addr
-}
-
-// Dial connects to a remote uTP listener, creating a Socket used only for this
-// connection (and closed with it). To share a Socket, use Socket.DialContext.
-func Dial(addr string) (net.Conn, error) {
-	return DialContext(context.Background(), addr)
-}
-
-// DialContext is Dial with a context; the Socket is closed with the Conn.
-func DialContext(ctx context.Context, addr string) (net.Conn, error) {
-	s, err := NewSocket("udp", ":0")
-	if err != nil {
-		return nil, err
-	}
-	defer s.Close()
-	return s.DialContext(ctx, "", addr)
-}
-
-// Listen returns a Socket accepting incoming connections on laddr.
-func Listen(laddr string) (net.Listener, error) {
-	return NewSocket("udp", laddr)
 }
 
 // nowTimestamp is the uTP microsecond clock (wraps every ~71 minutes, as the

@@ -482,22 +482,6 @@ var uiAdvancedEditors = []uiListEditor{
 	},
 }
 
-// uiQualityPresetOptions are the resolutions Gextto recognises, offered by the
-// profile editor as a value, a minimum («+») or a range.
-var uiQualityPresetOptions = []uiListFieldOption{
-	{Value: "", Label: "Qualsiasi"},
-	{Value: "360p", Label: "360p"},
-	{Value: "480p", Label: "480p"},
-	{Value: "576p", Label: "576p"},
-	{Value: "720p", Label: "720p"},
-	{Value: "720p+", Label: "720p+"},
-	{Value: "720p-1080p", Label: "720p-1080p"},
-	{Value: "1080p", Label: "1080p"},
-	{Value: "1080p+", Label: "1080p+"},
-	{Value: "2160p", Label: "2160p 4K"},
-	{Value: "2160p+", Label: "2160p+ 4K+"},
-}
-
 // uiProfileUpgradeOptions is the only upgrade choice left in a profile:
 // improve inside the accepted qualities, or never replace an archived file.
 var uiProfileUpgradeOptions = []uiListFieldOption{

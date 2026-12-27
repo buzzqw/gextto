@@ -75,10 +75,6 @@ func startBackgroundWorkers(state *AppState) {
 	register("latency_guard_worker", func() { latencyGuardWorker(state) })
 }
 
-// BackgroundStop is closed as soon as the daemon begins shutting down. Workers
-// select on it so they return before the torrent session is destroyed.
-func (s *AppState) BackgroundStop() <-chan struct{} { return s.bgStop }
-
 // BackgroundContext returns a context that is cancelled when the daemon starts
 // shutting down. Long operations that touch the torrent engine (the acquisition
 // cycle, manual cycles) take it so they abort before the session is destroyed.

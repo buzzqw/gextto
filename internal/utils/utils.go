@@ -118,11 +118,6 @@ func utcDate(year, month, day int) (time.Time, bool) {
 // challenges are submitted at once.
 var FlareSolverrLimiter = make(chan struct{}, 2)
 
-// AcquireFlareSolverr blocks until a FlareSolverr slot is free.
-func AcquireFlareSolverr() {
-	FlareSolverrLimiter <- struct{}{}
-}
-
 // AcquireFlareSolverrContext waits for a FlareSolverr slot while still
 // respecting request cancellation. This prevents a shutdown or an expired
 // request from remaining blocked behind other browser sessions.
@@ -590,11 +585,6 @@ func RedactURLSecrets(input string) string {
 }
 
 var telegramBotTokenRe = regexp.MustCompile(`/bot[0-9]+:[A-Za-z0-9_-]+`)
-
-// EnsureDir creates a directory tree.
-func EnsureDir(path string) error {
-	return os.MkdirAll(path, 0o755)
-}
 
 // StableID returns the SHA-1 hex digest of value.
 func StableID(value string) string {

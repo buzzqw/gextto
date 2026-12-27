@@ -143,15 +143,9 @@ func wantedNextGapFrom(last int64, now time.Time) time.Time {
 	return next
 }
 
-// wantedSessionMediaFromViews maps the session episodes matching one title.
-// re is compiled once per title by the snapshot; nil matches nothing.
-func wantedSessionMediaFromViews(w wantedEntry, re *regexp.Regexp, views []torrentInfo) map[wantedEpisode]torrentInfo {
-	return wantedSessionMediaFromViewsLowered(w, re, "", views, nil)
-}
-
-// wantedSessionMediaFromViewsLowered is wantedSessionMediaFromViews with the
-// lower-cased view names precomputed (when lowerNames is not nil) and an
-// optional first-word prefilter for plain titles.
+// wantedSessionMediaFromViewsLowered finds the session torrents of an entry by
+// episode, with the lower-cased view names precomputed (when lowerNames is not
+// nil) and an optional first-word prefilter for plain titles.
 func wantedSessionMediaFromViewsLowered(w wantedEntry, re *regexp.Regexp, firstWord string, views []torrentInfo, lowerNames []string) map[wantedEpisode]torrentInfo {
 	if re == nil {
 		return nil

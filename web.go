@@ -274,9 +274,6 @@ func SaveRamdiskSettings(dataDir string, path string) (map[string]any, error) {
 // DefaultTmdbKind is `default_tmdb_kind`.
 func DefaultTmdbKind() string { return "series" }
 
-// DefaultMetadataSource is `default_metadata_source`.
-func DefaultMetadataSource() string { return "tmdb" }
-
 // ---------------------------------------------------------------------------
 // Setup helpers ( lines 897-953)
 // ---------------------------------------------------------------------------
@@ -407,31 +404,12 @@ func (e *EventLog) Push(event models.TorrentEvent) {
 	}
 }
 
-// Drain removes and returns every buffered event.
-func (e *EventLog) Drain() []models.TorrentEvent {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	items := e.items
-	e.items = nil
-	return items
-}
-
 // Snapshot returns a copy of the buffered events.
 func (e *EventLog) Snapshot() []models.TorrentEvent {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	items := make([]models.TorrentEvent, len(e.items))
 	copy(items, e.items)
-	return items
-}
-
-// SnapshotAndClear returns a copy of the buffered events and empties the log.
-func (e *EventLog) SnapshotAndClear() []models.TorrentEvent {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	items := make([]models.TorrentEvent, len(e.items))
-	copy(items, e.items)
-	e.items = nil
 	return items
 }
 
@@ -457,13 +435,6 @@ func (c *CycleState) Set(value models.CycleStats) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.data = value
-}
-
-// Mutate runs fn against the current cycle statistics while holding the lock.
-func (c *CycleState) Mutate(fn func(*models.CycleStats)) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	fn(&c.data)
 }
 
 // RenameProgress is the progress of a background rename-all job.

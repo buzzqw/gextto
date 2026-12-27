@@ -33,8 +33,8 @@ const ipFilterMetaName = "ipfilter.meta.json"
 // ipFilterMetaPath is the sidecar of the list kept in dir.
 func ipFilterMetaPath(dir string) string { return filepath.Join(dir, ipFilterMetaName) }
 
-// fetchIpfilterNotModified downloads an IP filter list the way fetchIpfilter
-// does, but first asks the server whether the copy already saved at localPath
+// fetchIpfilterNotModified downloads an IP filter list, but first
+// asks the server whether the copy already saved at localPath
 // changed: a 304 answer costs no download and no download of the whole list.
 // When the local file is gone the question is not asked, so a cached "not
 // modified" can never leave the daemon with nothing to load.
@@ -63,28 +63,6 @@ func fetchIpfilterNotModified(ctx context.Context, dataDir, localPath, rawURL st
 	}
 	_ = fetchcache.From(resp, rawURL).Save(metaPath)
 	return data, false, ""
-}
-
-// fetchIpfilter downloads an IP filter list, transparently decoding gzip
-// and zip payloads.
-func fetchIpfilter(ctx context.Context, rawURL string) ([]byte, string) {
-	return fetchIpfilterWithHeaders(ctx, rawURL, map[string]string{
-		"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
-	})
-}
-
-// fetchIpfilterWithHeaders is fetchIpfilter with the request headers chosen by
-// the caller (a conditional refresh adds them).
-func fetchIpfilterWithHeaders(ctx context.Context, rawURL string, headers map[string]string) ([]byte, string) {
-	resp, err := HTTPGet(ctx, rawURL, headers)
-	if err != nil {
-		return nil, err.Error()
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, fmt.Sprintf("HTTP %d", resp.StatusCode)
-	}
-	return decodeIpfilterBody(resp, rawURL)
 }
 
 // decodeIpfilterBody reads an IP filter answer, transparently decoding gzip and

@@ -3327,11 +3327,6 @@ func (d *Database) ForgetRemovedTorrent(hash string) error {
 	return nil
 }
 
-// QueuePending holds a series release for `timeframe_hours` hours.
-func (d *Database) QueuePending(release *models.Release, timeframeHours int64) error {
-	return d.QueuePendingScored(release, maxInt64(timeframeHours, 0)*60, release.Quality.Score())
-}
-
 // QueuePendingScored holds a series release for `delay_minutes`. The best
 // scoring candidate seen during the window is the one that will be grabbed.
 func (d *Database) QueuePendingScored(release *models.Release, delayMinutes, qualityScore int64) error {
@@ -4875,12 +4870,6 @@ func (d *Database) SaveEpisodeAirDates(seriesName string, episodes []EpisodeAirD
 	return nil
 }
 
-// SyncArchiveFile records an archived episode file, scoring it from its title.
-func (d *Database) SyncArchiveFile(seriesName string, season, episode int64, title, path string, sizeBytes int64) error {
-	quality := ParseQuality(title)
-	return d.SyncArchiveFileScored(seriesName, season, episode, title, path, sizeBytes, quality.Score())
-}
-
 // ArchiveFileRecord is one video file found by a library scan.
 type ArchiveFileRecord struct {
 	Season       int64
@@ -6099,11 +6088,6 @@ func storedTorrentFromRow(rows *sql.Rows) (StoredTorrent, error) {
 	return item, err
 }
 
-// StoredTorrents returns the torrents still downloading.
-func (d *Database) StoredTorrents(limit int) ([]StoredTorrent, error) {
-	return d.storedTorrentsQuery(limit, true)
-}
-
 // StoredTorrentsAll returns every named torrent row.
 func (d *Database) StoredTorrentsAll(limit int) ([]StoredTorrent, error) {
 	return d.storedTorrentsQuery(limit, false)
@@ -7257,11 +7241,6 @@ func (d *Database) Housekeeping(params HousekeepingParams) (HousekeepingReport, 
 	return report, nil
 }
 
-// CountKeyword counts the rows matching one keyword.
-func (d *Database) CountKeyword(keyword string) (int64, error) {
-	return d.CountKeywords([]string{keyword})
-}
-
 // CountKeywords counts the rows matching every keyword.
 func (d *Database) CountKeywords(keywords []string) (int64, error) {
 	terms := normalizedKeywordTerms(keywords)
@@ -7285,11 +7264,6 @@ func (d *Database) CountKeywords(keywords []string) (int64, error) {
 		return 0, err
 	}
 	return count, nil
-}
-
-// PruneKeyword removes the rows matching one keyword.
-func (d *Database) PruneKeyword(keyword string) (int, error) {
-	return d.PruneKeywords([]string{keyword})
 }
 
 // PruneKeywords removes the rows matching every keyword.
@@ -7705,13 +7679,6 @@ func (d *Database) ArchivedEpisodeFiles() ([][2]string, error) {
 	return files, rows.Err()
 }
 
-// PendingCount returns the number of pending downloads.
-func (d *Database) PendingCount() (int64, error) {
-	var count int64
-	err := d.db.QueryRow("SELECT COUNT(*) FROM pending_downloads").Scan(&count)
-	return count, err
-}
-
 // Optimize runs SQLite maintenance (`vacuum` or `analyze`).
 func (d *Database) Optimize(action string) error {
 	return OptimizeConnection(d.db, action)
@@ -7731,26 +7698,6 @@ func (d *Database) DBTotalRows() int64 {
 		total += count
 	}
 	return total
-}
-
-// SeriesSummaries returns the per-series aggregate.
-func (d *Database) SeriesSummaries() ([]SeriesSummary, error) {
-	rows, err := d.db.Query("SELECT s.name, COUNT(e.id), COALESCE(SUM(CASE WHEN e.downloaded_at IS NOT NULL THEN 1 ELSE 0 END),0), MAX(e.downloaded_at) FROM series s LEFT JOIN episodes e ON e.series_id=s.id GROUP BY s.name")
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	summaries := make([]SeriesSummary, 0)
-	for rows.Next() {
-		var summary SeriesSummary
-		var lastDownloaded sql.NullString
-		if err := rows.Scan(&summary.Name, &summary.Episodes, &summary.Downloaded, &lastDownloaded); err != nil {
-			return nil, err
-		}
-		summary.LastDownloaded = nullStringPtr(lastDownloaded)
-		summaries = append(summaries, summary)
-	}
-	return summaries, rows.Err()
 }
 
 // Info returns the database statistics for the UI/API.

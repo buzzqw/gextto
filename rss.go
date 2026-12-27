@@ -2726,11 +2726,6 @@ func FetchTorznab(ctx context.Context, indexer IndexerConfig, query string) ([]m
 	return FetchTorznabFlareSolverr(ctx, indexer, query, nil, nil)
 }
 
-// FetchTorznabWith runs a Torznab search with extra external-id query pairs.
-func FetchTorznabWith(ctx context.Context, indexer IndexerConfig, query string, externalIDs [][2]string) ([]models.Release, error) {
-	return FetchTorznabFlareSolverr(ctx, indexer, query, externalIDs, nil)
-}
-
 // FetchTorznabFlareSolverr runs a Torznab search with an optional FlareSolverr
 // fallback when the indexer blocks the request (Cloudflare / 403).
 func FetchTorznabFlareSolverr(ctx context.Context, indexer IndexerConfig, query string, externalIDs [][2]string, flaresolverr *string) ([]models.Release, error) {

@@ -29,6 +29,3 @@ func SetHandler(h Handler) { logging.SetEngineHandler(h) }
 
 // SetDebug lowers the global engine handler to DEBUG.
 func SetDebug() { logging.SetEngineDebug() }
-
-// Disable discards the engine log records.
-func Disable() { logging.DisableEngine() }

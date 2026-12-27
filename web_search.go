@@ -745,17 +745,8 @@ func searchSeriesEpisodes(ctx context.Context, s *AppState, cfg *Config, series 
 	return searchSeriesEpisodesMode(ctx, s, cfg, series, upgradeSeason, true, nil, progress)
 }
 
-// searchSeriesEpisodesFast is the fast half of the whole-series search: the
-// archive, the feeds and the indexers, without the eD2k season queries. The
-// interface runs it as its own job so the fast results and the bulk action are
-// available at once; the slow half (eD2k and the outside-profile copies) runs
-// in the separate job built from its SlowGaps.
-func searchSeriesEpisodesFast(ctx context.Context, s *AppState, cfg *Config, series *SeriesConfig, upgradeSeason int64, progress missingSearchProgress) missingSearchOutcome {
-	return searchSeriesEpisodesMode(ctx, s, cfg, series, upgradeSeason, false, nil, progress)
-}
-
-// searchSeriesEpisodesFastWithLocal is searchSeriesEpisodesFast and calls
-// onLocal as soon as the archive and feed phase finishes, with the gaps the
+// searchSeriesEpisodesFastWithLocal searches the gaps of a series without the
+// slow eD2k phase and calls onLocal as soon as the archive and feed phase finishes, with the gaps the
 // profile has not filled yet: the interface starts the slow eD2k job there, so
 // its wait overlaps the online indexer searches.
 func searchSeriesEpisodesFastWithLocal(ctx context.Context, s *AppState, cfg *Config, series *SeriesConfig, upgradeSeason int64, onLocal func([][2]int64), progress missingSearchProgress) missingSearchOutcome {
@@ -1194,17 +1185,8 @@ func (g *gapSlowGate) wait(ctx context.Context) (map[[2]int64]bool, []gh2Episode
 	return g.allowed, append([]gh2EpisodeResult(nil), g.extras...), true
 }
 
-// searchSeriesSlowEpisodes is the slow half of the whole-series search: the
-// outside-profile copies the fast search found are published at once, then
-// eD2k/Kad answers for the seasons of the gaps that still have no copy the
-// profile can confirm. It runs in its own background job, so the fast results
-// and their bulk action never wait for aMule.
-func searchSeriesSlowEpisodes(ctx context.Context, s *AppState, cfg *Config, series *SeriesConfig, upgradeSeason int64, slowGaps [][2]int64, extras []gh2EpisodeResult, progress missingSearchProgress) missingSearchOutcome {
-	return searchSeriesSlowEpisodesGated(ctx, s, cfg, series, upgradeSeason, slowGaps, extras, nil, progress)
-}
-
-// searchSeriesSlowEpisodesGated is searchSeriesSlowEpisodes with an optional
-// gate for the slow job started before the fast search ends. While the gate is
+// searchSeriesSlowEpisodesGated runs the slow eD2k search of the gaps, with
+// an optional gate for the slow job started before the fast search ends. While the gate is
 // closed no live update is emitted; when it opens the job keeps only the final
 // gaps, adds the extras the fast search found and publishes the current state.
 func searchSeriesSlowEpisodesGated(ctx context.Context, s *AppState, cfg *Config, series *SeriesConfig, upgradeSeason int64, slowGaps [][2]int64, extras []gh2EpisodeResult, gate *gapSlowGate, progress missingSearchProgress) missingSearchOutcome {

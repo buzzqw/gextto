@@ -13,7 +13,6 @@ package gextto
 // chooses when to accept that trade.
 
 import (
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -383,98 +382,6 @@ func packDiscardWhy(release *models.Release, held string) string {
 		return fmt.Sprintf("it is named as the whole season %d but holds only %s, already in the library in equal or better quality", *release.Season, held)
 	}
 	return fmt.Sprintf("it holds %s, already in the library in equal or better quality", held)
-}
-
-// applyPackFilePriorities keeps only the files that carry a wanted episode: the
-// engine skips the others (priority 0), so a pack that is useful for two
-// episodes does not download the other seven. Sidecars and files whose names
-// carry no episode identity stay at normal priority: they are small and a
-// misnamed episode must not be lost.
-func applyPackFilePriorities(
-	cfg *Config,
-	db *Database,
-	torrents TorrentEngine,
-	hash string,
-	files []models.FileView,
-	release *models.Release,
-	needed map[int64]struct{},
-	index *models.ArchiveQualityIndex,
-	score int64,
-	forbidUpgrade bool,
-) bool {
-	if cfg == nil || release == nil || release.Season == nil || len(files) == 0 {
-		return true
-	}
-	priorities := make([]int32, len(files))
-	keptEpisodes := make([]int64, 0)
-	skippedEpisodes := make([]int64, 0)
-	skipped := 0
-	var savedBytes int64
-	for i, file := range files {
-		priorities[i] = 1
-		if !isVideoExtension(file.Path) {
-			continue
-		}
-		found, _, err := packEpisodesFromPaths([]string{file.Path}, *release.Season)
-		if err != nil || len(found) == 0 {
-			continue
-		}
-		if packEpisodesUseful(release, found, needed, index, score, cfg.UpgradeMinScoreDiff, cfg.UpgradeUntilScore, forbidUpgrade, cfg.Settings) {
-			for episode := range found {
-				keptEpisodes = append(keptEpisodes, episode)
-			}
-			continue
-		}
-		priorities[i] = 0
-		skipped++
-		savedBytes += file.Size
-		for episode := range found {
-			skippedEpisodes = append(skippedEpisodes, episode)
-		}
-	}
-	if skipped == 0 {
-		return true
-	}
-	ok, err := torrents.SetFilePriorities(hash, priorities)
-	if err != nil {
-		if errors.Is(err, ErrTorrentMoving) {
-			// The engine moves the data (to the RAM disk or out of it) and
-			// refuses changes meanwhile; the next inspection applies them.
-			// Every 30 s for a ten-minute move it filled the log with warnings.
-			logging.Debug("pack file priorities postponed: the torrent is being moved", "hash", hash)
-			return false
-		}
-		logging.Warn("could not set the pack file priorities", "hash", hash, "error", err.Error())
-		return false
-	}
-	if !ok {
-		return false
-	}
-	// The completion path reloads the release from the database: record there
-	// which episodes are absent on purpose, or the pack identity check would
-	// reject the files that were downloaded.
-	if db != nil {
-		if err := db.SetTorrentSkippedEpisodes(hash, skippedEpisodes); err != nil {
-			logging.Warn("could not record the skipped pack episodes", "hash", hash, "error", err.Error())
-		}
-	}
-	message := fmt.Sprintf("📥 Partly useful pack: %d of %d files · saved %s",
-		len(files)-skipped, len(files), logging.HumanBytesI64(savedBytes))
-	if kept := episodeRangeLabel(*release.Season, keptEpisodes); kept != "" {
-		message += " · kept: " + kept
-	}
-	if skippedLabels := episodeRangeLabel(*release.Season, skippedEpisodes); skippedLabels != "" {
-		message += " · skipped: " + skippedLabels
-	}
-	// The verdict is re-checked every packInspectionSettled, but the answer
-	// and the priorities do not change: log it once, as news, and keep the
-	// periodic re-check at debug level.
-	if sameEpisodeSet(release.SkippedEpisodes, skippedEpisodes) {
-		logging.Debug(message, "hash", hash, "kept_episodes", episodeList(keptEpisodes), "skipped_episodes", episodeList(skippedEpisodes))
-	} else {
-		logging.Info(message, "hash", hash, "kept_episodes", episodeList(keptEpisodes), "skipped_episodes", episodeList(skippedEpisodes))
-	}
-	return true
 }
 
 // sameEpisodeSet reports whether two episode lists name the same set, ignoring

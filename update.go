@@ -529,18 +529,6 @@ func updateValidateRelease(root string) error {
 	return nil
 }
 
-// updateInstallRelease installs a complete payload and keeps the previous
-// binaries for the engine supervisor. Run uses updateInstallReleaseTransaction
-// directly so a failed health check can restore every installed component.
-func updateInstallRelease(root, installDir string) error {
-	transaction, err := updateInstallReleaseTransaction(root, installDir)
-	if err != nil {
-		return err
-	}
-	transaction.finish()
-	return nil
-}
-
 var updatePayloadFiles = []string{
 	constants.AppName, "gx-torrent", "run.sh", "VERSION",
 	"README.md", "README.it.md", "LICENSE", "THIRD-PARTY-NOTICES",
@@ -786,10 +774,6 @@ func (transaction *updateInstallTransaction) finish() {
 func updateDirEmpty(path string) bool {
 	entries, err := os.ReadDir(path)
 	return err == nil && len(entries) == 0
-}
-
-func updateRestartService(opts UpdateOptions) error {
-	return updateRestartServiceWithTransaction(opts, nil)
 }
 
 func updateRestartServiceWithTransaction(opts UpdateOptions, transaction *updateInstallTransaction) error {

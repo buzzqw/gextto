@@ -65,11 +65,6 @@ type webResult struct {
 	source string
 }
 
-// Search runs a web search over the configured engines with no overall budget.
-func Search(ctx context.Context, cfg *Config, query string) []models.Release {
-	return SearchWithTimeout(ctx, cfg, query, nil)
-}
-
 // SearchWithTimeout runs a web search with an optional per-source budget: each
 // engine gets that long once it starts, so a source queued behind the shared
 // limiter is not cut off before it has had its turn. Answers already received
@@ -477,13 +472,6 @@ func searchBtdig(ctx context.Context, query string, flaresolverr *string) ([]web
 
 func fetchHtml(ctx context.Context, rawURL string, flaresolverr *string) (string, error) {
 	return fetchPage(ctx, rawURL, flaresolverr, false)
-}
-
-// fetchHtmlRaw is fetchHtml for a page that is not HTML (an XML feed): it asks
-// the browser for the untouched body, which keeps the feed parsable instead of
-// nesting it in the browser's own viewer.
-func fetchHtmlRaw(ctx context.Context, rawURL string, flaresolverr *string) (string, error) {
-	return fetchPage(ctx, rawURL, flaresolverr, true)
 }
 
 // webBrowserAgent is sent to the sites that answer 403 to any other client.

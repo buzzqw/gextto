@@ -149,15 +149,8 @@ func wantedUpcomingFromView(view *wantedView, from, to time.Time) []wantedUpcomi
 	return out
 }
 
-// uiWantedUpcomingHTML is the "Coming episodes" section of the wanted page:
-// the next two weeks, with the link of the calendar feed. Without the real
-// episode list it says how to turn it on.
-func (d *Daemon) uiWantedUpcomingHTML(lang string) string {
-	return d.uiWantedUpcomingHTMLFromView(d.wantedViewSnapshot(), lang)
-}
-
-// uiWantedUpcomingHTMLFromView is uiWantedUpcomingHTML with the titles and the
-// metadata already read by the page snapshot.
+// uiWantedUpcomingHTMLFromView renders the coming episodes, with the titles
+// and the metadata already read by the page snapshot.
 func (d *Daemon) uiWantedUpcomingHTMLFromView(view *wantedView, lang string) string {
 	tr := func(s string) string { return html.EscapeString(uiTr(lang, s)) }
 	var b strings.Builder

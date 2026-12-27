@@ -834,26 +834,6 @@ func packFileQuality(file PackSourceFile) int64 {
 	return quality.Score()
 }
 
-// CopyMatchingPackFiles copies only the pack files whose identity agrees with
-// the release metadata (implementation of `copy_matching_pack_files`).
-func CopyMatchingPackFiles(source, destination string, release *models.Release) ([]string, error) {
-	files, err := MatchingPackFiles(source, release)
-	if err != nil {
-		return nil, err
-	}
-	if len(files) == 0 {
-		return nil, fmt.Errorf(
-			"season pack files do not match declared season: %s",
-			source,
-		)
-	}
-	paths := make([]string, 0, len(files))
-	for _, file := range files {
-		paths = append(paths, file.Path)
-	}
-	return copyFiles(paths, source, destination)
-}
-
 // PackFileResult is the outcome of processing one staged pack episode.
 type PackFileResult struct {
 	Season       int64

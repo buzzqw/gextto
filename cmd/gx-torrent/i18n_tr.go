@@ -71,10 +71,6 @@ func uiTemplatesFor(page, lang string) *template.Template {
 	return actual.(*template.Template)
 }
 
-// uiTemplates keeps the old name for the main page in the source language: the
-// tests that execute it directly do not need a dictionary.
-func uiTemplates() *template.Template { return uiTemplatesFor("ui", "") }
-
 // uiTemplateFuncMap is the set of helpers every page can use.
 func uiTemplateFuncMap() template.FuncMap {
 	return template.FuncMap{

@@ -1269,13 +1269,7 @@ func uiWantedSeasonChip(s wantedSeasonStat) string {
 	return `<span class="chip seasonchip">` + fmt.Sprintf("S%02d", s.Season) + ` ` + strings.Join(parts, " ") + `</span>`
 }
 
-// uiWantedMovieStatusHTML shows the state of a wanted movie and links to its
-// torrent in the session when there is one.
-func (d *Daemon) uiWantedMovieStatusHTML(w wantedEntry, stats wantedStats, lang string) string {
-	return d.uiWantedMovieStatusHTMLWithMedia(w, stats, lang, d.wantedSessionMedia(w))
-}
-
-// uiWantedMovieStatusHTMLWithMedia is uiWantedMovieStatusHTML with the
+// uiWantedMovieStatusHTMLWithMedia renders the status of a film, with the
 // session media already read by the page snapshot.
 func (d *Daemon) uiWantedMovieStatusHTMLWithMedia(w wantedEntry, stats wantedStats, lang string, mediaByEpisode map[wantedEpisode]torrentInfo) string {
 	tr := func(phrase string) string { return uiTr(lang, phrase) }
@@ -1292,23 +1286,6 @@ func (d *Daemon) uiWantedMovieStatusHTMLWithMedia(w wantedEntry, stats wantedSta
 	}
 	// The badge already says nothing was found.
 	return ""
-}
-
-// wantedProgress returns how many episodes (or releases) were taken for a
-// wanted title and when its indexers were last searched.
-func (d *Daemon) wantedProgress(w wantedEntry) (taken int, lastSearch time.Time) {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	prefix := strings.TrimSpace(w.Name) + "\x00"
-	for key, eps := range d.state.WantedTaken {
-		if strings.HasPrefix(key, prefix) {
-			taken += len(eps)
-		}
-	}
-	if last := d.state.WantedSearchLast[strings.TrimSpace(w.Name)]; last > 0 {
-		lastSearch = time.Unix(last, 0)
-	}
-	return taken, lastSearch
 }
 
 // uiWantedSourceWarnHTML warns when there is no feed and no indexer: the

@@ -101,13 +101,6 @@ func (profile *QualityProfile) UnmarshalJSON(data []byte) error {
 	}
 }
 
-func profileQualityLabel(rank int) string {
-	if rank <= 0 || rank > len(profileQualityLabels) {
-		return ""
-	}
-	return profileQualityLabels[rank-1]
-}
-
 func splitProfileQualityList(raw string) []string {
 	return strings.FieldsFunc(raw, func(r rune) bool {
 		return r == ',' || r == ';' || r == ' ' || r == '\t' || r == '\n'

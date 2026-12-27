@@ -56,12 +56,6 @@ func (c *Core) SetDownloads(downloads []emuleqt.Download) {
 	c.mu.Unlock()
 }
 
-func (c *Core) SetShared(files []emuleqt.SharedFile) {
-	c.mu.Lock()
-	c.shared = files
-	c.mu.Unlock()
-}
-
 func (c *Core) SetResults(results []emuleqt.SearchResult) {
 	c.mu.Lock()
 	c.results = results
@@ -85,18 +79,6 @@ func (c *Core) Added() []string {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return append([]string(nil), c.added...)
-}
-func (c *Core) Calls() []string {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return append([]string(nil), c.calls...)
-}
-
-// Limits are the last speed limits set, KiB/s.
-func (c *Core) Limits() (int64, int64) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.limits[0], c.limits[1]
 }
 
 // SetPreferences makes the core report these schema keys and values: the

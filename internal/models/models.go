@@ -551,11 +551,6 @@ type LiveEpisodeKey struct {
 	Episode int64
 }
 
-// IsEmpty reports whether nothing is currently downloading.
-func (l *LiveDownloads) IsEmpty() bool {
-	return l == nil || (len(l.Hashes) == 0 && len(l.Episodes) == 0)
-}
-
 // ApprovalContext carries extra data for the approval decision.
 type ApprovalContext struct {
 	Archive *ArchiveQualityIndex

@@ -6,7 +6,6 @@ package gextto
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"math"
 	"net/http"
@@ -32,24 +31,6 @@ func parseIntOrNil(value string) any {
 		return nil
 	}
 	return parsed
-}
-
-func idFromAny(value any) (int64, bool) {
-	switch typed := value.(type) {
-	case float64:
-		return int64(typed), true
-	case int64:
-		return typed, true
-	case int:
-		return int64(typed), true
-	case json.Number:
-		parsed, err := typed.Int64()
-		if err != nil {
-			return 0, false
-		}
-		return parsed, true
-	}
-	return 0, false
 }
 
 func MovieDetail(w http.ResponseWriter, r *http.Request, s *AppState) {

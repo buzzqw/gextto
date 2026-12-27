@@ -1798,17 +1798,8 @@ func tevTorrentInTempOrRamdisk(cfg *Config, db *Database, hash, savePath string)
 	return false
 }
 
-// tevCompletedSourceKeptInPlace reports whether a completed torrent has no
-// separate library copy outside its download folder (a comic, a free-search
-// download, a foreign torrent, or a release with no configured library) and
-// has already left any temporary or RAM-disk staging folder. Removing it at
-// seed end must drop only the session entry and keep its files intact.
-func tevCompletedSourceKeptInPlace(cfg *Config, db *Database, torrent models.TorrentView) bool {
-	return tevCompletedSourceKeptInPlaceWithState(cfg, db, torrent, tevLoadSeedState(db, torrent.Hash))
-}
-
-// tevCompletedSourceKeptInPlaceWithState is tevCompletedSourceKeptInPlace
-// with the per-torrent state already read: the status and metadata queries
+// tevCompletedSourceKeptInPlaceWithState tells whether a completed source
+// stays where it is, with the per-torrent state already read: the status and metadata queries
 // that used to run here (up to three per call) reuse the threaded values.
 func tevCompletedSourceKeptInPlaceWithState(cfg *Config, db *Database, torrent models.TorrentView, state *tevSeedState) bool {
 	if cfg == nil || db == nil {

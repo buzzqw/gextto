@@ -146,7 +146,7 @@ type v1Info struct {
 	Source      string         `bencode:"source,omitempty"`
 }
 
-// createV1Info is the v1 path: NewInfoBytes plus the optional "source".
+// createV1Info is the v1 path: the info dictionary with the optional "source".
 func createV1Info(opt CreationOptions) ([]byte, error) {
 	name := opt.Name
 	single, err := resolveCreationLayout(opt.Root, opt.Paths, &name)

@@ -149,11 +149,6 @@ type retryOptions struct {
 	maxElapsedTime time.Duration
 }
 
-// WithBackOff sets the backoff policy. The default is NewExponentialBackOff.
-func WithBackOff(b BackOff) RetryOption {
-	return func(o *retryOptions) { o.backOff = b }
-}
-
 // WithMaxElapsedTime limits the total wall-clock time spent retrying. Zero
 // disables the limit.
 func WithMaxElapsedTime(d time.Duration) RetryOption {

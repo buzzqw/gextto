@@ -427,14 +427,6 @@ func NewInfo(b []byte, utf8 bool, pad bool) (*Info, error) {
 	return newInfo(b, utf8, pad, Limits{})
 }
 
-// NewInfoWithLimits is NewInfo under the caller's file-count ceiling: a
-// MaxFiles above zero governs in the parser itself, below and above the
-// parser default, so a session configured past the default is not silently
-// capped there.
-func NewInfoWithLimits(b []byte, utf8 bool, pad bool, lim Limits) (*Info, error) {
-	return newInfo(b, utf8, pad, lim)
-}
-
 func newInfo(b []byte, utf8 bool, pad bool, lim Limits) (*Info, error) {
 	if err := bencodecheck.Validate(b); err != nil {
 		return nil, err
@@ -668,53 +660,6 @@ func parsePrivateField(s bencode.RawMessage) bool {
 		return true
 	}
 	return stringVal != "" && stringVal != "0"
-}
-
-// NewInfoBytes hashes the files on disk into an info dict.
-func NewInfoBytes(root string, paths []string, private bool, pieceLength uint32, name string, log logger.Logger) ([]byte, error) {
-	single, err := resolveCreationLayout(root, paths, &name)
-	if err != nil {
-		return nil, err
-	}
-	totalLength, err := findTotalLength(paths)
-	if err != nil {
-		return nil, err
-	}
-	if totalLength == 0 {
-		return nil, errors.New("no files")
-	}
-	if pieceLength == 0 {
-		pieceLength = calculatePieceLength(totalLength)
-		log.Infof("Calculated piece length: %d K", pieceLength>>10)
-	} else if pieceLength%(16<<10) != 0 {
-		return nil, errPieceLength
-	}
-	if pieceLength > maxPieceLength {
-		return nil, errPieceLengthBig
-	}
-	files, pieces, err := hashFiles(root, paths, pieceLength, log)
-	if err != nil {
-		return nil, err
-	}
-	b := struct {
-		Name        string `bencode:"name"`
-		Private     bool   `bencode:"private"`
-		PieceLength uint32 `bencode:"piece length"`
-		Pieces      []byte `bencode:"pieces"`
-		Length      int64  `bencode:"length,omitempty"` // Single File Mode
-		Files       []file `bencode:"files,omitempty"`  // Multiple File mode
-	}{
-		Name:        name,
-		Private:     private,
-		PieceLength: pieceLength,
-		Pieces:      pieces,
-	}
-	if single {
-		b.Length = totalLength
-	} else {
-		b.Files = files
-	}
-	return bencode.EncodeBytes(b)
 }
 
 // resolveCreationLayout validates the creation arguments and defaults the

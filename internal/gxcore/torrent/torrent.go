@@ -830,11 +830,6 @@ func (t *torrent) pexAllowed() bool {
 	return t.session.config.PEXEnabled && !t.privateSwarm() && !t.noPEX
 }
 
-// DisableLogging silences console logging; call before NewSession.
-func DisableLogging() {
-	logger.Disable()
-}
-
 // fileStatsFromBitfield derives per-file completion from the verified
 // bitfield for pieces-less (stopped) torrents.
 func (t *torrent) fileStatsFromBitfield() ([]FileStats, error) {

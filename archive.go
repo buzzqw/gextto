@@ -1057,28 +1057,6 @@ func (a *Archive) Count() (int64, error) {
 	return count, nil
 }
 
-// Browse returns up to `limit` archive entries, optionally filtered by an FTS5
-// query.
-func (a *Archive) Browse(query string, limit int) ([]ArchiveEntry, error) {
-	// FTS5 `MATCH` cannot be used inside an `OR` expression (SQLite raises
-	// "unable to use function MATCH in the requested context"), so the
-	// filtered and unfiltered queries are kept separate.
-	term := ftsQuery(query)
-	limit = clampInt(limit, 1, 500)
-	if term == "" {
-		rows, err := a.reader().Query("SELECT id,title,magnet,COALESCE(source,'archive'),COALESCE(quality_score,0),added_at FROM archive ORDER BY added_at DESC LIMIT ?1", limit)
-		if err != nil {
-			return nil, err
-		}
-		return scanArchiveEntries(rows)
-	}
-	rows, err := a.reader().Query("SELECT archive.id,archive.title,archive.magnet,COALESCE(archive.source,'archive'),COALESCE(archive.quality_score,0),archive.added_at FROM archive JOIN archive_fts ON archive_fts.rowid=archive.id WHERE archive_fts MATCH ?1 ORDER BY archive.added_at DESC LIMIT ?2", term, limit)
-	if err != nil {
-		return nil, err
-	}
-	return scanArchiveEntries(rows)
-}
-
 // InfoHashesByID returns the info hash the archive knows for each id, for the
 // rows whose link is a `.torrent` URL: the hash is learned when the file is
 // read, and the browse queries do not carry it. Ids without a valid hash are
@@ -1512,11 +1490,6 @@ func archiveRetentionDays(settings map[string]string) (int64, bool) {
 		}
 	}
 	return 0, false
-}
-
-// CleanupOlderThan deletes archive rows older than `days` days.
-func (a *Archive) CleanupOlderThan(days int64) (int, error) {
-	return a.CleanupOlderThanKeeping(days, 0)
 }
 
 // CleanupOlderThanKeeping deletes archive rows older than `days` days, always

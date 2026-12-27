@@ -2708,9 +2708,6 @@ func lastYearToken(title string, limit int) (int64, bool) {
 // the end (the separator may itself be a non-word byte) are handled by checking
 // the byte after the token.
 func firstTechTokenIndexLow(low string) int {
-	type token struct {
-		text string
-	}
 	tokens := [...]string{
 		"480p", "576p", "720p", "1080p", "1080i", "2160p", "4320p", "4k", "uhd",
 		"bluray", "bdrip", "webdl", "webrip", "hdtv", "dvdrip", "remux",
@@ -2840,12 +2837,6 @@ var (
 )
 
 var parseAbsoluteEpisodeReplacer = strings.NewReplacer(".", " ", "_", " ")
-
-// parseAbsoluteEpisode returns the series name and absolute episode number of
-// an anime-style title, or nil when the title does not look like one.
-func parseAbsoluteEpisode(title string) (*string, *int64) {
-	return parseAbsoluteEpisodeLow(title, strings.ToLower(title))
-}
 
 func parseAbsoluteEpisodeLow(title, low string) (*string, *int64) {
 	// Most movie titles carry none of the shapes these four anchored patterns

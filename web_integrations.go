@@ -330,64 +330,6 @@ func SimklWatchlist(w http.ResponseWriter, r *http.Request, s *AppState) {
 	jsonResponse(w, value)
 }
 
-func collectWatchlistEntries(value any, out *[][2]string) {
-	switch typed := value.(type) {
-	case []any:
-		for _, item := range typed {
-			collectWatchlistEntries(item, out)
-		}
-	case map[string]any:
-		if raw, ok := typed["title"]; ok {
-			if title, ok := raw.(string); ok {
-				year := ""
-				if y, ok := typed["year"].(float64); ok {
-					year = fmt.Sprintf("%d", int64(y))
-				} else if y, ok := typed["year"].(int64); ok {
-					year = fmt.Sprintf("%d", y)
-				}
-				*out = append(*out, [2]string{title, year})
-				return
-			}
-		}
-		for _, child := range typed {
-			collectWatchlistEntries(child, out)
-		}
-	}
-}
-
-func collectWatchlist(value any, out *[][3]string) {
-	switch typed := value.(type) {
-	case []any:
-		for _, item := range typed {
-			collectWatchlist(item, out)
-		}
-	case map[string]any:
-		typedFound := false
-		for key, child := range typed {
-			var kind string
-			switch key {
-			case "show", "shows", "anime", "series", "tv":
-				kind = "series"
-			case "movie", "movies":
-				kind = "movie"
-			default:
-				continue
-			}
-			typedFound = true
-			entries := [][2]string{}
-			collectWatchlistEntries(child, &entries)
-			for _, entry := range entries {
-				*out = append(*out, [3]string{kind, entry[0], entry[1]})
-			}
-		}
-		if !typedFound {
-			for _, child := range typed {
-				collectWatchlist(child, out)
-			}
-		}
-	}
-}
-
 // SimklAuthPoll handles POST /api/simkl/auth/poll.
 func SimklAuthPoll(w http.ResponseWriter, r *http.Request, s *AppState) {
 	var input AuthCode

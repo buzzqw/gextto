@@ -1229,12 +1229,6 @@ func blocklistReasonLabel(code string) string {
 	}
 }
 
-// v2Fmt formats a plain value for a column. The table body goes through
-// v2FmtCached; this wrapper keeps the no-memoization behaviour in one place.
-func v2Fmt(value any, format string) string {
-	return v2FmtCached(value, format, nil)
-}
-
 func v2FmtCached(value any, format string, cache *v2RenderCache) string {
 	switch format {
 	case "bool":

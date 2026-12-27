@@ -69,11 +69,6 @@ type Command struct {
 	Options UpdateOptions
 }
 
-// DefaultCommand returns the command used when no arguments are given.
-func DefaultCommand() Command {
-	return Command{Kind: CommandServe}
-}
-
 // Parse parses the process arguments, excluding `argv[0]`.
 func Parse(args []string) Command {
 	if len(args) > 0 && args[0] == "migrate" {

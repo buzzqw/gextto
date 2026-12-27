@@ -782,20 +782,6 @@ func disableFeedInConfig(cfg *Config, rawURL string) (bool, error) {
 	return true, nil
 }
 
-// SearchQuery is the gap-fill title search: the whole fan-out is bounded by the
-// automatic timeout.
-func (e *Engine) SearchQuery(ctx context.Context, cfg *Config, query string) []models.Release {
-	searchCtx, cancel := context.WithTimeout(ctx, automaticSearchTimeout)
-	defer cancel()
-	items := e.SearchQueryIDs(searchCtx, cfg, query, nil)
-	if errors.Is(searchCtx.Err(), context.DeadlineExceeded) {
-		logging.Warn("gap-fill title search timed out",
-			"query", query,
-			"timeout_secs", int(automaticSearchTimeout.Seconds()))
-	}
-	return items
-}
-
 // SearchQueryManual is the interactive search: Torznab indexers stay available
 // for their whole search, while each web engine gets a short budget of its own
 // once it starts, so a source waiting for a slot is not cut off unseen.
@@ -810,11 +796,6 @@ func (e *Engine) SearchQueryManual(ctx context.Context, cfg *Config, query strin
 func (e *Engine) SearchQueryManualAll(ctx context.Context, cfg *Config, query string) []models.Release {
 	timeout := manualSearchTimeout
 	return searchOneWithDB(ctx, cfg, query, nil, &timeout, e.db, true)
-}
-
-// SearchQueryIDs searches with explicit external ids (`tvdbid`/`tmdbid`).
-func (e *Engine) SearchQueryIDs(ctx context.Context, cfg *Config, query string, externalIDs [][2]string) []models.Release {
-	return searchOneWithDB(ctx, cfg, query, externalIDs, nil, e.db, false)
 }
 
 // searchProgress is how many sources of one search have answered so far, and

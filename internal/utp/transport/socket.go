@@ -96,26 +96,8 @@ type Socket struct {
 	recvWindow int
 }
 
-func listenPacket(network, addr string) (net.PacketConn, error) {
-	return net.ListenPacket(network, addr)
-}
-
-// NewSocket creates a Socket over a new packet connection of the given network
-// (empty means "udp") and address ("host:port").
-func NewSocket(network, addr string) (*Socket, error) {
-	if network == "" {
-		network = "udp"
-	}
-	pc, err := listenPacket(network, addr)
-	if err != nil {
-		return nil, err
-	}
-	return NewSocketFromPacketConn(pc)
-}
-
 // NewSocketFromPacketConn creates a Socket over pc, which the Socket then owns
-// and closes. To keep pc after the Socket closes, use
-// NewSocketFromPacketConnNoClose.
+// and closes.
 func NewSocketFromPacketConn(pc net.PacketConn) (*Socket, error) {
 	s := &Socket{
 		backlog:     make(map[syn]struct{}, backlog),
@@ -129,12 +111,6 @@ func NewSocketFromPacketConn(pc net.PacketConn) (*Socket, error) {
 	socketMu.Unlock()
 	go s.reader()
 	return s, nil
-}
-
-// NewSocketFromPacketConnNoClose is NewSocketFromPacketConn for a PacketConn
-// that outlives the Socket.
-func NewSocketFromPacketConnNoClose(pc net.PacketConn) (*Socket, error) {
-	return NewSocketFromPacketConn(packetConnNopCloser{pc})
 }
 
 // SetReceiveWindow sets the receive window connections created from now on

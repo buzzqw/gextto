@@ -134,12 +134,6 @@ func NewV2Info(b []byte) (*Info, error) {
 	return newV2Info(b, Limits{})
 }
 
-// NewV2InfoWithLimits is NewV2Info under the caller's file-count ceiling,
-// the v2 counterpart of NewInfoWithLimits.
-func NewV2InfoWithLimits(b []byte, lim Limits) (*Info, error) {
-	return newV2Info(b, lim)
-}
-
 func newV2Info(b []byte, lim Limits) (*Info, error) {
 	if err := bencodecheck.Validate(b); err != nil {
 		return nil, err
