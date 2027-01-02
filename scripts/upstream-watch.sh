@@ -28,6 +28,7 @@ REPOS=(
 	arvidn/libtorrent
 	qbittorrent/qBittorrent
 	transmission/transmission
+	retransmission/retransmission
 	aria2/aria2
 	ikatson/rqbit
 	deluge-torrent/deluge
@@ -61,7 +62,7 @@ for repo in "${REPOS[@]}"; do
 			--jq ".[] | select(.published_at >= \"$since\") | \"### \(.tag_name) \(.published_at[:10])\n\(.body // \"\")\n\"" || true
 		echo
 		echo "## Merged pull requests"
-		gh search prs --repo "$repo" --merged-at ">=$since" --limit 300 \
+		gh search prs --repo "$repo" --merged-at ">=$since" --limit 1000 \
 			--json number,title --jq '.[] | "- #\(.number) \(.title)"' || true
 		echo
 		echo "## Issues opened (most discussed first)"

@@ -120,7 +120,7 @@ conflict with another, the more specific one wins.
   instance of `scripts/gx-core-test.sh`). Details: `docs/gx-core.md`.
 - **Upstream review, once a month**: gx-core gets few reports of its own, so
   the releases, merged PRs and issues of the other clients (rain, anacrolix,
-  libtorrent, qBittorrent, Transmission, aria2, rqbit, …) are read on its
+  libtorrent, qBittorrent, Transmission, Retransmission, aria2, rqbit, …) are read on its
   behalf. `scripts/upstream-watch.sh` collects them since the last commit whose
   message says `upstream review`; when that commit is more than a month old,
   do the review without waiting to be asked. The review looks for **both**
