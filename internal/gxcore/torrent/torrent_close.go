@@ -83,11 +83,14 @@ func (t *torrent) closePeer(pe *peer.Peer) {
 	if t.piecePicker != nil {
 		t.piecePicker.HandleDisconnect(pe)
 	}
-	t.unchoker.HandleDisconnect(pe)
+	freedSlot := t.unchoker.Release(pe)
 	t.pexDropPeer(pe.WatchAddr())
 	t.dialAddresses()
 	t.session.metrics.Peers.Dec(1)
 	if s := t.status(); s != Stopping && s != Stopped {
+		if freedSlot {
+			t.fillFreedUploadSlot()
+		}
 		t.emitPeer(EventPeerDisconnected, pe.Addr().String())
 	}
 }

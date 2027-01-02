@@ -24,6 +24,12 @@ creazione, app sul telefono — valgono **soltanto per la versione standalone** 
 non cambiano l'interfaccia di Gextto, dove quelle pagine non esistono. Le
 correzioni al motore valgono invece per entrambi.
 
+## 2 gennaio 2027
+- **L'upload non resta fermo quando un peer se ne va.** Quando chi stava scaricando da te si scollegava o aveva finito, il suo posto restava vuoto fino a dieci secondi; ora passa subito a chi è in attesa. Inoltre il posto di prova, quello che dà una possibilità a un peer ancora sconosciuto, dura trenta secondi come prevede il protocollo e non più dieci: chi riceve ha il tempo di ricambiare. Vale per Gextto e per gx-torrent da solo. **Cosa devi fare:** niente.
+- **Chi fa seed cerca chi deve ancora scaricare.** Un torrent completo tiene poche connessioni in uscita e le sprecava anche verso peer che gli altri client segnalavano già come completi. Ora li salta. **Cosa devi fare:** niente.
+- **Web seed e tracker particolari funzionano meglio.** Un web seed che rimanda a un altro sito, per esempio Google Drive, poteva rispondere con il file intero invece del pezzo chiesto e veniva scartato; ora il nuovo sito non riceve più l'indirizzo di partenza. Un tracker che assegna un identificativo con caratteri speciali riceve indietro proprio quello. **Cosa devi fare:** niente.
+- **Più protezione dai peer ostili.** Un peer su Internet non può più far provare a gx-torrent un collegamento verso un indirizzo della tua rete di casa, e un torrent v2 con una dimensione dei pezzi non valida viene rifiutato all'aggiunta, invece di restare fermo senza mai completarsi. **Cosa devi fare:** niente.
+
 ## 27 dicembre 2026
 - **La trama compare anche quando su TMDB manca nella tua lingua.** Per i titoli recenti TMDB spesso non ha ancora la traduzione e la scheda del film o della serie restava senza trama. Ora in quel caso si legge quella in inglese, finché non arriva la traduzione; una trama già salvata con il film ha la precedenza. **Cosa devi fare:** niente.
 - **La ricerca web su LimeTorrents torna a dare risultati.** I collegamenti ai magnet portavano a un indirizzo che non funziona e la riserva rifiutava Gextto: la fonte non trovava più nulla. Inoltre una ricerca senza risultati veniva segnalata nel log come fonte non raggiungibile: ora l'avviso compare solo quando il sito non risponde davvero. **Cosa devi fare:** niente.

@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"net/url"
@@ -464,8 +465,24 @@ func webseedHTTPClient(cfg Config, bl *blocklist.Blocklist) http.Client {
 			TLSClientConfig:       &tls.Config{InsecureSkipVerify: !cfg.WebseedVerifyTLS}, // nolint: gosec
 			ResponseHeaderTimeout: cfg.WebseedResponseHeaderTimeout,
 		},
-		Jar: cfg.CookieJar,
+		Jar:           cfg.CookieJar,
+		CheckRedirect: webseedRedirect,
 	}
+}
+
+// maxWebseedRedirects is the limit net/http applies on its own.
+const maxWebseedRedirects = 10
+
+// webseedRedirect follows a redirect without telling the new host where it
+// came from. net/http adds a Referer, and some download hosts answer a range
+// request from another site with the whole file, which is useless past its
+// first byte; the address may also carry a key meant for the first host alone.
+func webseedRedirect(req *http.Request, via []*http.Request) error {
+	if len(via) >= maxWebseedRedirects {
+		return fmt.Errorf("stopped after %d redirects", maxWebseedRedirects)
+	}
+	req.Header.Del("Referer")
+	return nil
 }
 
 // advertiseExtensions sets our handshake reserved bits: fast (BEP 6) and

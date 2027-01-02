@@ -146,7 +146,9 @@ func (t *HTTPTracker) announceQuery(req tracker.AnnounceRequest) string {
 	}
 	if t.trackerID != "" {
 		sb.WriteString("&trackerid=")
-		sb.WriteString(t.trackerID)
+		// The id is whatever bytes the tracker chose: left as it is, a "&" or a
+		// space would change the rest of the announce.
+		sb.WriteString(url.QueryEscape(t.trackerID))
 	}
 	sb.WriteString("&key=")
 	sb.WriteString(hex.EncodeToString(req.Torrent.PeerID[16:20]))

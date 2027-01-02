@@ -155,6 +155,11 @@ func newV2Info(b []byte, lim Limits) (*Info, error) {
 	if ib.PieceLength > maxParsedPieceLength {
 		return nil, errParsedPieceTooBig
 	}
+	// BEP 52: a power of two, 16 KiB at least. Any other size has no layer in
+	// the merkle trees, so no piece could ever be verified.
+	if ib.MetaVersion == 2 && merkle.PieceLevel(int(ib.PieceLength)) < 0 {
+		return nil, fmt.Errorf("piece length %d of a v2 torrent is not a power of two of at least %d", ib.PieceLength, merkle.BlockSize)
+	}
 	i := &Info{
 		PieceLength: ib.PieceLength,
 		Name:        ib.Name,

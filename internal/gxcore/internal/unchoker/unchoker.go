@@ -51,10 +51,32 @@ func New(numUnchoked, numOptimisticUnchoked int) *Unchoker {
 	}
 }
 
-// HandleDisconnect forgets a peer from both slot sets.
-func (u *Unchoker) HandleDisconnect(pe Peer) {
+// Release takes back the slot of a peer that disconnected or wants nothing any
+// more, and reports whether it held one. The peer is not choked: it asks for
+// nothing, and the next round settles it if it changes its mind.
+func (u *Unchoker) Release(pe Peer) bool {
+	_, regular := u.peersUnchoked[pe]
+	_, optimistic := u.peersUnchokedOptimistic[pe]
+	if !regular && !optimistic {
+		return false
+	}
+	pe.SetOptimistic(false)
 	delete(u.peersUnchoked, pe)
 	delete(u.peersUnchokedOptimistic, pe)
+	return true
+}
+
+// FillFreeSlots gives the empty slots to the peers waiting for one, in the
+// order the next round would rank them.
+func (u *Unchoker) FillFreeSlots(allPeers []Peer, torrentCompleted bool) {
+	waiting := interestedOnly(allPeers)
+	sortBySpeed(waiting, torrentCompleted)
+	for _, pe := range waiting {
+		if len(u.peersUnchoked) >= u.numUnchoked && len(u.peersUnchokedOptimistic) >= u.numOptimisticUnchoked {
+			return
+		}
+		u.FastUnchoke(pe)
+	}
 }
 
 // SetNumUnchoked resizes the regular slots (minimum one). Call it from the
@@ -80,6 +102,11 @@ func (u *Unchoker) TickUnchoke(allPeers []Peer, torrentCompleted bool) {
 		rest = dealOptimistic(u, rest)
 	}
 	for _, pe := range rest {
+		if !optimistic && pe.Optimistic() {
+			// It keeps its slot until the next optimistic round: a peer
+			// needs more than one round to show what it gives back.
+			continue
+		}
 		u.chokePeer(pe)
 	}
 	u.round = (u.round + 1) % 3
@@ -148,8 +175,10 @@ func (u *Unchoker) unchokePeer(pe Peer) {
 			// Promote into the regular set.
 			pe.SetOptimistic(false)
 			delete(u.peersUnchokedOptimistic, pe)
-			u.peersUnchoked[pe] = struct{}{}
 		}
+		// A peer that gave its slot back and wants data again is unchoked
+		// but holds none: it takes one here.
+		u.peersUnchoked[pe] = struct{}{}
 		return
 	}
 	pe.Unchoke()
@@ -175,6 +204,10 @@ func (u *Unchoker) optimisticUnchokePeer(pe Peer) {
 // FastUnchoke unchokes an interested peer immediately when slots remain,
 // instead of making it wait for the next round.
 func (u *Unchoker) FastUnchoke(pe Peer) {
+	if !pe.Choking() && pe.Interested() && !pe.Optimistic() && len(u.peersUnchoked) < u.numUnchoked {
+		u.unchokePeer(pe)
+		return
+	}
 	if pe.Choking() && pe.Interested() && len(u.peersUnchoked) < u.numUnchoked {
 		u.unchokePeer(pe)
 	}

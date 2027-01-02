@@ -677,6 +677,12 @@ func (t *torrent) getPeersForUnchoker() []unchoker.Peer {
 	return peers
 }
 
+// fillFreedUploadSlot hands the upload slot a peer just gave back to one that
+// is waiting, instead of leaving it empty until the next round (10 s).
+func (t *torrent) fillFreedUploadSlot() {
+	t.unchoker.FillFreeSlots(t.getPeersForUnchoker(), t.completed)
+}
+
 // Name is the display name: the rename override when there is one, otherwise
 // the name the torrent was added with.
 func (t *torrent) Name() string {

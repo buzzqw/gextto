@@ -470,3 +470,22 @@ func TestV2SharedPiecesRootSameLengthAllowed(t *testing.T) {
 		t.Fatalf("V2Files = %d, want 2", len(info.V2Files))
 	}
 }
+
+// TestV2PieceLengthMustBeAPowerOfTwo: BEP 52 wants a power of two of at least
+// 16 KiB; any other size was accepted and no piece could ever be verified.
+func TestV2PieceLengthMustBeAPowerOfTwo(t *testing.T) {
+	for length, valid := range map[int]bool{8192: false, 16384: true, 49152: false, 65536: true} {
+		b, err := bencode.EncodeBytes(map[string]any{
+			"name": "x", "piece length": length, "meta version": 2,
+			"file tree": map[string]any{
+				"x": map[string]any{"": map[string]any{"length": 100, "pieces root": string(make([]byte, merkle.HashSize))}},
+			},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := NewV2Info(b); (err == nil) != valid {
+			t.Errorf("piece length %d: error %v, want valid = %v", length, err, valid)
+		}
+	}
+}

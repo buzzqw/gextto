@@ -176,9 +176,25 @@ func (t *torrent) handleHolepunchConnect(sender *peer.Peer, msg peerprotocol.Hol
 		t.log.Debugf("holepunch connect from %s ignored: %d introductions already in flight", sender.Addr(), t.holepunchDials)
 		return
 	}
+	if from := sender.Addr(); from != nil && !holepunchTargetPlausible(from.IP, endpoint.IP) {
+		t.log.Debugf("holepunch connect from %s ignored: %s is a private address", sender.Addr(), endpoint)
+		return
+	}
 	sender.HolepunchConnects++
 	t.log.Debugf("holepunch connect from %s: dialing %s", sender.Addr(), endpoint)
 	t.dialHolepunch(endpoint)
+}
+
+// privateEndpoint reports an address only a host of the same network can reach.
+func privateEndpoint(ip net.IP) bool {
+	return localEndpoint(ip) || ip.IsPrivate()
+}
+
+// holepunchTargetPlausible reports whether a relay at from can know a peer at
+// target. A relay on the Internet is never connected to an address of our
+// network: naming one asks us to knock on someone's LAN service.
+func holepunchTargetPlausible(from, target net.IP) bool {
+	return !privateEndpoint(target) || privateEndpoint(from)
 }
 
 // dialHolepunch starts an outgoing handshake to an endpoint reached through a
@@ -209,7 +225,7 @@ func (t *torrent) dialHolepunch(endpoint *net.TCPAddr) {
 		t.peerID,
 		t.infoHash,
 		t.outgoingHandshakerResultC,
-		t.session.extensions,
+		t.ourExtensions(),
 		t.session.config.DisableOutgoingEncryption,
 		t.session.config.ForceOutgoingEncryption,
 	)

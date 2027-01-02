@@ -103,3 +103,23 @@ func assertHolepunchError(t *testing.T, actions []holepunchRelayMsg, want peerpr
 		t.Fatalf("error = %+v, want code %d", msg, want)
 	}
 }
+
+// TestHolepunchTargetPlausible: only a relay on our own network may introduce
+// us to one of its addresses.
+func TestHolepunchTargetPlausible(t *testing.T) {
+	cases := []struct {
+		from, target string
+		want         bool
+	}{
+		{"8.8.8.8", "9.9.9.9", true},
+		{"8.8.8.8", "192.168.1.1", false},
+		{"2001:4860:4860::8888", "fd00::1", false},
+		{"192.168.1.5", "192.168.1.30", true},
+		{"192.168.1.5", "9.9.9.9", true},
+	}
+	for _, c := range cases {
+		if got := holepunchTargetPlausible(net.ParseIP(c.from), net.ParseIP(c.target)); got != c.want {
+			t.Errorf("relay %s, target %s: %v, want %v", c.from, c.target, got, c.want)
+		}
+	}
+}

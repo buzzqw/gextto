@@ -2100,7 +2100,9 @@ libtorrent; it is not libtorrent's proprietary DHT-node relay.
   a link-local service. A private LAN address stays reachable — the peer behind
   the same NAT is what BEP 55 is for — and the operator's **manual** peers are
   not filtered at all. libtorrent drew the same line (2.1.1, "validate
-  peer-supplied endpoints against local addresses").
+  peer-supplied endpoints against local addresses"). The LAN address must come
+  from a relay on a private network too: a relay on the Internet is never
+  connected to one, so its `connect` is ignored.
 - **A peer that did not advertise the extension gets no reply.** The rendezvous
   reply is addressed with the ID the *sender* advertised, so a peer that never
   announced `ut_holepunch` cannot receive one: the message is dropped instead of
@@ -3086,7 +3088,8 @@ peer may take the slot of the oldest idle connection (a peer that brings
 nothing, past its new-peer grace period): a peer transferring, interested,
 downloading or still being judged is never closed, so a seeding torrent does
 not refuse new leechers while idle connections hold its slots. The upload slots change the
-number of peers the unchoker keeps unblocked.
+number of peers the unchoker keeps unblocked; a slot given back by a peer that
+leaves or wants nothing more goes at once to a waiting one.
 
 **Automatic per-torrent cap** (`conn_auto` in the queue policy, on by default;
 *Automatic connections* on the daemon page, *Connessioni automatiche* in

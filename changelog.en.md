@@ -23,6 +23,12 @@ create, the app on the phone — apply **only to the standalone version** and do
 not change Gextto's interface, where those pages do not exist. Engine fixes, on
 the other hand, apply to both.
 
+## 2 January 2027
+- **Uploading no longer pauses when a peer leaves.** When someone downloading from you disconnected or had finished, their place stayed empty for up to ten seconds; now it goes at once to a peer that is waiting. The trial place, the one that gives an unknown peer a chance, also lasts thirty seconds as the protocol says instead of ten, so the peer has time to give something back. It applies to Gextto and to gx-torrent on its own. **What you need to do:** nothing.
+- **A seeding torrent looks for peers that still have to download.** A complete torrent keeps few outgoing connections, and it wasted some on peers that other clients had already marked as complete. Now it skips them. **What you need to do:** nothing.
+- **Unusual web seeds and trackers work better.** A web seed that redirects to another site, Google Drive for example, could answer with the whole file instead of the part asked for and was discarded; the new site is no longer told the address it was reached from. A tracker that assigns an identifier with special characters gets exactly that one back. **What you need to do:** nothing.
+- **More protection from hostile peers.** A peer on the Internet can no longer make gx-torrent try a connection to an address on your home network, and a v2 torrent with an invalid piece size is refused when it is added instead of sitting there without ever completing. **What you need to do:** nothing.
+
 ## 27 December 2026
 - **The plot is shown even when TMDB does not have it in your language.** For recent titles TMDB often has no translation yet, and the page of the film or series was left without a plot. In that case you now read the English one, until the translation arrives; a plot already saved with the film comes first. **What you have to do:** nothing.
 - **The web search on LimeTorrents gives results again.** The links to the magnets led to an address that does not work and the reserve refused Gextto: the source no longer found anything. Besides, a search without results was reported in the log as a source that could not be reached: now the warning appears only when the site really does not answer. **What you have to do:** nothing.

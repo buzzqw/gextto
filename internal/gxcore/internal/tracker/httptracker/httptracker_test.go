@@ -241,3 +241,20 @@ func bencodedText(s string) bencode.RawMessage {
 	}
 	return bencode.RawMessage(strconv.Itoa(len(s)) + ":" + s)
 }
+
+// TestHTTPAnnounceEscapesTheTrackerID: the id a tracker hands out goes back to
+// it as one value, whatever characters it contains.
+func TestHTTPAnnounceEscapesTheTrackerID(t *testing.T) {
+	const id = "a b&left=0#x"
+	u, _ := url.Parse("http://tracker.example/announce")
+	tr := New(u.String(), u, time.Second, &http.Transport{}, "test", 1<<20)
+	tr.trackerID = id
+	got, err := url.Parse(tr.announceQuery(tracker.AnnounceRequest{Torrent: tracker.Torrent{BytesLeft: 7}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := got.Query()
+	if q.Get("trackerid") != id || len(q["left"]) != 1 || q.Get("key") == "" {
+		t.Fatalf("query = %v, want the tracker id as one value", q)
+	}
+}

@@ -35,7 +35,7 @@ func TestPEXCandidatesAddedOnly(t *testing.T) {
 		Added:   compactAddr(t, "203.0.113.5:6881"),
 		Dropped: compactAddr(t, "198.51.100.9:51413"),
 	}
-	added4, added6 := pexCandidates(msg)
+	added4, added6 := pexCandidates(msg, false)
 	if len(added4) != 1 || added4[0].Port != 6881 || added4[0].IP.String() != "203.0.113.5" {
 		t.Fatalf("added4 = %v, want only the added peer", added4)
 	}
@@ -57,7 +57,7 @@ func TestPEXCandidatesAreCappedPerMessage(t *testing.T) {
 	for i := range 600 {
 		added6.WriteString(compactAddr(t, fmt.Sprintf("[2001:db8::1]:%d", 10000+i)))
 	}
-	added4, got6 := pexCandidates(peerprotocol.ExtensionPEXMessage{Added: added.String(), Added6: added6.String()})
+	added4, got6 := pexCandidates(peerprotocol.ExtensionPEXMessage{Added: added.String(), Added6: added6.String()}, false)
 	if len(added4) != maxPEXCandidatesPerList {
 		t.Fatalf("added4 = %d candidates, want the %d cap", len(added4), maxPEXCandidatesPerList)
 	}
@@ -74,11 +74,33 @@ func TestPEXCandidatesMalformedAndV6(t *testing.T) {
 		Added6:   compactAddr(t, "[2001:db8::1]:6881"),
 		Dropped6: compactAddr(t, "[2001:db8::2]:6881"),
 	}
-	added4, added6 := pexCandidates(msg)
+	added4, added6 := pexCandidates(msg, false)
 	if len(added4) != 0 {
 		t.Fatalf("added4 = %v, want none", added4)
 	}
 	if len(added6) != 1 || added6[0].IP.String() != "2001:db8::1" || added6[0].Port != 6881 {
 		t.Fatalf("added6 = %v, want only the added v6 peer", added6)
+	}
+}
+
+// TestPEXCandidatesSkipSeeds: a seeding torrent does not spend its few dials
+// on peers the sender already flagged as seeds; a flag list that does not match
+// the addresses is ignored.
+func TestPEXCandidatesSkipSeeds(t *testing.T) {
+	msg := peerprotocol.ExtensionPEXMessage{
+		Added:   compactAddr(t, "203.0.113.5:1") + compactAddr(t, "203.0.113.6:2"),
+		AddedF:  "\x12\x10",
+		Added6:  compactAddr(t, "[2001:db8::1]:3"),
+		Added6F: "\x02",
+	}
+	if a4, a6 := pexCandidates(msg, false); len(a4) != 2 || len(a6) != 1 {
+		t.Fatalf("downloading: %v %v, want every peer", a4, a6)
+	}
+	if a4, a6 := pexCandidates(msg, true); len(a4) != 1 || a4[0].Port != 2 || len(a6) != 0 {
+		t.Fatalf("seeding: %v %v, want the one leecher", a4, a6)
+	}
+	msg.AddedF = "\x02"
+	if a4, _ := pexCandidates(msg, true); len(a4) != 2 {
+		t.Fatalf("mismatched flags: %v, want both peers", a4)
 	}
 }

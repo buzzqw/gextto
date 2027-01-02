@@ -186,6 +186,9 @@ func (t *torrent) handlePeerMessage(pm peer.Message) {
 		t.unchoker.FastUnchoke(pe)
 	case peerprotocol.NotInterestedMessage:
 		pe.PeerInterested = false
+		if t.unchoker.Release(pe) {
+			t.fillFreedUploadSlot()
+		}
 		// A super-seeding peer that took the advertised pieces and wants
 		// nothing else goes quiet (it may skip the redundant "have"): offer
 		// the next piece so it asks again.
@@ -335,6 +338,8 @@ func (t *torrent) noteBitfield(pe *peer.Peer, msg peerprotocol.BitfieldMessage) 
 		t.piecePicker.BeginBatch()
 	}
 	bf.ForEachSet(func(i uint32) {
+		// A peer may send the map twice: a piece counts once per holder.
+		had := pe.Bitfield != nil && pe.Bitfield.Has(i)
 		if t.piecePicker != nil {
 			t.piecePicker.HandleHave(pe, i)
 		} else if pe.Bitfield != nil {
@@ -343,7 +348,9 @@ func (t *torrent) noteBitfield(pe *peer.Peer, msg peerprotocol.BitfieldMessage) 
 		if t.wantedFromPeer(pe, i) {
 			pe.WantedMissing++
 		}
-		t.superHave(i, true)
+		if !had {
+			t.superHave(i, true)
+		}
 	})
 	if t.piecePicker != nil {
 		t.piecePicker.EndBatch()
@@ -365,21 +372,27 @@ func (t *torrent) noteHaveAll(pe *peer.Peer, msg peerprotocol.HaveAllMessage) {
 	if t.piecePicker != nil {
 		t.piecePicker.BeginBatch()
 		for _, pi := range t.pieces {
+			had := pe.Bitfield != nil && pe.Bitfield.Has(pi.Index)
 			t.piecePicker.HandleHave(pe, pi.Index)
 			if t.wantedFromPeer(pe, pi.Index) {
 				pe.WantedMissing++
 			}
-			t.superHave(pi.Index, true)
+			if !had {
+				t.superHave(pi.Index, true)
+			}
 		}
 		t.piecePicker.EndBatch()
 	} else if pe.Bitfield != nil {
 		// No picker (we seed): the bit map is the only record of the peer.
 		for i := uint32(0); i < pe.Bitfield.Len(); i++ {
+			had := pe.Bitfield.Has(i)
 			pe.Bitfield.Set(i)
 			if t.wantedFromPeer(pe, i) {
 				pe.WantedMissing++
 			}
-			t.superHave(i, true)
+			if !had {
+				t.superHave(i, true)
+			}
 		}
 	}
 	if t.closeIfBothSeeds(pe) {
@@ -603,7 +616,7 @@ func (t *torrent) notePEX(_ *peer.Peer, msg peerprotocol.ExtensionPEXMessage) {
 	if !t.pexAllowed() {
 		return
 	}
-	added4, added6 := pexCandidates(msg)
+	added4, added6 := pexCandidates(msg, t.completed)
 	if len(added4) > 0 {
 		t.handleNewPeers(added4, peersource.PEX)
 	}

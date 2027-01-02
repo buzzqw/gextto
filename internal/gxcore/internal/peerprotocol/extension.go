@@ -205,10 +205,16 @@ type ExtensionMetadataMessage struct {
 	Data      []byte `bencode:"-"`
 }
 
+// PEXFlagSeed marks a gossiped peer that is a seed or only uploads (BEP 11).
+const PEXFlagSeed = 0x02
+
 // ExtensionPEXMessage is one BEP 11 gossip payload, compact-encoded per family.
 type ExtensionPEXMessage struct {
-	Added    string `bencode:"added"`
+	Added string `bencode:"added"`
+	// AddedF and Added6F carry one flag byte per address of the matching list.
+	AddedF   string `bencode:"added.f,omitempty"`
 	Added6   string `bencode:"added6"`
+	Added6F  string `bencode:"added6.f,omitempty"`
 	Dropped  string `bencode:"dropped"`
 	Dropped6 string `bencode:"dropped6"`
 }
