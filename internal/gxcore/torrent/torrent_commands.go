@@ -258,10 +258,16 @@ func (t *torrent) AddTrackers(trackers []tracker.Tracker) {
 // unlimitedUnchokedPeers emulates "unlimited" upload slots.
 const unlimitedUnchokedPeers = 1000
 
-// applyMaxUploads maps maxUploads onto unchoker slots (zero = everyone).
+// applyMaxUploads maps maxUploads onto unchoker slots (zero = everyone,
+// negative = the default, tuned while seeding).
 // Runs on the torrent goroutine.
 func (t *torrent) applyMaxUploads() {
 	if t.unchoker == nil {
+		return
+	}
+	if t.maxUploads < 0 {
+		t.autoSlots = slotTuner{}
+		t.unchoker.SetNumUnchoked(t.session.config.UnchokedPeers)
 		return
 	}
 	if t.maxUploads == 0 {

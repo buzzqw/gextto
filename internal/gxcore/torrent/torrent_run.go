@@ -72,6 +72,7 @@ func (t *torrent) run() {
 			t.handlePeerSnubbed(pe)
 		case <-t.unchokeTicker.C:
 			t.prunePeers()
+			t.tuneUploadSlots(time.Now())
 			t.unchoker.TickUnchoke(t.getPeersForUnchoker(), t.completed)
 			t.updateUploadClasses(false)
 			t.superSeedTick(time.Now())

@@ -1359,13 +1359,31 @@ func (d *Daemon) handleQbitDefaultSavePath(w http.ResponseWriter, _ *http.Reques
 	qbitText(w, http.StatusOK, d.downloadDir())
 }
 
-// qbitPrefLimitOut renders a global limit in the qBittorrent preferences unit
-// (KiB/s, -1 = no limit) from the daemon's own encoding (KiB/s, 0 = unlimited).
-func qbitPrefLimitOut(kib int64) int64 {
+// qbitPrefLimitOut renders a cap of the preferences (-1 = no limit) from the
+// daemon's own encoding (0 = unlimited).
+func qbitPrefLimitOut(value int64) int64 {
+	if value <= 0 {
+		return -1
+	}
+	return value
+}
+
+// qbitPrefSpeedOut renders a global or alternative speed limit in bytes/s, the
+// unit qBittorrent uses in its preferences, from the daemon's KiB/s.
+func qbitPrefSpeedOut(kib int64) int64 {
 	if kib <= 0 {
 		return -1
 	}
-	return kib
+	return kib * 1024
+}
+
+// qbitPrefSpeedIn is the reverse: bytes/s to KiB/s, never rounding a limit
+// down to 0, which means unlimited.
+func qbitPrefSpeedIn(bytesPerSecond int64) int64 {
+	if bytesPerSecond <= 0 {
+		return 0
+	}
+	return max(bytesPerSecond/1024, 1)
 }
 
 // qbitEncryptionMode maps the daemon's encryption (0 off, 1 prefer, 2 forced)
@@ -1472,10 +1490,10 @@ func (d *Daemon) handleQbitPreferences(w http.ResponseWriter, _ *http.Request) {
 		"slow_torrent_dl_rate_threshold":         int(cfg.SlowRate),
 		"slow_torrent_ul_rate_threshold":         int(cfg.SlowRate),
 		"slow_torrent_inactive_timer":            int(cfg.SlowAfterSecs),
-		"dl_limit":                               qbitPrefLimitOut(cfg.SpeedLimitDownload),
-		"up_limit":                               qbitPrefLimitOut(cfg.SpeedLimitUpload),
-		"alt_dl_limit":                           altDL,
-		"alt_up_limit":                           altUL,
+		"dl_limit":                               qbitPrefSpeedOut(cfg.SpeedLimitDownload),
+		"up_limit":                               qbitPrefSpeedOut(cfg.SpeedLimitUpload),
+		"alt_dl_limit":                           qbitPrefSpeedOut(altDL),
+		"alt_up_limit":                           qbitPrefSpeedOut(altUL),
 		"use_alt_speed_limits":                   altManual,
 		"limit_lan_peers":                        d.limitLANPeers(),
 		"max_connec":                             cfg.MaxPeerDial + cfg.MaxPeerAccept,
@@ -1787,25 +1805,29 @@ func (d *Daemon) handleQbitSetPreferences(w http.ResponseWriter, r *http.Request
 		return
 	}
 	patch := map[string]json.RawMessage{}
-	// qBittorrent sends the global limits (KiB/s) and the per-torrent
+	// qBittorrent sends the global limits (bytes/s) and the per-torrent
 	// connection cap with -1 meaning "no limit"; the daemon stores 0 for it.
-	for _, m := range []struct{ pref, config string }{
-		{"dl_limit", "speed_limit_download"},
-		{"up_limit", "speed_limit_upload"},
-		{"max_connec_per_torrent", "max_connections_per_torrent"},
+	for _, m := range []struct {
+		pref, config string
+		speed        bool
+	}{
+		{"dl_limit", "speed_limit_download", true},
+		{"up_limit", "speed_limit_upload", true},
+		{"max_connec_per_torrent", "max_connections_per_torrent", false},
 	} {
 		v, ok := prefs[m.pref]
 		if !ok {
 			continue
 		}
-		var kib int64
-		if json.Unmarshal(v, &kib) != nil {
+		var value int64
+		if json.Unmarshal(v, &value) != nil {
 			continue
 		}
-		if kib < 0 {
-			kib = 0
+		value = max(value, 0)
+		if m.speed {
+			value = qbitPrefSpeedIn(value)
 		}
-		encoded, err := json.Marshal(kib)
+		encoded, err := json.Marshal(value)
 		if err != nil {
 			continue
 		}
@@ -1842,14 +1864,11 @@ func (d *Daemon) handleQbitSetPreferences(w http.ResponseWriter, r *http.Request
 			if !ok {
 				continue
 			}
-			var kib int64
-			if json.Unmarshal(v, &kib) != nil {
+			var bytesPerSecond int64
+			if json.Unmarshal(v, &bytesPerSecond) != nil {
 				continue
 			}
-			if kib < 0 {
-				kib = 0
-			}
-			d.opts.Settings.Set(m.key, strconv.FormatInt(kib, 10))
+			d.opts.Settings.Set(m.key, strconv.FormatInt(qbitPrefSpeedIn(bytesPerSecond), 10))
 			changed = true
 		}
 		for _, b := range []struct{ pref, key string }{

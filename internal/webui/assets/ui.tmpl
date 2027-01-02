@@ -2314,7 +2314,7 @@ window.gxClearFilters=function(){state.filter={status:'all',cat:null,tag:null,tr
     <label>{{tr "Download limit KiB/s"}}<input type="number" name="download_limit" value="{{.DownloadLimitKib}}" title="{{tr "Maximum download speed limit for this torrent in KiB/s (0 = unlimited)"}}"></label>
     <label>{{tr "Upload limit KiB/s"}}<input type="number" name="upload_limit" value="{{.UploadLimitKib}}" title="{{tr "Maximum upload speed limit for this torrent in KiB/s (0 = unlimited)"}}"></label>
     <label>{{tr "Max connections"}}<input type="number" name="max_connections" value="{{.MaxConnections}}" title="{{tr "Maximum number of simultaneous peer connections for this torrent (0 = default)"}}"></label>
-    <label>{{tr "Max uploads"}}<input type="number" name="max_uploads" value="{{.MaxUploads}}" title="{{tr "Maximum number of simultaneous active upload slots for this torrent (0 = default)"}}"></label>
+    <label>{{tr "Max uploads"}}<input type="number" name="max_uploads" value="{{.MaxUploads}}" title="{{tr "How many peers this torrent uploads to at the same time. -1 = automatic: a complete torrent adds peers while the upload grows with them. 0 = everyone who asks."}}"></label>
     <label>{{tr "Seed ratio"}}<input type="number" step="any" name="seed_ratio" value="{{.SeedRatio}}" title="{{tr "Target upload/download ratio to reach before stopping seed (0 = unlimited)"}}"></label>
     <label>{{tr "Seed days"}}<input type="number" name="seed_days" value="{{.SeedDays}}" title="{{tr "Maximum seeding time in days before stopping seed (0 = unlimited)"}}"></label>
     <div><button type="submit" class="primary" title="{{tr "Apply speed limits and seeding targets to this torrent"}}">{{tr "Save limits"}}</button></div>

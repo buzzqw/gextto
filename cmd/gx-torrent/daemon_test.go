@@ -1725,8 +1725,8 @@ func TestDaemonPerTorrentConnLimits(t *testing.T) {
 		}
 		return tt.MaxConnections(), tt.MaxUploads()
 	}
-	if c, u := connLimits(); c != 0 || u != 0 {
-		t.Fatalf("default caps = %d/%d, want 0/0", c, u)
+	if c, u := connLimits(); c != 0 || u != -1 {
+		t.Fatalf("default caps = %d/%d, want 0/-1 (automatic)", c, u)
 	}
 
 	srv := httptest.NewServer(d.routes())
@@ -1743,6 +1743,13 @@ func TestDaemonPerTorrentConnLimits(t *testing.T) {
 	d.restartSessionLocked()
 	d.mu.Unlock()
 	waitFor(t, "caps after reload", func() bool { c, u := connLimits(); return c == 25 && u == 4 })
+
+	// -1 gives the slots back to the default; it used to remove the cap.
+	none := int64(-1)
+	if err := d.setConnLimits(hash, nil, &none); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "automatic slots", func() bool { _, u := connLimits(); return u == -1 })
 }
 
 // TestDaemonPerTorrentConnLimitsBounds: a cap above the accepted bound is
@@ -1789,7 +1796,7 @@ func TestDaemonPerTorrentConnLimitsBounds(t *testing.T) {
 	if tt == nil || meta == nil {
 		t.Fatal("torrent disappeared")
 	}
-	if tt.MaxConnections() != 0 || tt.MaxUploads() != 0 || meta.MaxConnections != nil || meta.MaxUploads != nil {
+	if tt.MaxConnections() != 0 || tt.MaxUploads() != -1 || meta.MaxConnections != nil || meta.MaxUploads != nil {
 		t.Fatalf("caps changed by a refused value: %d/%d", tt.MaxConnections(), tt.MaxUploads())
 	}
 }

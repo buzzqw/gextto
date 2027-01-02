@@ -470,10 +470,14 @@ type torrent struct {
 	// downloadLimitKib/uploadLimitKib are explicit KiB/s caps (-1 inherits).
 	downloadLimitKib int64
 	uploadLimitKib   int64
-	// maxConnections/maxUploads cap peers and upload slots (0 = session
-	// budgets only).
+	// maxConnections caps the peers (0 = session budgets only). maxUploads is
+	// the upload slots: negative = automatic, 0 = every interested peer.
 	maxConnections int
 	maxUploads     int
+	// autoSlots and the last reading of the upload drive tuneUploadSlots.
+	autoSlots      slotTuner
+	autoSlotsAt    time.Time
+	autoSlotsBytes int64
 
 	// completeCmdRun remembers the fired completion hook.
 	completeCmdRun bool
@@ -590,6 +594,7 @@ func newTorrent(
 	if err := fillPeerIDSuffix(t.peerID[:], n); err != nil {
 		return nil, err
 	}
+	t.maxUploads = -1
 	t.unchoker = unchoker.New(cfg.UnchokedPeers, cfg.OptimisticUnchokedPeers)
 	go t.run()
 	return t, nil

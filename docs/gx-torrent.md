@@ -927,8 +927,8 @@ answers **incrementally**: when the client echoes the last `rid` it receives
 only the changed torrents/categories/tags and the removed entries, otherwise a
 full snapshot. `app/preferences` returns the preferences the clients read
 (save/temp path, port, DHT/PEX/LSD/UPnP, encryption, protocol, queue and cache
-knobs, global limits in KiB/s, IP filter, RSS interval) and `setPreferences`
-applies the global limits (KiB/s, `-1` = no limit) and the queue knobs. The
+knobs, global and alternative limits in bytes/s like qBittorrent, IP filter, RSS interval) and `setPreferences`
+applies the global limits (bytes/s, `-1` = no limit) and the queue knobs. The
 **write side** covers `torrents/addPeers`, `transfer/banPeers`,
 `torrents/editCategory`, `torrents/toggleFirstLastPiecePrio`, the queue
 priorities (`increasePrio`, `decreasePrio`, `topPrio`, `bottomPrio`), the
@@ -3074,8 +3074,10 @@ loopback or a LAN host, which would otherwise lift the limits for every peer.
 
 Every torrent also has its own **connection limit** and **upload
 slots** (`POST /api/v1/torrents/{hash}/conn-limits`, fields `max_connections` and
-`max_uploads`; `-1` and `0` both mean no per-torrent cap — the global
-budget `max_peer_dial`/`max_peer_accept` remains). A torrent without a cap of
+`max_uploads`). For the connections `-1` restores the default and `0` means no
+per-torrent cap — the global budget `max_peer_dial`/`max_peer_accept` remains;
+for the upload slots `-1` is automatic (see below) and `0` serves everyone who
+asks. A torrent without a cap of
 its own takes the session default `max_connections_per_torrent` (queue policy,
 0 = no cap): Gextto pushes it from *Max connections per torrent*, the daemon page
 has *Peers per torrent*, and the qBittorrent-compatible API maps it to
@@ -3090,6 +3092,16 @@ downloading or still being judged is never closed, so a seeding torrent does
 not refuse new leechers while idle connections hold its slots. The upload slots change the
 number of peers the unchoker keeps unblocked; a slot given back by a peer that
 leaves or wants nothing more goes at once to a waiting one.
+
+**Automatic upload slots** (the default, `max_uploads` = `-1`). A torrent that is
+downloading serves three peers plus one on trial, so the upload goes to those
+that give something back. A complete torrent starts from the same number and, at
+every 10-second round, adds slots while peers are waiting and the upload limit is
+not reached. The new slots stay only if the upload grows with them; on a line
+already full they go back and the next attempt comes two minutes later. The
+ceiling is 100 per torrent. Peers that hold a slot without requesting anything
+therefore do not keep the others out. Super-seeding and an explicit `max_uploads`
+turn it off.
 
 **Automatic per-torrent cap** (`conn_auto` in the queue policy, on by default;
 *Automatic connections* on the daemon page, *Connessioni automatiche* in
@@ -3260,7 +3272,7 @@ Actions available on `POST /api/v1/torrents/{hash}/{action}`:
   folder of the torrent);
 - `move` and `associate` (with `destination`);
 - `seed-limits` (`seed_ratio`, `seed_days`, `download_limit`, `upload_limit` in KiB/s: -1 global, 0 unlimited);
-- `conn-limits` (`max_connections`, `max_uploads`: -1 and 0 = no per-torrent cap);
+- `conn-limits` (`max_connections`, `max_uploads`: connections -1 = default, 0 = no cap; uploads -1 = automatic, 0 = everyone);
 - `trackers` (with `urls`, one per line);
 - `set-trackers` (with `urls`, one per line: **replaces** the list, an empty list clears it);
 - `tracker-enabled` (with `url` and `enabled=1/0`: switches one tracker off or

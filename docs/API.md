@@ -478,7 +478,8 @@ router; the controller ramps while the ping is good and cuts when it rises.
 `max_connections` and `max_uploads`. A field that is left out keeps its current
 value, so a client that edits one field at a time never resets the others
 (setting the seed days to `0` must not move the ratio to the global value).
-`-1` means «use the global value», `0` «no limit»; `max_connections` and
+`-1` means «use the global value» (for `max_uploads` on gx-torrent, automatic
+slots), `0` «no limit»; `max_connections` and
 `max_uploads` accept at most `10000`, a larger value is refused with an error
 instead of being applied. The historical
 `POST /api/torrents/set_limits` (`dl_kbps`, `ul_kbps`, `seed_ratio`,

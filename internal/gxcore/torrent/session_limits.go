@@ -44,18 +44,16 @@ func (t *Torrent) SetMaxConnections(value int) {
 }
 
 // SetMaxUploads sets the upload slots of this torrent: 0 unchokes
-// every interested peer, a negative value restores the default.
+// every interested peer, a negative value restores the default (automatic).
 func (t *Torrent) SetMaxUploads(value int) {
 	t.torrent.sendCommand(func() {
-		if value < 0 {
-			value = 0
-		}
-		t.torrent.maxUploads = value
+		t.torrent.maxUploads = max(value, -1)
 		t.torrent.applyMaxUploads()
 	})
 }
 
-// MaxConnections and MaxUploads report the per-torrent caps.
+// MaxConnections and MaxUploads report the per-torrent caps (MaxUploads: -1 =
+// automatic).
 func (t *Torrent) MaxConnections() int {
 	return query(t.torrent, func() int { return t.torrent.maxConnections })
 }

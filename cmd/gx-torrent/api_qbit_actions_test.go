@@ -190,11 +190,11 @@ func TestQbitForceStartAndTorrentLimit(t *testing.T) {
 }
 
 func TestQbitSetPreferences(t *testing.T) {
-	d := newTestDaemon(t)
+	d := standaloneTestDaemon(t, "", true)
 	srv := httptest.NewServer(d.routesQbit())
 	defer srv.Close()
 
-	body := `{"dl_limit":2048,"up_limit":1024,"queueing_enabled":false,"disk_cache":512,"max_active_downloads":7}`
+	body := `{"dl_limit":2097152,"up_limit":1048576,"alt_dl_limit":524288,"alt_up_limit":500,"queueing_enabled":false,"disk_cache":512,"max_active_downloads":7}`
 	resp, err := http.PostForm(srv.URL+"/api/v2/app/setPreferences", url.Values{"json": {body}})
 	if err != nil {
 		t.Fatal(err)
@@ -212,6 +212,26 @@ func TestQbitSetPreferences(t *testing.T) {
 	}
 	if active != 7 {
 		t.Fatalf("max_active_downloads = %d, want 7", active)
+	}
+
+	// The preferences carry bytes/s, as in qBittorrent, in both directions; a
+	// limit under 1 KiB/s does not become "unlimited".
+	resp1, err := http.Get(srv.URL + "/api/v2/app/preferences")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var prefs map[string]any
+	err = json.NewDecoder(resp1.Body).Decode(&prefs)
+	resp1.Body.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for key, want := range map[string]float64{
+		"dl_limit": 2097152, "up_limit": 1048576, "alt_dl_limit": 524288, "alt_up_limit": 1024,
+	} {
+		if prefs[key] != want {
+			t.Errorf("%s = %v, want %v bytes/s", key, prefs[key], want)
+		}
 	}
 
 	// -1 means "no limit": the daemon stores 0 (unlimited).

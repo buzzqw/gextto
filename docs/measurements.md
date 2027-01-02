@@ -384,8 +384,7 @@ CPU**, half of what is left being the indexer and feed replies.
 
 The gx-torrent main page, rendered in German on this machine: **0.78 ms and
 141 KB allocated** per page, 0.01 ms per small fragment, with the translations already in
-place. Translating the finished HTML afterwards cost about 2 ms and a tokenizer pass per
-page.
+place.
 
 ### Peer cap
 
@@ -400,7 +399,8 @@ CPU** than a fixed 55 per torrent, for 4 % fewer bytes, inside the ±10 % spread
 |---|---|---|
 | Ubuntu ISO on an FTTC 100/15 line | **9.3–9.4 MiB/s**, libtorrent 6.3–7.1 MiB/s on the same swarm; one campaign, so not a ranking | `make measure-realswarm` |
 | Sharing the line (latency guard) | alone 8,503 KiB/s kept; another device downloading gets 55–66 % more | `TestMeasureLatencyGuard` |
-| Seeding a fresh Ubuntu release (137 seeds, 8 leechers), inbound port closed | 0 bytes uploaded by gx-torrent and qBittorrent, 4 alternated rounds of 3 minutes; qBittorrent held 6–11 leechers, gx-torrent (10 seeding dials) 0–1 | by hand: `scripts/gx-core-test.sh` next to qBittorrent 5.2.3 |
+| Seeding a fresh Ubuntu release (137 seeds, 8 leechers), inbound port closed | 0 bytes uploaded by gx-torrent and qBittorrent, 4 rounds; qBittorrent held 6–11 leechers, gx-torrent (10 seeding dials) 0–1 | by hand: `scripts/gx-core-test.sh` next to qBittorrent 5.2.3 |
+| One seed, 20 downloaders at 2.4 MiB/s, loopback (N97, 2027-01-02) | **50.0 MB/s, 20 of 20 served**; with a 4 MiB/s limit 4.2 MB/s, 4 served | by hand: throttled leechers |
 | Public DHT, 5 minutes | 389 nodes, 35.1 % of queries answered, no concentrated subnet | `make measure-dht` |
 | Real libtorrent leecher, loopback | the whole 50 MiB file in 4.8 s | `make measure-choking` |
 | Request queue at 50 ms RTT | 303 KiB/s with one block in flight, 6,743 KiB/s with the default queue | `make measure-pipeline` |
